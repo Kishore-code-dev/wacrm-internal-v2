@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
@@ -49,6 +50,7 @@ import {
   SlidersHorizontal,
   Filter,
   X,
+  MessageSquare,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
@@ -81,6 +83,7 @@ function buildTagMap(tags: Tag[]): Record<string, Tag> {
 export function ContactsClient({ initialData }: ContactsClientProps) {
   const t = useTranslations('Contacts.page');
   const locale = useLocale();
+  const router = useRouter();
   const tGate = useTranslations('GatedButton');
   const supabase = createClient();
   const canEdit = useCan('send-messages');
@@ -730,6 +733,16 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
                         align="end"
                         className="bg-popover border-border"
                       >
+                        <DropdownMenuItem
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.push(`/inbox?contactId=${encodeURIComponent(contact.id)}`);
+                          }}
+                          className="text-popover-foreground focus:bg-muted focus:text-foreground"
+                        >
+                          <MessageSquare className="size-4" />
+                          Open in Inbox
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={(e) => {
                             e.stopPropagation();

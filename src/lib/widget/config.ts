@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import { DUMMY_ACCOUNT_ID, getDummyState } from '@/lib/supabase/dummy-store';
 import type { LeadClassification } from '@/lib/leads/classify';
 
 export interface WidgetConfig {
+  widgetKey: string;
   brandName: string;
   whatsappNumber: string;
   instagramHandle: string;
@@ -15,7 +17,13 @@ export interface WidgetConfig {
   autoCreateDeal: boolean;
 }
 
+export function deriveDefaultWidgetKey(accountId: string): string {
+  const hash = crypto.createHash('sha256').update(`wacrm-widget:${accountId}`).digest('hex').slice(0, 16);
+  return `wk_${hash}`;
+}
+
 export const DEFAULT_WIDGET_CONFIG: WidgetConfig = {
+  widgetKey: deriveDefaultWidgetKey(DUMMY_ACCOUNT_ID),
   brandName: 'WACRM Growth Studio',
   whatsappNumber: '+15550192834',
   instagramHandle: '@wacrm.studio',
@@ -58,6 +66,7 @@ export function normalizeWidgetConfig(
     typeof input.accentColor === 'string' ? input.accentColor.trim() : '';
 
   return {
+    widgetKey: cleanStr(input.widgetKey, base.widgetKey, 64),
     brandName: cleanStr(input.brandName, base.brandName, 80),
     whatsappNumber: cleanStr(input.whatsappNumber, base.whatsappNumber, 32),
     instagramHandle: cleanStr(input.instagramHandle, base.instagramHandle, 64),
@@ -91,7 +100,7 @@ export function generateContextualMarketingReply(args: {
 
   switch (lead.intent) {
     case 'pricing':
-      return `${brand} connects WhatsApp, Instagram, and Facebook Messenger into a single self-hosted team inbox with zero per-seat markup. Share your team size or monthly message volume here, or continue on WhatsApp (${wa}) for an instant breakdown.`;
+      return `${brand} connects WhatsApp, Instagram, and Facebook Messenger into a single team inbox with zero per-seat markup. Share your team size or monthly message volume here, or continue on WhatsApp (${wa}) for an instant breakdown.`;
     case 'demo':
       return `We would love to walk you through ${brand} live—including the omnichannel inbox, AI auto-replies, and Content Studio. Drop your preferred time here or tap Continue on WhatsApp (${wa}) to lock in a 15-minute slot.`;
     case 'purchase':
@@ -105,11 +114,92 @@ export function generateContextualMarketingReply(args: {
   }
 }
 
+/**
+ * Resolve the SaaS tenant account_id for a public Website Widget request.
+ * Looks up `widgetKey` in `channel_connections.config->widget->widgetKey`
+ * in real DB mode, falling back to authenticated user / dummy account only
+ * in local offline mode.
+ */
+export async function resolveWidgetTenant(args: {
+  widgetKey?: string | null;
+  accountId?: string | null;
+  sessionAccountId?: string | null;
+  sessionUserId?: string | null;
+}): Promise<{ accountId: string; userId: string } | null> {
+  if (isDummySupabaseEnv()) {
+    const state = getDummyState();
+    if (args.widgetKey) {
+      for (const [accId, rawCfg] of Object.entries(state.widgetConfigs)) {
+        const cfg = rawCfg as Partial<WidgetConfig> | undefined;
+        if (cfg?.widgetKey === args.widgetKey || deriveDefaultWidgetKey(accId) === args.widgetKey) {
+          return { accountId: accId, userId: args.sessionUserId || 'dummy-user' };
+        }
+      }
+      if (args.widgetKey === deriveDefaultWidgetKey(DUMMY_ACCOUNT_ID)) {
+        return { accountId: DUMMY_ACCOUNT_ID, userId: args.sessionUserId || 'dummy-user' };
+      }
+    }
+    return {
+      accountId: args.sessionAccountId || args.accountId || DUMMY_ACCOUNT_ID,
+      userId: args.sessionUserId || 'dummy-user',
+    };
+  }
+
+  const db = supabaseAdmin();
+  if (args.widgetKey) {
+    const { data: connRows } = await db
+      .from('channel_connections')
+      .select('account_id, user_id, config')
+      .eq('channel', 'whatsapp')
+      .limit(50);
+
+    const match = (connRows ?? []).find((row) => {
+      const w = (row.config as Record<string, unknown> | null)?.widget as
+        | Partial<WidgetConfig>
+        | undefined;
+      return (
+        w?.widgetKey === args.widgetKey ||
+        deriveDefaultWidgetKey(String(row.account_id)) === args.widgetKey
+      );
+    });
+
+    if (match) {
+      return {
+        accountId: String(match.account_id),
+        userId: String(match.user_id),
+      };
+    }
+    return null;
+  }
+
+  if (args.sessionAccountId && args.sessionUserId) {
+    return { accountId: args.sessionAccountId, userId: args.sessionUserId };
+  }
+
+  if (args.accountId) {
+    const { data: acct } = await db
+      .from('accounts')
+      .select('id, owner_user_id')
+      .eq('id', args.accountId)
+      .maybeSingle();
+    if (acct) {
+      return { accountId: String(acct.id), userId: String(acct.owner_user_id) };
+    }
+  }
+
+  return null;
+}
+
 export async function loadWidgetConfig(accountId: string = DUMMY_ACCOUNT_ID): Promise<WidgetConfig> {
+  const defaultBase: WidgetConfig = {
+    ...DEFAULT_WIDGET_CONFIG,
+    widgetKey: deriveDefaultWidgetKey(accountId),
+  };
+
   if (isDummySupabaseEnv()) {
     const state = getDummyState();
     const stored = state.widgetConfigs[accountId] as Partial<WidgetConfig> | undefined;
-    return normalizeWidgetConfig(stored, DEFAULT_WIDGET_CONFIG);
+    return normalizeWidgetConfig(stored, defaultBase);
   }
 
   try {
@@ -125,9 +215,9 @@ export async function loadWidgetConfig(accountId: string = DUMMY_ACCOUNT_ID): Pr
       data?.config && typeof data.config === 'object' && 'widget' in data.config
         ? ((data.config as Record<string, unknown>).widget as Partial<WidgetConfig>)
         : undefined;
-    return normalizeWidgetConfig(stored, DEFAULT_WIDGET_CONFIG);
+    return normalizeWidgetConfig(stored, defaultBase);
   } catch {
-    return { ...DEFAULT_WIDGET_CONFIG };
+    return defaultBase;
   }
 }
 
@@ -136,7 +226,10 @@ export async function saveWidgetConfig(
   patch: Partial<WidgetConfig>,
 ): Promise<WidgetConfig> {
   const current = await loadWidgetConfig(accountId);
-  const next = normalizeWidgetConfig(patch, current);
+  const next = normalizeWidgetConfig(
+    { ...patch, widgetKey: patch.widgetKey || current.widgetKey || deriveDefaultWidgetKey(accountId) },
+    current,
+  );
 
   if (isDummySupabaseEnv()) {
     const state = getDummyState();
@@ -147,7 +240,7 @@ export async function saveWidgetConfig(
   const db = supabaseAdmin();
   const { data: existing } = await db
     .from('channel_connections')
-    .select('id, config')
+    .select('id, user_id, config')
     .eq('account_id', accountId)
     .eq('channel', 'whatsapp')
     .limit(1)
@@ -162,6 +255,22 @@ export async function saveWidgetConfig(
       .from('channel_connections')
       .update({ config: mergedConfig, updated_at: new Date().toISOString() })
       .eq('id', existing.id);
+  } else {
+    const { data: acct } = await db
+      .from('accounts')
+      .select('owner_user_id')
+      .eq('id', accountId)
+      .maybeSingle();
+    if (acct?.owner_user_id) {
+      await db.from('channel_connections').insert({
+        account_id: accountId,
+        user_id: acct.owner_user_id,
+        channel: 'whatsapp',
+        status: 'disconnected',
+        display_name: next.brandName,
+        config: { widget: next },
+      });
+    }
   }
 
   return next;

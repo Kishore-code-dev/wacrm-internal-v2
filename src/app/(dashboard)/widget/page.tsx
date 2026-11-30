@@ -66,6 +66,7 @@ export default function WebsiteWidgetPage() {
   const [copiedEmbed, setCopiedEmbed] = useState(false);
 
   const [config, setConfig] = useState<WidgetConfig>({
+    widgetKey: "wk_default",
     brandName: "WACRM Growth Studio",
     whatsappNumber: "+15550192834",
     instagramHandle: "@wacrm.studio",
@@ -94,6 +95,7 @@ export default function WebsiteWidgetPage() {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [capturedLead, setCapturedLead] = useState<CapturedLeadState | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const turnSeqRef = useRef(0);
 
   useEffect(() => {
     const el = chatScrollRef.current;
@@ -102,8 +104,9 @@ export default function WebsiteWidgetPage() {
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
   const embedSnippet = useMemo(
-    () => `<script src="${origin}/api/widget/embed.js" async></script>`,
-    [origin],
+    () =>
+      `<script src="${origin}/api/widget/embed.js?widgetKey=${encodeURIComponent(config.widgetKey || "wk_default")}" async></script>`,
+    [origin, config.widgetKey],
   );
 
   useEffect(() => {
@@ -171,14 +174,59 @@ export default function WebsiteWidgetPage() {
     }
   }
 
+  useEffect(() => {
+    if (!conversationId) return;
+    let cancelled = false;
+    const pollMessages = async () => {
+      try {
+        const res = await fetch(
+          `/api/widget/message?conversationId=${encodeURIComponent(conversationId)}&widgetKey=${encodeURIComponent(config.widgetKey || "wk_default")}`,
+          { cache: "no-store" },
+        );
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        const rows = (json.messages ?? []) as Array<{
+          id: string;
+          sender_type: string;
+          content_text?: string | null;
+        }>;
+        if (cancelled || rows.length === 0) return;
+        setTurns((prev) => {
+          const seenIds = new Set(prev.map((t) => t.id));
+          const serverTurns: ChatTurn[] = rows
+            .filter((m) => m.content_text)
+            .map((m) => ({
+              id: m.id,
+              sender: m.sender_type === "customer" ? "visitor" : "agent",
+              text: String(m.content_text),
+            }));
+          const hasNew = serverTurns.some((t) => !seenIds.has(t.id));
+          if (!hasNew && prev.length >= serverTurns.length) return prev;
+          return serverTurns;
+        });
+      } catch {
+        // Silent retry on next interval
+      }
+    };
+    const interval = setInterval(() => {
+      void pollMessages();
+    }, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [conversationId, config.widgetKey]);
+
   async function sendVisitorQuery(text: string) {
     const clean = text.trim();
     if (!clean || sending) return;
     setSending(true);
     setDraftMessage("");
+    turnSeqRef.current += 1;
+    const tempVisitorId = `v-temp-${turnSeqRef.current}`;
     setTurns((prev: ChatTurn[]) => [
       ...prev,
-      { id: `v-${Date.now()}`, sender: "visitor", text: clean },
+      { id: tempVisitorId, sender: "visitor", text: clean },
     ]);
 
     try {
@@ -187,6 +235,7 @@ export default function WebsiteWidgetPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: clean,
+          widgetKey: config.widgetKey,
           visitorName: visitorName.trim() || undefined,
           visitorPhone: visitorPhone.trim() || undefined,
           conversationId,
@@ -203,10 +252,14 @@ export default function WebsiteWidgetPage() {
         setConversationId(String(json.conversationId));
       }
 
+      const inboundId = json.inboundMessageId ? String(json.inboundMessageId) : tempVisitorId;
+      turnSeqRef.current += 1;
+      const replyId = json.replyMessageId ? String(json.replyMessageId) : `a-${turnSeqRef.current}`;
+
       setTurns((prev: ChatTurn[]) => [
-        ...prev,
+        ...prev.map((t) => (t.id === tempVisitorId ? { ...t, id: inboundId } : t)),
         {
-          id: `a-${Date.now()}`,
+          id: replyId,
           sender: "agent",
           text: String(json.reply || ""),
           handoffUrl: json.whatsappHandoffUrl,

@@ -8,6 +8,7 @@ import {
   normalizeConversations,
 } from "@/lib/inbox/conversations";
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import { getChannelDisplayLabel, isWidgetConversation } from "@/lib/inbox/composer-policy";
 import { cn } from "@/lib/utils";
 import type { ChannelType, Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X } from "lucide-react";
@@ -73,7 +74,7 @@ export function ConversationList({
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
-  const [selectedChannel, setSelectedChannel] = useState<ChannelType | "all">("all");
+  const [selectedChannel, setSelectedChannel] = useState<ChannelType | "widget" | "all">("all");
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -177,7 +178,15 @@ export function ConversationList({
     let result = applyInboxFilter(conversations, filter, now);
 
     if (selectedChannel !== "all") {
-      result = result.filter((c) => (c.channel ?? "whatsapp") === selectedChannel);
+      if (selectedChannel === "widget") {
+        result = result.filter((c) => isWidgetConversation(c));
+      } else if (selectedChannel === "whatsapp") {
+        result = result.filter(
+          (c) => (c.channel ?? "whatsapp") === "whatsapp" && !isWidgetConversation(c)
+        );
+      } else {
+        result = result.filter((c) => c.channel === selectedChannel);
+      }
     }
 
     // Contact-based filters (tags via OR logic, exact company match).
@@ -278,17 +287,25 @@ export function ConversationList({
 
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
-              {selectedChannel === "all" ? "All channels" : selectedChannel}
+              {selectedChannel === "all"
+                ? "All channels"
+                : selectedChannel === "widget"
+                  ? "Website Widget"
+                  : selectedChannel}
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
-              {(["all", "whatsapp", "instagram", "facebook"] as const).map((ch) => (
+              {(["all", "whatsapp", "instagram", "facebook", "widget"] as const).map((ch) => (
                 <DropdownMenuItem
                   key={ch}
                   onClick={() => setSelectedChannel(ch)}
                   className={cn("text-sm", selectedChannel === ch ? "text-primary" : "text-popover-foreground")}
                 >
-                  {ch === "all" ? "All channels" : ch}
+                  {ch === "all"
+                    ? "All channels"
+                    : ch === "widget"
+                      ? "Website Widget"
+                      : ch}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -519,11 +536,34 @@ function ConversationItem({
             <span className="truncate text-sm font-medium text-foreground">
               {displayName}
             </span>
-            {conversation.channel && conversation.channel !== "whatsapp" && (
-              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                {conversation.channel}
-              </span>
-            )}
+            {(isWidgetConversation(conversation) ||
+              (conversation.channel && conversation.channel !== "whatsapp")) && (() => {
+              const isWidget = isWidgetConversation(conversation);
+              const fullLabel = getChannelDisplayLabel(conversation.channel, isWidget);
+              const shortLabel = isWidget
+                ? "Web"
+                : conversation.channel === "instagram"
+                  ? "IG"
+                  : conversation.channel === "facebook"
+                    ? "FB"
+                    : "WA";
+              const badgeTone = isWidget
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                : conversation.channel === "instagram"
+                  ? "border-pink-500/30 bg-pink-500/10 text-pink-400"
+                  : "border-sky-500/30 bg-sky-500/10 text-sky-400";
+              return (
+                <span
+                  title={fullLabel}
+                  className={cn(
+                    "shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                    badgeTone,
+                  )}
+                >
+                  {shortLabel}
+                </span>
+              );
+            })()}
           </div>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>

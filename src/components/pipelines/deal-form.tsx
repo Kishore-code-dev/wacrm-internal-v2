@@ -326,13 +326,17 @@ export function DealForm({
                 ))}
               </select>
 
-              {linkedConversation && (
+              {contactId && (
                 <Link
-                  href={`/inbox?conversationId=${encodeURIComponent(linkedConversation.id)}`}
+                  href={
+                    linkedConversation
+                      ? `/inbox?conversationId=${encodeURIComponent(linkedConversation.id)}`
+                      : `/inbox?contactId=${encodeURIComponent(contactId)}`
+                  }
                   className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
                 >
                   <MessageSquare className="h-3 w-3" />
-                  {t("linkToConversation")}
+                  {linkedConversation ? t("linkToConversation") : "Open in Inbox"}
                 </Link>
               )}
             </div>

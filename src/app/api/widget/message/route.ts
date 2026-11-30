@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
-import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from '@/lib/supabase/dummy-store';
 import {
   buildWhatsAppHandoffUrl,
   generateContextualMarketingReply,
   loadWidgetConfig,
+  resolveWidgetTenant,
 } from '@/lib/widget/config';
-import { classifyLeadIntent } from '@/lib/leads/classify';
-import { processLeadSignal } from '@/lib/leads/process';
+import { analyzeConversationAndStoreLeadSignal } from '@/lib/leads/store';
 import { buildServerGeminiConfig, GEMINI_FREE_MODEL, hasGeminiEnvKey } from '@/lib/ai/gemini';
 import { loadEffectiveAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
@@ -18,12 +17,80 @@ import { AiError, type ChatMessage } from '@/lib/ai/types';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
+  'Cache-Control': 'no-store',
 };
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
+
+export async function GET(request: Request) {
+  try {
+    const url = new URL(request.url);
+    const conversationId = url.searchParams.get('conversationId')?.trim() || '';
+    const widgetKey = url.searchParams.get('widgetKey')?.trim() || null;
+    const accountIdParam = url.searchParams.get('accountId')?.trim() || null;
+
+    if (!conversationId) {
+      return NextResponse.json(
+        { error: 'conversationId is required' },
+        { status: 400, headers: CORS_HEADERS },
+      );
+    }
+
+    let sessionAccountId: string | null = null;
+    let sessionUserId: string | null = null;
+    try {
+      const ctx = await getCurrentAccount();
+      sessionAccountId = ctx.accountId;
+      sessionUserId = ctx.userId;
+    } catch {
+      sessionAccountId = null;
+    }
+
+    const tenant = await resolveWidgetTenant({
+      widgetKey,
+      accountId: accountIdParam,
+      sessionAccountId,
+      sessionUserId,
+    });
+
+    if (!tenant) {
+      return NextResponse.json(
+        { error: 'Widget workspace not found' },
+        { status: 404, headers: CORS_HEADERS },
+      );
+    }
+
+    const db = supabaseAdmin();
+    const { data: conv } = await db
+      .from('conversations')
+      .select('id, channel_external_id, channel_metadata')
+      .eq('id', conversationId)
+      .eq('account_id', tenant.accountId)
+      .maybeSingle();
+
+    if (!conv) {
+      return NextResponse.json(
+        { error: 'Conversation not found' },
+        { status: 404, headers: CORS_HEADERS },
+      );
+    }
+
+    const { data: rows } = await db
+      .from('messages')
+      .select('id, sender_type, content_text, created_at, is_internal')
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: true })
+      .limit(50);
+
+    const visibleMessages = (rows ?? []).filter((m) => !m.is_internal);
+    return NextResponse.json({ messages: visibleMessages }, { headers: CORS_HEADERS });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
 }
 
 export async function POST(request: Request) {
@@ -40,23 +107,39 @@ export async function POST(request: Request) {
     const visitorNameRaw = typeof body?.visitorName === 'string' ? body.visitorName.trim() : '';
     const visitorPhoneRaw = typeof body?.visitorPhone === 'string' ? body.visitorPhone.trim() : '';
     const visitorEmailRaw = typeof body?.visitorEmail === 'string' ? body.visitorEmail.trim() : '';
+    const widgetKey = typeof body?.widgetKey === 'string' ? body.widgetKey.trim() : null;
+    const explicitAccountId = typeof body?.accountId === 'string' ? body.accountId.trim() : null;
     const requestedConversationId =
       typeof body?.conversationId === 'string' && body.conversationId.trim()
         ? body.conversationId.trim()
         : null;
     const pageUrl = typeof body?.pageUrl === 'string' ? body.pageUrl.trim() : '';
 
-    let accountId = DUMMY_ACCOUNT_ID;
-    let userId = DUMMY_USER_ID;
+    let sessionAccountId: string | null = null;
+    let sessionUserId: string | null = null;
     try {
       const ctx = await getCurrentAccount();
-      accountId = ctx.accountId;
-      userId = ctx.userId;
+      sessionAccountId = ctx.accountId;
+      sessionUserId = ctx.userId;
     } catch {
-      accountId = DUMMY_ACCOUNT_ID;
-      userId = DUMMY_USER_ID;
+      sessionAccountId = null;
     }
 
+    const tenant = await resolveWidgetTenant({
+      widgetKey,
+      accountId: explicitAccountId,
+      sessionAccountId,
+      sessionUserId,
+    });
+
+    if (!tenant) {
+      return NextResponse.json(
+        { error: 'Unknown widget workspace' },
+        { status: 404, headers: CORS_HEADERS },
+      );
+    }
+
+    const { accountId, userId } = tenant;
     const db = supabaseAdmin();
     const config = await loadWidgetConfig(accountId);
     const nowIso = new Date().toISOString();
@@ -134,7 +217,7 @@ export async function POST(request: Request) {
           contact_id: contactId,
           channel: 'whatsapp',
           channel_external_id: `website-widget-${contactId}`,
-          channel_metadata: { source: 'website_widget', page_url: pageUrl || null },
+          channel_metadata: { source: 'website_widget', page_url: pageUrl || null, widget_key: config.widgetKey },
           status: 'open',
           unread_count: 1,
           last_message_at: nowIso,
@@ -174,42 +257,21 @@ export async function POST(request: Request) {
       .select('id')
       .maybeSingle();
 
-    const lead = classifyLeadIntent(message);
-    await db.from('lead_signals').insert({
-      account_id: accountId,
-      contact_id: contactId,
-      conversation_id: conversationId,
-      source_message_id: inboundRow?.id ?? null,
-      score: lead.score,
-      intent: lead.intent,
-      confidence: lead.confidence,
-      qualification: { reasons: lead.reasons, source: 'website_widget' },
-      signals: ['website_widget', lead.intent],
-      recommended_action: lead.recommendedAction,
-      status: lead.score >= 65 ? 'qualified' : 'new',
-      created_by: userId,
-      created_at: nowIso,
+    const { analysis: lead } = await analyzeConversationAndStoreLeadSignal({
+      accountId,
+      contactId,
+      conversationId,
+      sourceMessageId: (inboundRow?.id as string | undefined) ?? null,
+      fallbackText: message,
+      channel: 'website_widget',
+      contactName: visitorName,
+      createdBy: userId,
     });
 
-    let dealCreated = false;
-    if (config.autoCreateDeal && ['pricing', 'demo', 'purchase'].includes(lead.intent) && lead.score >= 60) {
-      await processLeadSignal({
-        accountId,
-        contactId,
-        conversationId,
-        intent: lead.intent,
-        score: lead.score,
-      });
-      dealCreated = true;
-    } else if (lead.intent !== 'unknown') {
-      await processLeadSignal({
-        accountId,
-        contactId,
-        conversationId,
-        intent: lead.intent,
-        score: lead.score,
-      });
-    }
+    const dealCreated =
+      config.autoCreateDeal &&
+      ['pricing', 'demo', 'purchase'].includes(lead.intent) &&
+      lead.score >= 60;
 
     const { data: recentRows } = await db
       .from('messages')
@@ -246,7 +308,7 @@ export async function POST(request: Request) {
       const systemPrompt = [
         `You are the Website WhatsApp & Digital Marketing Agent for "${config.brandName}".`,
         `Goal: ${config.agentGoal}`,
-        `Lead signals detected for this message: intent=${lead.intent}, score=${lead.score}/100.`,
+        `Lead signals detected for this thread: intent=${lead.intent}, score=${lead.score}/100, urgency=${lead.urgency}.`,
         `Available channels: WhatsApp (${config.whatsappNumber}), Instagram (${config.instagramHandle}), Facebook (${config.facebookPageUrl}).`,
         'Write concise, helpful, conversion-oriented replies (2-3 sentences max). Mention that the visitor can continue directly on WhatsApp for fast follow-up when appropriate.',
         knowledge.length > 0 ? `Reference Knowledge:\n${knowledge.join('\n\n')}` : '',
@@ -270,7 +332,17 @@ export async function POST(request: Request) {
       } catch (aiErr) {
         if (isDummySupabaseEnv() && aiErr instanceof AiError && aiErr.code === 'invalid_key') {
           console.warn('[widget/message] sandbox Gemini key invalid, using contextual marketing reply');
-          replyText = generateContextualMarketingReply({ message, config, lead });
+          replyText = generateContextualMarketingReply({
+            message,
+            config,
+            lead: {
+              intent: lead.intent,
+              score: lead.score,
+              confidence: lead.confidence,
+              reasons: lead.buyingSignals,
+              recommendedAction: lead.recommendedAction,
+            },
+          });
           providerUsed = 'gemini-fallback';
           modelUsed = GEMINI_FREE_MODEL;
         } else {
@@ -278,25 +350,39 @@ export async function POST(request: Request) {
         }
       }
     } else {
-      replyText = generateContextualMarketingReply({ message, config, lead });
+      replyText = generateContextualMarketingReply({
+        message,
+        config,
+        lead: {
+          intent: lead.intent,
+          score: lead.score,
+          confidence: lead.confidence,
+          reasons: lead.buyingSignals,
+          recommendedAction: lead.recommendedAction,
+        },
+      });
       providerUsed = 'gemini-fallback';
       modelUsed = GEMINI_FREE_MODEL;
     }
 
     const replyIso = new Date().toISOString();
     const outMsgId = `widget.out.${Date.now()}.${Math.random().toString(36).slice(2, 7)}`;
-    await db.from('messages').insert({
-      conversation_id: conversationId,
-      channel: 'whatsapp',
-      sender_type: 'bot',
-      sender_id: userId,
-      content_type: 'text',
-      content_text: replyText,
-      message_id: outMsgId,
-      status: 'delivered',
-      ai_generated: true,
-      created_at: replyIso,
-    });
+    const { data: replyRow } = await db
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        channel: 'whatsapp',
+        sender_type: 'bot',
+        sender_id: userId,
+        content_type: 'text',
+        content_text: replyText,
+        message_id: outMsgId,
+        status: 'delivered',
+        ai_generated: true,
+        created_at: replyIso,
+      })
+      .select('id')
+      .maybeSingle();
 
     await db
       .from('conversations')
@@ -315,13 +401,17 @@ export async function POST(request: Request) {
         reply: replyText,
         conversationId,
         contactId,
+        inboundMessageId: inboundRow?.id ?? null,
+        replyMessageId: replyRow?.id ?? null,
         visitorName,
         lead: {
           intent: lead.intent,
           score: lead.score,
           confidence: lead.confidence,
+          urgency: lead.urgency,
+          summary: lead.summary,
           recommendedAction: lead.recommendedAction,
-          reasons: lead.reasons,
+          reasons: lead.buyingSignals,
           dealCreated,
         },
         whatsappHandoffUrl,

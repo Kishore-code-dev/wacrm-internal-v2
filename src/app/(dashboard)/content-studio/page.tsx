@@ -13,6 +13,7 @@ import {
   Save,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -241,6 +242,23 @@ export default function ContentStudioPage() {
     }
   }
 
+  async function handleDeleteAsset(id: string) {
+    try {
+      const res = await fetch(`/api/content/assets/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        toast.error(json.error || "Could not delete asset");
+        return;
+      }
+      toast.success("Asset deleted");
+      await loadAll();
+    } catch {
+      toast.error("Failed to delete asset");
+    }
+  }
+
   async function handleCopyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -328,10 +346,12 @@ export default function ContentStudioPage() {
                   <Label htmlFor="studio-asset-type">Asset format</Label>
                   <Select
                     value={type}
-                    onValueChange={(val) => setType(val as AssetType)}
+                    onValueChange={(val) => {
+                      if (val) setType(val as AssetType);
+                    }}
                   >
                     <SelectTrigger id="studio-asset-type">
-                      <SelectValue />
+                      <SelectValue>{ASSET_TYPE_LABEL[type]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {(Object.keys(ASSET_TYPE_LABEL) as AssetType[]).map((key) => (
@@ -596,7 +616,16 @@ export default function ContentStudioPage() {
                       {asset.media_url && (
                         <a
                           href={asset.media_url}
-                          download={`wacrm-asset-${asset.id}.svg`}
+                          download={`wacrm-asset-${asset.id}.${
+                            asset.media_url.startsWith("data:image/png") ||
+                            asset.media_url.toLowerCase().endsWith(".png")
+                              ? "png"
+                              : asset.media_url.startsWith("data:image/jpeg") ||
+                                  asset.media_url.toLowerCase().endsWith(".jpg") ||
+                                  asset.media_url.toLowerCase().endsWith(".jpeg")
+                                ? "jpg"
+                                : "svg"
+                          }`}
                           className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"
                         >
                           <Download className="size-3.5" />
@@ -628,6 +657,15 @@ export default function ContentStudioPage() {
                           Archive
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Delete ${asset.title || "asset"}`}
+                        className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() => void handleDeleteAsset(asset.id)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
                     </div>
                   </div>
                 </div>

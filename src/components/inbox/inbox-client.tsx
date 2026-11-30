@@ -24,6 +24,10 @@ import {
   mergeFetchedPage,
   prependOlderMessages,
 } from "@/lib/inbox/optimistic-messages";
+import {
+  buildInboxThreadUrl,
+  resolveDeepLinkTarget,
+} from "@/lib/inbox/inbox-selection";
 
 const CONTACT_PANEL_STORAGE_KEY = "wacrm:inbox:contact-panel-open";
 const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 64rem)";
@@ -47,13 +51,15 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const { accountId } = useAuth();
   const deepLinkConvId =
     searchParams.get("c") || searchParams.get("conversationId");
+  const deepLinkContactId = searchParams.get("contactId");
 
-  const initialMatchedConv =
-    initialData?.initialConvId
-      ? (initialData.conversations.find(
-          (c) => c.id === initialData.initialConvId
-        ) ?? null)
-      : null;
+  const initialMatchedConv = initialData
+    ? resolveDeepLinkTarget({
+        conversations: initialData.conversations,
+        convId: initialData.initialConvId,
+        contactId: initialData.initialContactId,
+      })
+    : null;
 
   const [conversations, setConversations] = useState<Conversation[]>(
     initialData?.conversations ?? []
@@ -64,7 +70,10 @@ function InboxClientInner({ initialData }: InboxClientProps) {
     initialMatchedConv?.contact ?? null
   );
   const [messages, setMessages] = useState<Message[]>(
-    initialData?.initialMessages ?? []
+    initialMatchedConv &&
+      initialData?.initialPreloadConvId === initialMatchedConv.id
+      ? initialData.initialMessages
+      : []
   );
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     initialData ? initialData.whatsappConnected : null
@@ -108,7 +117,9 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const autoSelectedForDeepLinkRef = useRef<string | null>(
     initialMatchedConv ? initialMatchedConv.id : null
   );
+  const autoSelectedDesktopRef = useRef<boolean>(Boolean(initialMatchedConv));
   const hydratingConvIdsRef = useRef<Set<string>>(new Set());
+  const openingContactIdRef = useRef<string | null>(null);
   const skipInitialWaCheckRef = useRef(Boolean(initialData));
 
   const knownConvIdsRef = useRef<Set<string>>(
@@ -296,6 +307,16 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   }, [isConnected]);
 
   useEffect(() => {
+    if (isConnected) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setResyncToken((n) => n + 1);
+      }
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [isConnected]);
+
+  useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         setResyncToken((n) => n + 1);
@@ -311,6 +332,181 @@ function InboxClientInner({ initialData }: InboxClientProps) {
     setResyncToken((n) => n + 1);
   }, []);
 
+  const activateConversation = useCallback(
+    (conv: Conversation, options?: { syncUrl?: boolean }) => {
+      setActiveConversation(conv);
+      setActiveContact(conv.contact ?? null);
+      const preloaded =
+        initialData?.initialPreloadConvId === conv.id
+          ? initialData.initialMessages
+          : [];
+      setMessages(preloaded);
+      if (conv.unread_count > 0) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conv.id ? { ...c, unread_count: 0 } : c
+          )
+        );
+      }
+      autoSelectedForDeepLinkRef.current = conv.id;
+      autoSelectedDesktopRef.current = true;
+      if (options?.syncUrl && deepLinkConvId !== conv.id) {
+        router.replace(buildInboxThreadUrl(conv.id), { scroll: false });
+      }
+    },
+    [deepLinkConvId, initialData, router]
+  );
+
+  // Immediately open the top conversation on desktop when SSR loaded the list
+  // without an explicit ?c= / ?contactId= target (no 4-second wait for poll).
+  useEffect(() => {
+    if (
+      activeConversation ||
+      deepLinkConvId ||
+      deepLinkContactId ||
+      autoSelectedDesktopRef.current ||
+      conversations.length === 0 ||
+      typeof window === "undefined" ||
+      window.innerWidth < 1024
+    ) {
+      return;
+    }
+    const first = conversations[0];
+    queueMicrotask(() => {
+      activateConversation(first, { syncUrl: false });
+    });
+  }, [
+    activeConversation,
+    activateConversation,
+    conversations,
+    deepLinkContactId,
+    deepLinkConvId,
+  ]);
+
+  // React to URL deep-link changes (?c=..., ?conversationId=..., or ?contactId=...)
+  // even when InboxClient stays mounted across client navigations.
+  useEffect(() => {
+    if (deepLinkConvId) {
+      if (activeConversation?.id === deepLinkConvId) return;
+      const match = resolveDeepLinkTarget({
+        conversations,
+        convId: deepLinkConvId,
+      });
+      if (match) {
+        queueMicrotask(() => {
+          activateConversation(match, { syncUrl: false });
+        });
+      } else {
+        void hydrateConversation(deepLinkConvId);
+      }
+      return;
+    }
+
+    if (deepLinkContactId) {
+      if (activeConversation?.contact_id === deepLinkContactId) {
+        router.replace(buildInboxThreadUrl(activeConversation.id), {
+          scroll: false,
+        });
+        return;
+      }
+      const match = resolveDeepLinkTarget({
+        conversations,
+        contactId: deepLinkContactId,
+      });
+      if (match) {
+        queueMicrotask(() => {
+          activateConversation(match, { syncUrl: true });
+        });
+        return;
+      }
+
+      if (openingContactIdRef.current === deepLinkContactId) return;
+      openingContactIdRef.current = deepLinkContactId;
+      let cancelled = false;
+
+      (async () => {
+        try {
+          const supabase = createClient();
+          const { data: existingConv } = await supabase
+            .from("conversations")
+            .select(CONVERSATION_SELECT)
+            .eq("contact_id", deepLinkContactId)
+            .order("last_message_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (cancelled) return;
+          if (existingConv) {
+            const normalized = normalizeConversation(existingConv);
+            setConversations((prev) =>
+              prev.some((c) => c.id === normalized.id)
+                ? prev
+                : [normalized, ...prev]
+            );
+            activateConversation(normalized, { syncUrl: true });
+            return;
+          }
+
+          const { data: contactRow } = await supabase
+            .from("contacts")
+            .select("*")
+            .eq("id", deepLinkContactId)
+            .maybeSingle();
+          if (cancelled || !contactRow) return;
+
+          const extId =
+            contactRow.phone_normalized ||
+            contactRow.phone ||
+            contactRow.id;
+          const now = new Date().toISOString();
+          const { data: createdConv } = await supabase
+            .from("conversations")
+            .insert({
+              account_id: contactRow.account_id || accountId || undefined,
+              user_id: contactRow.user_id || undefined,
+              contact_id: contactRow.id,
+              channel: contactRow.primary_channel || "whatsapp",
+              channel_external_id: extId,
+              status: "open",
+              unread_count: 0,
+              last_message_at: now,
+            })
+            .select(CONVERSATION_SELECT)
+            .single();
+
+          if (cancelled || !createdConv) return;
+          const normalized = normalizeConversation(createdConv);
+          setConversations((prev) =>
+            prev.some((c) => c.id === normalized.id)
+              ? prev
+              : [normalized, ...prev]
+          );
+          activateConversation(normalized, { syncUrl: true });
+        } catch (err) {
+          console.error("Failed to open contact conversation:", err);
+        } finally {
+          if (openingContactIdRef.current === deepLinkContactId) {
+            openingContactIdRef.current = null;
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [
+    accountId,
+    activateConversation,
+    activeConversation?.contact_id,
+    activeConversation?.id,
+    conversations,
+    deepLinkContactId,
+    deepLinkConvId,
+    hydrateConversation,
+    router,
+  ]);
+
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
       setConversations(loaded);
@@ -320,42 +516,49 @@ function InboxClientInner({ initialData }: InboxClientProps) {
         loaded.length > 0
       ) {
         autoSelectedForDeepLinkRef.current = deepLinkConvId;
+        autoSelectedDesktopRef.current = true;
         if (activeConversation?.id === deepLinkConvId) return;
-        const match = loaded.find((c) => c.id === deepLinkConvId);
+        const match = resolveDeepLinkTarget({
+          conversations: loaded,
+          convId: deepLinkConvId,
+        });
         if (match) {
-          setActiveConversation(match);
-          setActiveContact(match.contact ?? null);
-          setMessages([]);
-          if (match.unread_count > 0) {
-            setConversations((prev) =>
-              prev.map((c) =>
-                c.id === match.id ? { ...c, unread_count: 0 } : c
-              )
-            );
-          }
+          activateConversation(match, { syncUrl: false });
         }
+        return;
+      }
+
+      if (
+        !deepLinkConvId &&
+        !deepLinkContactId &&
+        !autoSelectedDesktopRef.current &&
+        !activeConversation &&
+        loaded.length > 0 &&
+        typeof window !== "undefined" &&
+        window.innerWidth >= 1024
+      ) {
+        activateConversation(loaded[0], { syncUrl: false });
       }
     },
-    [deepLinkConvId, activeConversation?.id]
+    [
+      deepLinkConvId,
+      deepLinkContactId,
+      activeConversation,
+      activateConversation,
+    ]
   );
 
   const handleSelectConversation = useCallback(
     (conv: Conversation) => {
-      if (activeConversation?.id === conv.id) return;
-      setActiveConversation(conv);
-      setActiveContact(conv.contact ?? null);
-      setMessages([]);
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conv.id && c.unread_count > 0
-            ? { ...c, unread_count: 0 }
-            : c
-        )
-      );
-      autoSelectedForDeepLinkRef.current = conv.id;
-      router.replace(`/inbox?c=${conv.id}`, { scroll: false });
+      if (activeConversation?.id === conv.id) {
+        if (deepLinkConvId !== conv.id) {
+          router.replace(buildInboxThreadUrl(conv.id), { scroll: false });
+        }
+        return;
+      }
+      activateConversation(conv, { syncUrl: true });
     },
-    [activeConversation?.id, router]
+    [activeConversation?.id, activateConversation, deepLinkConvId, router]
   );
 
   const handleCloseConversation = useCallback(() => {
@@ -363,6 +566,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
     setActiveContact(null);
     setMessages([]);
     autoSelectedForDeepLinkRef.current = null;
+    autoSelectedDesktopRef.current = true;
     router.replace("/inbox", { scroll: false });
   }, [router]);
 
@@ -382,6 +586,29 @@ function InboxClientInner({ initialData }: InboxClientProps) {
       if (prev.some((m) => m.id === msg.id)) return prev;
       return [...prev, msg];
     });
+    const preview = msg.content_text ?? `[${msg.content_type}]`;
+    setConversations((prev) => {
+      const updated = prev.map((c) =>
+        c.id === msg.conversation_id
+          ? {
+              ...c,
+              last_message_text: preview,
+              last_message_at: msg.created_at,
+              unread_count: 0,
+            }
+          : c
+      );
+      return updated.slice().sort(
+        (a, b) =>
+          new Date(b.last_message_at || 0).getTime() -
+          new Date(a.last_message_at || 0).getTime()
+      );
+    });
+    setActiveConversation((prev) =>
+      prev && prev.id === msg.conversation_id
+        ? { ...prev, last_message_text: preview, last_message_at: msg.created_at, unread_count: 0 }
+        : prev
+    );
   }, []);
 
   const handleUpdateMessage = useCallback(

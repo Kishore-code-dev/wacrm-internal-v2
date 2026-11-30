@@ -21,43 +21,106 @@ function escapeXml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export function wrapSvgLines(raw: string, maxCharsPerLine: number, maxLines: number): string[] {
+  const clean = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const words = clean.split(' ');
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    if (!current) {
+      current = word.slice(0, maxCharsPerLine);
+      continue;
+    }
+    if (`${current} ${word}`.length <= maxCharsPerLine) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      if (lines.length >= maxLines) break;
+      current = word.slice(0, maxCharsPerLine);
+    }
+  }
+
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  } else if (current && lines.length === maxLines) {
+    const last = lines[maxLines - 1];
+    if (last.length > maxCharsPerLine - 3) {
+      lines[maxLines - 1] = `${last.slice(0, maxCharsPerLine - 3)}...`;
+    }
+  }
+
+  return lines;
+}
+
 export function buildMarketingVisualSvgDataUri(spec: MarketingGraphicSpec): string {
   const isSquare = spec.layoutVariant === 'square';
   const width = isSquare ? 1080 : 1200;
   const height = isSquare ? 1080 : 630;
   const accent = /^#[0-9a-fA-F]{6}$/.test(spec.accentHex) ? spec.accentHex : '#dc2626';
 
-  const headline = escapeXml((spec.headline || 'Omnichannel Campaign').slice(0, 48));
-  const subheadline = escapeXml(
-    (spec.subheadline || 'Instant WhatsApp, Instagram & Facebook engagement').slice(0, 92),
+  const headlineLines = wrapSvgLines(
+    spec.headline || 'Omnichannel Campaign',
+    isSquare ? 22 : 28,
+    3,
   );
-  const badge = escapeXml((spec.badgeText || 'WACRM STUDIO').slice(0, 24));
-  const cta = escapeXml((spec.ctaText || 'Chat on WhatsApp').slice(0, 28));
+  const subLines = wrapSvgLines(
+    spec.subheadline || 'Instant WhatsApp, Instagram & Facebook engagement',
+    isSquare ? 42 : 56,
+    2,
+  );
+  const badge = escapeXml((spec.badgeText || 'WACRM STUDIO').slice(0, 26));
+  const cta = escapeXml((spec.ctaText || 'Chat on WhatsApp').slice(0, 30));
 
-  const padX = isSquare ? 96 : 88;
-  const headlineY = isSquare ? 430 : 280;
-  const subY = isSquare ? 530 : 360;
-  const ctaY = isSquare ? 740 : 455;
-  const headlineSize = isSquare ? 64 : 56;
-  const subSize = isSquare ? 32 : 28;
+  const padX = isSquare ? 92 : 84;
+  const badgeY = isSquare ? 108 : 68;
+  const headlineSize = isSquare ? 62 : 54;
+  const headlineLineHeight = isSquare ? 74 : 64;
+  const headlineStartY = isSquare ? 280 : 196;
+  const headlineEndY = headlineStartY + Math.max(0, headlineLines.length - 1) * headlineLineHeight;
+
+  const subSize = isSquare ? 30 : 26;
+  const subLineHeight = isSquare ? 42 : 36;
+  const subStartY = headlineEndY + (isSquare ? 76 : 58);
+  const subEndY = subStartY + Math.max(0, subLines.length - 1) * subLineHeight;
+
+  const ctaY = Math.min(height - 140, subEndY + (isSquare ? 76 : 48));
+
+  const headlineTspans = headlineLines
+    .map(
+      (line, idx) =>
+        `<tspan x="${padX}" dy="${idx === 0 ? 0 : headlineLineHeight}">${escapeXml(line)}</tspan>`,
+    )
+    .join('');
+
+  const subTspans = subLines
+    .map(
+      (line, idx) =>
+        `<tspan x="${padX}" dy="${idx === 0 ? 0 : subLineHeight}">${escapeXml(line)}</tspan>`,
+    )
+    .join('');
 
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     '<defs>',
     '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">',
     '<stop offset="0%" stop-color="#0f172a"/>',
+    '<stop offset="55%" stop-color="#172554"/>',
     '<stop offset="100%" stop-color="#1e293b"/>',
     '</linearGradient>',
+    `<radialGradient id="glow" cx="88%" cy="18%" r="48%"><stop offset="0%" stop-color="${accent}" stop-opacity="0.24"/><stop offset="100%" stop-color="${accent}" stop-opacity="0"/></radialGradient>`,
     '</defs>',
     `<rect width="${width}" height="${height}" fill="url(#bg)"/>`,
+    `<rect width="${width}" height="${height}" fill="url(#glow)"/>`,
     `<rect x="0" y="0" width="16" height="${height}" fill="${accent}"/>`,
-    `<rect x="${padX}" y="${isSquare ? 110 : 72}" width="${Math.max(180, badge.length * 16 + 44)}" height="44" rx="8" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="1.5"/>`,
-    `<text x="${padX + 22}" y="${isSquare ? 139 : 101}" fill="#f8fafc" font-family="system-ui,-apple-system,sans-serif" font-size="20" font-weight="700" letter-spacing="1.5">${badge}</text>`,
-    `<text x="${padX}" y="${headlineY}" fill="#f8fafc" font-family="system-ui,-apple-system,sans-serif" font-size="${headlineSize}" font-weight="700">${headline}</text>`,
-    `<text x="${padX}" y="${subY}" fill="#cbd5e1" font-family="system-ui,-apple-system,sans-serif" font-size="${subSize}" font-weight="400">${subheadline}</text>`,
-    `<rect x="${padX}" y="${ctaY}" width="${Math.max(250, cta.length * 14 + 56)}" height="66" rx="12" fill="${accent}"/>`,
-    `<text x="${padX + 28}" y="${ctaY + 42}" fill="#ffffff" font-family="system-ui,-apple-system,sans-serif" font-size="26" font-weight="600">${cta}</text>`,
-    `<text x="${width - padX}" y="${height - 48}" text-anchor="end" fill="#64748b" font-family="monospace" font-size="18">WACRM · WA / IG / FB</text>`,
+    `<rect x="${padX}" y="${badgeY}" width="${Math.max(200, badge.length * 14 + 44)}" height="44" rx="8" fill="${accent}" fill-opacity="0.2" stroke="${accent}" stroke-width="1.5"/>`,
+    `<text x="${padX + 22}" y="${badgeY + 29}" fill="#f8fafc" font-family="system-ui,-apple-system,sans-serif" font-size="19" font-weight="700" letter-spacing="1.4">${badge}</text>`,
+    `<text x="${padX}" y="${headlineStartY}" fill="#f8fafc" font-family="system-ui,-apple-system,sans-serif" font-size="${headlineSize}" font-weight="700">${headlineTspans}</text>`,
+    `<text x="${padX}" y="${subStartY}" fill="#cbd5e1" font-family="system-ui,-apple-system,sans-serif" font-size="${subSize}" font-weight="400">${subTspans}</text>`,
+    `<rect x="${padX}" y="${ctaY}" width="${Math.max(260, cta.length * 14 + 58)}" height="64" rx="12" fill="${accent}"/>`,
+    `<text x="${padX + 28}" y="${ctaY + 41}" fill="#ffffff" font-family="system-ui,-apple-system,sans-serif" font-size="25" font-weight="600">${cta}</text>`,
+    `<text x="${width - padX}" y="${height - 44}" text-anchor="end" fill="#94a3b8" font-family="monospace" font-size="18">WACRM · WA / IG / FB</text>`,
     '</svg>',
   ].join('');
 

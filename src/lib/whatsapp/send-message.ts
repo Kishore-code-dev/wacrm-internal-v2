@@ -250,13 +250,69 @@ export async function sendMessageToConversation(
   const convRecord = conversation as Record<string, unknown> & {
     channel?: string | null;
     channel_external_id?: string | null;
+    channel_metadata?: Record<string, unknown> | null;
   };
   const channel = convRecord.channel ?? 'whatsapp';
+  const isWidget =
+    (typeof convRecord.channel_external_id === 'string' &&
+      convRecord.channel_external_id.startsWith('website-widget-')) ||
+    convRecord.channel_metadata?.source === 'website_widget';
+
+  if (isWidget) {
+    if (messageType !== 'text' && !isMediaKind) {
+      throw new SendMessageError(
+        'unsupported_channel_message',
+        'Website widget chats support text and media messages.',
+        400,
+      );
+    }
+    const nowIso = new Date().toISOString();
+    const widgetMsgId = `widget.agent.${Date.now()}.${Math.random().toString(36).slice(2, 7)}`;
+    const persistedWidgetText = contentText ?? (mediaUrl ? `[${messageType}]` : null);
+    const { data: messageRecord, error: msgError } = await db
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        channel: 'whatsapp',
+        sender_type: 'agent',
+        sender_id: senderId ?? null,
+        content_type: messageType,
+        content_text: persistedWidgetText,
+        media_url: mediaUrl ?? null,
+        message_id: widgetMsgId,
+        status: 'sent',
+        reply_to_message_id: replyToMessageId || null,
+      })
+      .select()
+      .single();
+    if (msgError || !messageRecord) {
+      throw new SendMessageError(
+        'db_error',
+        `Failed to save website widget reply: ${msgError?.message ?? 'unknown'}`,
+        500,
+      );
+    }
+    await db
+      .from('conversations')
+      .update({
+        last_message_text: persistedWidgetText ?? `[${messageType}]`,
+        last_message_at: nowIso,
+        last_reply_at: nowIso,
+        unread_count: 0,
+        updated_at: nowIso,
+      })
+      .eq('id', conversationId);
+    return { messageId: messageRecord.id, whatsappMessageId: widgetMsgId };
+  }
 
   if (channel !== 'whatsapp') {
     const supported = messageType === 'text' || messageType === 'image';
     if (!supported) {
-      throw new SendMessageError('unsupported_channel_message', `Channel ${channel} currently supports text and image messages in this foundation.`, 501);
+      throw new SendMessageError(
+        'unsupported_channel_message',
+        `Channel ${channel} supports text and image replies.`,
+        400,
+      );
     }
     const recipientId =
       convRecord.channel_external_id ||
@@ -265,14 +321,22 @@ export async function sendMessageToConversation(
       throw new SendMessageError('bad_request', `Missing ${channel} recipient id`, 400);
     }
     const { sendMetaChannelMessage } = await import('@/lib/channels/meta-send');
-    const metaResult = await sendMetaChannelMessage({
-      accountId,
-      channel: channel as 'instagram' | 'facebook',
-      recipientId,
-      type: messageType === 'image' ? 'image' : 'text',
-      text: contentText,
-      mediaUrl: mediaUrl,
-    });
+    let metaResult: { externalMessageId: string; raw: unknown };
+    try {
+      metaResult = await sendMetaChannelMessage({
+        accountId,
+        channel: channel as 'instagram' | 'facebook',
+        recipientId,
+        type: messageType === 'image' ? 'image' : 'text',
+        text: contentText,
+        mediaUrl: mediaUrl,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Failed to send ${channel} reply`;
+      throw new SendMessageError('meta_error', msg, 502);
+    }
+
+    const nowIso = new Date().toISOString();
     const { data: messageRecord, error: msgError } = await db
       .from('messages')
       .insert({
@@ -285,17 +349,27 @@ export async function sendMessageToConversation(
         media_url: mediaUrl ?? null,
         message_id: metaResult.externalMessageId || null,
         status: 'sent',
+        reply_to_message_id: replyToMessageId || null,
       })
       .select()
       .single();
     if (msgError || !messageRecord) {
-      throw new SendMessageError('db_error', `Message sent to ${channel} but failed to save: ${msgError?.message ?? 'unknown'}`, 500);
+      throw new SendMessageError(
+        'db_error',
+        `Message sent to ${channel} but failed to save: ${msgError?.message ?? 'unknown'}`,
+        500,
+      );
     }
-    await db.from('conversations').update({
-      last_message_text: contentText ?? `[${messageType}]`,
-      last_message_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq('id', conversationId);
+    await db
+      .from('conversations')
+      .update({
+        last_message_text: contentText ?? `[${messageType}]`,
+        last_message_at: nowIso,
+        last_reply_at: nowIso,
+        unread_count: 0,
+        updated_at: nowIso,
+      })
+      .eq('id', conversationId);
     return { messageId: messageRecord.id, whatsappMessageId: metaResult.externalMessageId };
   }
 
@@ -549,6 +623,7 @@ export async function sendMessageToConversation(
     .from('messages')
     .insert({
       conversation_id: conversationId,
+      channel: 'whatsapp',
       sender_type: 'agent',
       sender_id: senderId ?? null,
       content_type: messageType,
@@ -582,13 +657,16 @@ export async function sendMessageToConversation(
     messageType === 'interactive'
       ? interactivePayloadPreviewText(interactivePayload!)
       : persistedText || `[${messageType}]`;
+  const replyIso = new Date().toISOString();
 
   await db
     .from('conversations')
     .update({
       last_message_text: lastMessageText,
-      last_message_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      last_message_at: replyIso,
+      last_reply_at: replyIso,
+      unread_count: 0,
+      updated_at: replyIso,
     })
     .eq('id', conversationId);
 

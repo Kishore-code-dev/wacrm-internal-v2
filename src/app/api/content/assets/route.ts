@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     let provider: string | null = null;
     let model: string | null = null;
     let estimatedCostUsd = 0;
-    let status: 'draft' | 'approved' | 'archived' | 'failed' = 'draft';
+    const status: 'draft' | 'approved' | 'archived' | 'failed' = 'draft';
     const metadata: Record<string, unknown> = {};
 
     const isMedia = type === 'image' || type === 'thumbnail';
@@ -82,10 +82,15 @@ export async function POST(request: Request) {
             metadata.upload_error = e instanceof Error ? e.message : 'upload failed';
           }
         }
-      } else if (gen.status === 'not_configured') {
-        status = 'draft';
       } else {
-        status = 'failed';
+        const errStatus = gen.status === 'not_configured' ? 400 : 502;
+        return NextResponse.json(
+          {
+            error: gen.message || 'Image generation failed',
+            code: gen.status,
+          },
+          { status: errStatus },
+        );
       }
     }
 

@@ -141,6 +141,7 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
       kind: 'automation',
       text: t(l.status === 'failed' ? 'automationFailed' : 'automationTriggered', { name: autoName, who }),
       at: l.created_at,
+      href: '/automations',
     })
   }
 

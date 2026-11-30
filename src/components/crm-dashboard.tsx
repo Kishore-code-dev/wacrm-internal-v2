@@ -139,6 +139,15 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopNavOpen, setDesktopNavOpen] = useState(true);
+
+  const handleToggleMenu = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setDesktopNavOpen((prev) => !prev);
+    } else {
+      setMobileNavOpen((prev) => !prev);
+    }
+  }, []);
 
   const [loading, setLoading] = useState(!initialData);
   const [overview, setOverview] = useState<DashboardOverview | null>(
@@ -327,50 +336,22 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
     text: string;
   }) {
     const contact = contacts.find((c) => c.id === input.contactId);
-    const now = new Date().toISOString();
-    let conversationId = contact?.conversationId ?? null;
-
-    if (!conversationId) {
-      const { data: createdConv, error: convErr } = await supabase
-        .from("conversations")
-        .insert({
-          account_id: accountId ?? undefined,
-          contact_id: input.contactId,
-          channel: input.channel,
-          channel_external_id: contact?.phone || input.contactId,
-          status: "open",
-          unread_count: 0,
-          last_message_at: now,
-          last_reply_at: now,
-          last_message_text: input.text,
-        })
-        .select("id")
-        .single();
-      if (convErr) throw new Error(convErr.message);
-      conversationId = createdConv?.id ?? null;
-    } else {
-      await supabase
-        .from("conversations")
-        .update({
-          last_message_at: now,
-          last_reply_at: now,
-          last_message_text: input.text,
-          unread_count: 0,
-        })
-        .eq("id", conversationId);
-    }
-
-    if (conversationId) {
-      const { error: msgErr } = await supabase.from("messages").insert({
-        conversation_id: conversationId,
-        channel: input.channel,
-        sender_type: "agent",
-        content_type: "text",
+    const channelParam =
+      input.channel === "widget" ? "whatsapp" : input.channel;
+    const res = await fetch("/api/whatsapp/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversation_id: contact?.conversationId || undefined,
+        contact_id: input.contactId,
+        channel: channelParam,
+        message_type: "text",
         content_text: input.text,
-        status: "sent",
-        ai_generated: false,
-      });
-      if (msgErr) throw new Error(msgErr.message);
+      }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(payload?.error || `Failed to send (${res.status})`);
     }
 
     toast.success(
@@ -590,9 +571,19 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
       )}
 
       {/* 3-column frosted dashboard layout */}
-      <div className="relative z-10 p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)_224px] xl:grid-cols-[240px_minmax(0,1fr)_248px] gap-4 lg:gap-5 lg:h-screen">
+      <div
+        className={`relative z-10 p-4 sm:p-5 grid grid-cols-1 gap-4 lg:gap-5 lg:h-screen ${
+          desktopNavOpen
+            ? "lg:grid-cols-[232px_minmax(0,1fr)_224px] xl:grid-cols-[240px_minmax(0,1fr)_248px]"
+            : "lg:grid-cols-[minmax(0,1fr)_224px] xl:grid-cols-[minmax(0,1fr)_248px]"
+        }`}
+      >
         {/* 1. Left Navigation Sidebar (desktop) */}
-        <aside className="hidden lg:flex lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3 xl:p-3.5 flex-col gap-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <aside
+          className={`${
+            desktopNavOpen ? "hidden lg:flex" : "hidden"
+          } lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3 xl:p-3.5 flex-col gap-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+        >
           {sidebarContent}
         </aside>
 
@@ -607,9 +598,10 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Open navigation menu"
-                    onClick={() => setMobileNavOpen(true)}
-                    className="h-10 w-10 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 lg:hidden"
+                    aria-label="Toggle navigation menu"
+                    aria-expanded={desktopNavOpen}
+                    onClick={handleToggleMenu}
+                    className="h-10 w-10 shrink-0 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20"
                   >
                     <Menu className="h-5 w-5" />
                   </Button>
@@ -883,14 +875,21 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                         key={contact.id}
                         className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
+                        <Link
+                          href={
+                            contact.conversationId
+                              ? `/inbox?c=${encodeURIComponent(contact.conversationId)}`
+                              : `/inbox?contactId=${encodeURIComponent(contact.id)}`
+                          }
+                          className="group flex min-w-0 flex-1 items-center gap-3"
+                        >
                           <Avatar className="h-9 w-9 shrink-0 border border-white/20 after:hidden">
                             <AvatarFallback className="bg-white/20 text-xs font-semibold text-white">
                               {contact.initials}
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-white">
+                            <p className="truncate text-sm font-semibold text-white group-hover:underline">
                               {contact.name}
                             </p>
                             <div className="flex items-center gap-1.5 text-xs text-white/70 truncate">
@@ -909,7 +908,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                               </span>
                             </div>
                           </div>
-                        </div>
+                        </Link>
 
                         <div className="flex shrink-0 items-center gap-2.5">
                           <span className="text-sm font-semibold text-white tabular-nums">
@@ -923,8 +922,8 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                           <Link
                             href={
                               contact.conversationId
-                                ? `/inbox?c=${contact.conversationId}`
-                                : "/inbox"
+                                ? `/inbox?c=${encodeURIComponent(contact.conversationId)}`
+                                : `/inbox?contactId=${encodeURIComponent(contact.id)}`
                             }
                             aria-label={`Open inbox for ${contact.name}`}
                             className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap"

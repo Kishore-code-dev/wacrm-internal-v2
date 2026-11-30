@@ -486,6 +486,7 @@ function createSeedState(): DummyDbState {
         sent_count: 140,
         delivered_count: 136,
         read_count: 98,
+        replied_count: 18,
         failed_count: 4,
         created_at: t0,
         sent_at: t1,
@@ -859,9 +860,25 @@ function enrichRow(table: string, row: Row, selectExpr: string, state: DummyDbSt
     }
   }
   const needsConversation = selectExpr.includes('conversation') || table === 'lead_signals';
-  if (needsConversation && clone.conversation_id && !clone.conversation) {
+  if (needsConversation && clone.conversation_id) {
     const conv = (state.tables.conversations ?? []).find((x) => x.id === clone.conversation_id);
-    if (conv) clone.conversation = { ...conv };
+    if (conv) {
+      const convContact = conv.contact_id
+        ? (state.tables.contacts ?? []).find((x) => x.id === conv.contact_id)
+        : null;
+      const enrichedConv = {
+        ...conv,
+        contacts: convContact ? { ...convContact } : null,
+      };
+      if (!clone.conversation) clone.conversation = { ...conv };
+      if (selectExpr.includes('conversations') && !clone.conversations) {
+        clone.conversations = enrichedConv;
+      }
+    }
+  }
+  if (table === 'automation_logs' && selectExpr.includes('automation') && clone.automation_id && !clone.automation) {
+    const automation = (state.tables.automations ?? []).find((a) => a.id === clone.automation_id);
+    if (automation) clone.automation = { ...automation };
   }
   if (table === 'deals') {
     if (selectExpr.includes('stage') && clone.stage_id && !clone.stage) {

@@ -91,6 +91,7 @@ export function PipelineBoard({
 
   return (
     <DndContext
+      id="pipeline-board-dnd"
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
@@ -284,6 +285,14 @@ function DraggableDealCard({
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onEdit(deal);
+          return;
+        }
+        listeners?.onKeyDown?.(e);
+      }}
       style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
     >
       <DealCard deal={deal} stage={stage} onEdit={onEdit} />

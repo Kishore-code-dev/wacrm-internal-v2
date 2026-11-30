@@ -1,14 +1,41 @@
 import { NextResponse } from 'next/server';
-import { DUMMY_ACCOUNT_ID } from '@/lib/supabase/dummy-store';
-import { loadWidgetConfig } from '@/lib/widget/config';
+import { getCurrentAccount } from '@/lib/auth/account';
+import { loadWidgetConfig, resolveWidgetTenant } from '@/lib/widget/config';
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const accountId = url.searchParams.get('accountId')?.trim() || DUMMY_ACCOUNT_ID;
+  const widgetKeyParam = url.searchParams.get('widgetKey')?.trim() || null;
+  const accountIdParam = url.searchParams.get('accountId')?.trim() || null;
   const origin = url.origin;
-  const config = await loadWidgetConfig(accountId);
+
+  let sessionAccountId: string | null = null;
+  let sessionUserId: string | null = null;
+  try {
+    const ctx = await getCurrentAccount();
+    sessionAccountId = ctx.accountId;
+    sessionUserId = ctx.userId;
+  } catch {
+    sessionAccountId = null;
+  }
+
+  const tenant = await resolveWidgetTenant({
+    widgetKey: widgetKeyParam,
+    accountId: accountIdParam,
+    sessionAccountId,
+    sessionUserId,
+  });
+
+  if (!tenant) {
+    return new NextResponse('// WACRM widget workspace not found for widgetKey', {
+      status: 404,
+      headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+    });
+  }
+
+  const config = await loadWidgetConfig(tenant.accountId);
 
   const safeConfigJson = JSON.stringify({
+    widgetKey: config.widgetKey,
     brandName: config.brandName,
     welcomeMessage: config.welcomeMessage,
     quickReplies: config.quickReplies,
@@ -22,6 +49,8 @@ export async function GET(request: Request) {
   var cfg = ${safeConfigJson};
   var origin = ${JSON.stringify(origin)};
   var convId = null;
+  var seenIds = {};
+  var pollTimer = null;
 
   var root = document.createElement('div');
   root.id = 'wacrm-widget-root';
@@ -45,7 +74,9 @@ export async function GET(request: Request) {
   var body = document.createElement('div');
   body.style.cssText = 'max-height:260px;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.45;';
 
-  function addBubble(text, isUser, handoffUrl) {
+  function addBubble(text, isUser, handoffUrl, msgId) {
+    if (msgId && seenIds[msgId]) return;
+    if (msgId) seenIds[msgId] = true;
     var b = document.createElement('div');
     b.style.cssText = (isUser
       ? 'align-self:flex-end;background:' + cfg.accentColor + ';color:#fff;'
@@ -65,6 +96,21 @@ export async function GET(request: Request) {
     body.scrollTop = body.scrollHeight;
   }
   addBubble(cfg.welcomeMessage, false);
+
+  function pollMessages() {
+    if (!convId || panel.style.display === 'none') return;
+    fetch(origin + '/api/widget/message?conversationId=' + encodeURIComponent(convId) + '&widgetKey=' + encodeURIComponent(cfg.widgetKey))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(json){
+        if (!json || !Array.isArray(json.messages)) return;
+        json.messages.forEach(function(m){
+          if (!m || !m.id || seenIds[m.id]) return;
+          var isUser = m.sender_type === 'customer';
+          if (m.content_text) addBubble(m.content_text, isUser, null, m.id);
+        });
+      })
+      .catch(function(){});
+  }
 
   var qrWrap = document.createElement('div');
   qrWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-top:1px solid #e2e8f0;background:#fff;';
@@ -98,12 +144,21 @@ export async function GET(request: Request) {
     fetch(origin + '/api/widget/message', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: clean, conversationId: convId, pageUrl: window.location.href })
+      body: JSON.stringify({
+        widgetKey: cfg.widgetKey,
+        message: clean,
+        conversationId: convId,
+        pageUrl: window.location.href
+      })
     })
       .then(function(r){ return r.json(); })
       .then(function(data){
-        if (data.conversationId) convId = data.conversationId;
-        addBubble(data.reply || 'Thanks! Continue with us on WhatsApp.', false, data.whatsappHandoffUrl);
+        if (data.conversationId) {
+          convId = data.conversationId;
+          if (!pollTimer) pollTimer = setInterval(pollMessages, 4000);
+        }
+        if (data.inboundMessageId) seenIds[data.inboundMessageId] = true;
+        addBubble(data.reply || 'Thanks! Continue with us on WhatsApp.', false, data.whatsappHandoffUrl, data.replyMessageId);
       })
       .catch(function(){
         addBubble('Could not reach agent right now. Please tap WhatsApp directly.', false);
@@ -122,7 +177,10 @@ export async function GET(request: Request) {
   trigger.setAttribute('aria-label', 'Chat on WhatsApp');
   trigger.style.cssText = 'width:52px;height:52px;border-radius:9999px;background:#16a34a;color:#fff;border:none;box-shadow:0 8px 24px rgba(22,163,74,0.35);cursor:pointer;display:flex;align-items:center;justify-content:center;margin-left:auto;';
   trigger.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
-  trigger.onclick = function(){ panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; };
+  trigger.onclick = function(){
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    if (panel.style.display === 'block') pollMessages();
+  };
 
   root.appendChild(panel);
   root.appendChild(trigger);

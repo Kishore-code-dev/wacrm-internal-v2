@@ -113,6 +113,8 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
+  channelLabel?: string;
+  suggestedDraft?: { text: string; key: number } | null;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
@@ -135,6 +137,8 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 export function MessageComposer({
   conversationId,
   sessionExpired,
+  channelLabel,
+  suggestedDraft,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -149,6 +153,21 @@ export function MessageComposer({
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!suggestedDraft?.text) return;
+    queueMicrotask(() => {
+      setText(suggestedDraft.text);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.style.height = "auto";
+          el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+          el.focus();
+        }
+      });
+    });
+  }, [suggestedDraft?.key, suggestedDraft?.text]);
 
   // Enter-to-send only on devices with a mouse/keyboard (fine pointer).
   // On touch devices (phones) Enter inserts a newline and the Send button
@@ -670,7 +689,9 @@ export function MessageComposer({
                   ? t("readOnlyPlaceholder")
                   : sessionExpired
                     ? t("sessionExpiredPlaceholder")
-                    : t("typeMessagePlaceholder")
+                    : channelLabel && channelLabel !== "WhatsApp"
+                      ? `Reply on ${channelLabel}...`
+                      : t("typeMessagePlaceholder")
               }
               disabled={sessionExpired || readOnly}
               rows={1}

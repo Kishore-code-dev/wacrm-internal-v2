@@ -17,8 +17,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const t = useTranslations("DashboardShell");
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const closeMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
+
+  const handleToggleSidebar = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setDesktopSidebarOpen((prev) => !prev);
+    } else {
+      setMobileSidebarOpen((prev) => !prev);
+    }
+  }, []);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -67,9 +76,16 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <BrowserNotificationsListener />
 
       <div className="relative z-10 flex h-full w-full gap-4 p-3 sm:gap-5 sm:p-5 lg:gap-6 lg:p-6">
-        <Sidebar open={sidebarOpen} onClose={closeSidebar} />
+        <Sidebar
+          open={mobileSidebarOpen}
+          desktopOpen={desktopSidebarOpen}
+          onClose={closeMobileSidebar}
+        />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/20 bg-white/[0.07] shadow-2xl backdrop-blur-xl">
-          <Header onOpenSidebar={() => setSidebarOpen(true)} />
+          <Header
+            onToggleSidebar={handleToggleSidebar}
+            sidebarOpen={desktopSidebarOpen}
+          />
           <main className="flex-1 overflow-y-auto p-4 sm:p-6">
             <AccountAccessAlert />
             {children}

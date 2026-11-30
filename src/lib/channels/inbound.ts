@@ -1,4 +1,7 @@
 import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { analyzeConversationAndStoreLeadSignal } from '@/lib/leads/store';
+import { runAutomationsForTrigger } from '@/lib/automations/engine';
+import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import type { NormalizedMetaInbound } from './meta-webhook';
 
 interface ChannelConnRow {
@@ -35,6 +38,7 @@ async function ensureContact(
     .eq(contactIdField, event.senderId)
     .limit(1);
   let contact = existingContacts?.[0] as { id: string; name: string | null; phone: string } | undefined;
+  let wasCreated = false;
   if (!contact) {
     const insert: Record<string, unknown> = {
       account_id: conn.account_id,
@@ -50,8 +54,9 @@ async function ensureContact(
       .select('id, name, phone')
       .single();
     contact = created as { id: string; name: string | null; phone: string } | undefined;
+    wasCreated = Boolean(contact);
   }
-  return { contact, contactIdField };
+  return { contact, contactIdField, wasCreated };
 }
 
 async function ensureConversation(
@@ -60,15 +65,19 @@ async function ensureConversation(
   contactId: string,
   event: NormalizedMetaInbound,
 ) {
+  const ts = event.timestamp
+    ? new Date(event.timestamp).toISOString()
+    : new Date().toISOString();
   const { data: existingConvs } = await db
     .from('conversations')
-    .select('id')
+    .select('id, status')
     .eq('account_id', conn.account_id)
     .eq('contact_id', contactId)
     .eq('channel', event.channel)
     .order('created_at', { ascending: true })
     .limit(1);
   let conversationId = existingConvs?.[0]?.id as string | undefined;
+  let isFirstInbound = false;
   if (!conversationId) {
     const { data: conv } = await db
       .from('conversations')
@@ -80,16 +89,16 @@ async function ensureConversation(
         channel_external_id: event.senderId,
         status: 'open',
         last_message_text: event.text ?? null,
-        last_message_at: event.timestamp
-          ? new Date(event.timestamp).toISOString()
-          : new Date().toISOString(),
+        last_message_at: ts,
+        last_inbound_at: ts,
         unread_count: 0,
       })
       .select('id')
       .single();
     conversationId = conv?.id as string | undefined;
+    isFirstInbound = Boolean(conversationId);
   }
-  return conversationId;
+  return { conversationId, isFirstInbound };
 }
 
 export async function processNormalizedMetaInbound(event: NormalizedMetaInbound) {
@@ -135,9 +144,9 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
 
   if (event.kind === 'unknown') return { ok: true as const, ignored: true };
 
-  const { contact } = await ensureContact(db, conn, event);
+  const { contact, wasCreated } = await ensureContact(db, conn, event);
   if (!contact) return { ok: false as const, reason: 'contact_create_failed' };
-  const conversationId = await ensureConversation(db, conn, contact.id, event);
+  const { conversationId, isFirstInbound } = await ensureConversation(db, conn, contact.id, event);
   if (!conversationId) return { ok: false as const, reason: 'conversation_create_failed' };
 
   if (event.mid) {
@@ -156,33 +165,91 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
   const preview = event.text ?? (event.mediaUrl ? `[${contentType}]` : '[message]');
   const ts = event.timestamp ? new Date(event.timestamp).toISOString() : new Date().toISOString();
 
-  await db.from('messages').insert({
-    conversation_id: conversationId,
-    channel: event.channel,
-    channel_external_id: event.mid ?? null,
-    sender_type: senderType,
-    content_type: contentType,
-    content_text: event.text ?? null,
-    media_url: event.mediaUrl ?? null,
-    message_id: event.mid ?? null,
-    status: isEcho ? 'sent' : 'delivered',
-    created_at: ts,
-  });
+  const { data: insertedMsg } = await db
+    .from('messages')
+    .insert({
+      conversation_id: conversationId,
+      channel: event.channel,
+      channel_external_id: event.mid ?? null,
+      sender_type: senderType,
+      content_type: contentType,
+      content_text: event.text ?? null,
+      media_url: event.mediaUrl ?? null,
+      message_id: event.mid ?? null,
+      status: isEcho ? 'sent' : 'delivered',
+      created_at: ts,
+    })
+    .select('id')
+    .maybeSingle();
 
   const convPatch: Record<string, unknown> = {
     last_message_text: preview,
     last_message_at: ts,
     updated_at: new Date().toISOString(),
   };
+
   if (!isEcho) {
     const { data: conv } = await db
       .from('conversations')
-      .select('unread_count')
+      .select('unread_count, status')
       .eq('id', conversationId)
       .maybeSingle();
-    convPatch.unread_count = (Number(conv?.unread_count ?? 0)) + 1;
+    convPatch.unread_count = Number(conv?.unread_count ?? 0) + 1;
+    convPatch.last_inbound_at = ts;
+    if (conv?.status === 'closed') {
+      convPatch.status = 'open';
+      convPatch.closed_at = null;
+    }
+  } else {
+    convPatch.last_reply_at = ts;
   }
+
   await db.from('conversations').update(convPatch).eq('id', conversationId);
+
+  if (!isEcho) {
+    const inboundText = (event.text ?? '').trim();
+
+    if (inboundText) {
+      await analyzeConversationAndStoreLeadSignal({
+        accountId: conn.account_id,
+        contactId: contact.id,
+        conversationId,
+        sourceMessageId: insertedMsg?.id ? String(insertedMsg.id) : null,
+        fallbackText: inboundText,
+        channel: event.channel,
+        contactName: contact.name,
+        createdBy: `system:${event.channel}-webhook`,
+      }).catch((err) => console.error(`[${event.channel}] lead analyze failed:`, err));
+    }
+
+    const triggers: Array<
+      'new_contact_created' | 'first_inbound_message' | 'new_message_received' | 'keyword_match'
+    > = ['new_message_received', 'keyword_match'];
+    if (isFirstInbound) triggers.unshift('first_inbound_message');
+    if (wasCreated) triggers.unshift('new_contact_created');
+
+    for (const triggerType of triggers) {
+      await runAutomationsForTrigger({
+        accountId: conn.account_id,
+        triggerType,
+        contactId: contact.id,
+        context: {
+          message_text: inboundText,
+          conversation_id: conversationId,
+        },
+      }).catch((err) => console.error(`[${event.channel}] automation failed:`, err));
+    }
+
+    if (inboundText) {
+      await dispatchInboundToAiReply({
+        accountId: conn.account_id,
+        conversationId,
+        contactId: contact.id,
+        configOwnerUserId: conn.user_id,
+        inboundMessageId: event.mid ?? undefined,
+      }).catch((err) => console.error(`[${event.channel}] ai auto-reply failed:`, err));
+    }
+  }
 
   return { ok: true as const, conversationId, kind: event.kind };
 }

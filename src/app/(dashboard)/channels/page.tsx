@@ -356,12 +356,13 @@ export default function ChannelsPage() {
                   <Label htmlFor="channel-select">Meta app channel</Label>
                   <Select
                     value={form.channel}
-                    onValueChange={(val) =>
-                      setForm((prev) => ({ ...prev, channel: val as ChannelType }))
-                    }
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      setForm((prev) => ({ ...prev, channel: val as ChannelType }));
+                    }}
                   >
                     <SelectTrigger id="channel-select">
-                      <SelectValue />
+                      <SelectValue>{CHANNEL_META[form.channel].label}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="whatsapp">WhatsApp Cloud API</SelectItem>
@@ -375,15 +376,22 @@ export default function ChannelsPage() {
                   <Label htmlFor="channel-status">Connection status</Label>
                   <Select
                     value={form.status}
-                    onValueChange={(val) =>
+                    onValueChange={(val) => {
+                      if (!val) return;
                       setForm((prev) => ({
                         ...prev,
                         status: val as "connected" | "disconnected" | "error",
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     <SelectTrigger id="channel-status">
-                      <SelectValue />
+                      <SelectValue>
+                        {form.status === "connected"
+                          ? "Connected"
+                          : form.status === "disconnected"
+                            ? "Disconnected"
+                            : "Error"}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="connected">Connected</SelectItem>
@@ -485,10 +493,18 @@ export default function ChannelsPage() {
                   <Label htmlFor="sim-channel">Channel</Label>
                   <Select
                     value={simChannel}
-                    onValueChange={(val) => setSimChannel(val as ChannelType)}
+                    onValueChange={(val) => {
+                      if (val) setSimChannel(val as ChannelType);
+                    }}
                   >
                     <SelectTrigger id="sim-channel">
-                      <SelectValue />
+                      <SelectValue>
+                        {simChannel === "whatsapp"
+                          ? "WhatsApp"
+                          : simChannel === "instagram"
+                            ? "Instagram DM"
+                            : "Facebook Messenger"}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="whatsapp">WhatsApp</SelectItem>

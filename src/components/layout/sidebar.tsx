@@ -90,10 +90,11 @@ const AUTOMATION_NAV: NavItem[] = [
 
 interface SidebarProps {
   open?: boolean;
+  desktopOpen?: boolean;
   onClose?: () => void;
 }
 
-export function Sidebar({ open = false, onClose }: SidebarProps) {
+export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
@@ -211,7 +212,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           "fixed inset-y-0 left-0 z-50 flex h-full w-72 flex-col gap-1.5 overflow-y-auto border-r border-white/20 bg-slate-950/90 p-4 text-white backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           "transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
-          "lg:static lg:z-10 lg:h-auto lg:max-h-[calc(100vh-3rem)] lg:w-60 xl:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-3xl lg:border lg:border-white/20 lg:bg-white/10 lg:p-3 xl:p-3.5 lg:backdrop-blur-xl lg:transition-none",
+          desktopOpen
+            ? "lg:static lg:z-10 lg:h-auto lg:max-h-[calc(100vh-3rem)] lg:w-60 xl:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-3xl lg:border lg:border-white/20 lg:bg-white/10 lg:p-3 xl:p-3.5 lg:backdrop-blur-xl lg:transition-none"
+            : "lg:hidden",
         )}
         aria-label={t("primaryNav")}
       >

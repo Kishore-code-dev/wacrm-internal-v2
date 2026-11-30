@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { DUMMY_ACCOUNT_ID } from '@/lib/supabase/dummy-store';
-import { loadWidgetConfig, saveWidgetConfig } from '@/lib/widget/config';
+import { loadWidgetConfig, resolveWidgetTenant, saveWidgetConfig } from '@/lib/widget/config';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -17,19 +17,33 @@ export async function OPTIONS() {
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
-    const explicitAccountId = url.searchParams.get('accountId')?.trim();
-    let accountId = explicitAccountId || DUMMY_ACCOUNT_ID;
+    const widgetKey = url.searchParams.get('widgetKey')?.trim() || null;
+    const explicitAccountId = url.searchParams.get('accountId')?.trim() || null;
 
-    if (!explicitAccountId) {
-      try {
-        const ctx = await getCurrentAccount();
-        accountId = ctx.accountId;
-      } catch {
-        accountId = DUMMY_ACCOUNT_ID;
-      }
+    let sessionAccountId: string | null = null;
+    let sessionUserId: string | null = null;
+    try {
+      const ctx = await getCurrentAccount();
+      sessionAccountId = ctx.accountId;
+      sessionUserId = ctx.userId;
+    } catch {
+      sessionAccountId = null;
     }
 
-    const config = await loadWidgetConfig(accountId);
+    const tenant = await resolveWidgetTenant({
+      widgetKey,
+      accountId: explicitAccountId,
+      sessionAccountId,
+      sessionUserId,
+    });
+    if (!tenant) {
+      return NextResponse.json(
+        { error: 'Widget workspace not found for provided widgetKey' },
+        { status: 404, headers: CORS_HEADERS },
+      );
+    }
+
+    const config = await loadWidgetConfig(tenant.accountId);
     return NextResponse.json({ data: config }, { headers: CORS_HEADERS });
   } catch (err) {
     return toErrorResponse(err);

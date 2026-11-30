@@ -53,14 +53,21 @@ function getPageTitleKey(pathname: string): string {
 
 interface HeaderProps {
   onOpenSidebar?: () => void;
+  onToggleSidebar?: () => void;
+  sidebarOpen?: boolean;
 }
 
-export function Header({ onOpenSidebar }: HeaderProps) {
+export function Header({
+  onOpenSidebar,
+  onToggleSidebar,
+  sidebarOpen,
+}: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const unreadNotifications = useUnreadNotifications();
   const titleKey = getPageTitleKey(pathname);
+  const handleMenuClick = onToggleSidebar ?? onOpenSidebar;
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -72,9 +79,11 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
-          onClick={onOpenSidebar}
+          onClick={handleMenuClick}
           aria-label={t("openMenu")}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white/90 transition-colors hover:bg-white/20 lg:hidden"
+          aria-expanded={sidebarOpen}
+          title={t("openMenu")}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white/90 transition-colors hover:bg-white/20"
         >
           <Menu className="h-5 w-5" />
         </button>
