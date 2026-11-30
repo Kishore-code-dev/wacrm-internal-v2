@@ -1608,6 +1608,7 @@
       "edited": "수정됨",
       "runs": "실행",
       "delete": "삭제",
+      "deleteConfirm": "\"{name}\"을(를) 삭제할까요? 되돌릴 수 없습니다.",
       "pause": "일시 중지",
       "activate": "활성화",
       "fixIssues": "활성화하기 전에 아래 문제를 해결하세요",

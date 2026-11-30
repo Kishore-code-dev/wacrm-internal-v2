@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -49,6 +50,8 @@ export function QuickRepliesManager() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -115,18 +118,23 @@ export function QuickRepliesManager() {
     }
   }, [draft, load, t]);
 
-  const remove = useCallback(
-    async (id: string) => {
-      if (!window.confirm(t("deleteConfirm"))) return;
-      const res = await fetch(`/api/quick-replies/${id}`, { method: "DELETE" });
+  const confirmDelete = useCallback(async () => {
+    if (!pendingDeleteId || deleting) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/quick-replies/${pendingDeleteId}`, {
+        method: "DELETE",
+      });
       if (!res.ok) {
         toast.error(t("deleteError"));
         return;
       }
+      setPendingDeleteId(null);
       await load();
-    },
-    [load, t],
-  );
+    } finally {
+      setDeleting(false);
+    }
+  }, [pendingDeleteId, deleting, load, t]);
 
   return (
     <div>
@@ -176,7 +184,7 @@ export function QuickRepliesManager() {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={() => remove(qr.id)}
+                  onClick={() => setPendingDeleteId(qr.id)}
                   className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -237,6 +245,35 @@ export function QuickRepliesManager() {
             <Button onClick={save} disabled={saving}>
               {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!pendingDeleteId}
+        onOpenChange={(o) => !o && setPendingDeleteId(null)}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("title")}</DialogTitle>
+            <DialogDescription>{t("deleteConfirm")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setPendingDeleteId(null)}
+              disabled={deleting}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmDelete()}
+              disabled={deleting}
+            >
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              {t("deleteConfirm").split("?")[0]}
             </Button>
           </DialogFooter>
         </DialogContent>

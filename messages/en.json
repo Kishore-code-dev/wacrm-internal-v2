@@ -1608,6 +1608,7 @@
       "edited": "Edited",
       "runs": "Runs",
       "delete": "Delete",
+      "deleteConfirm": "Delete \"{name}\"? This cannot be undone.",
       "pause": "Pause",
       "activate": "Activate",
       "fixIssues": "Fix the issues below before activating",

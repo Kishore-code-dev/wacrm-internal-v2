@@ -18,6 +18,7 @@ import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
 import { canEditTemplateCategory } from '@/lib/whatsapp/template-category-edit'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -52,9 +53,15 @@ const EDITABLE_STATUSES = new Set(['APPROVED', 'REJECTED', 'PAUSED'])
 // "../etc/passwd"-style payloads before they hit Supabase.
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SAFE_DUMMY_ID_RE = /^[a-zA-Z0-9_-]{2,64}$/
+
+function isValidTemplateId(id: string): boolean {
+  return UUID_RE.test(id) || (isDummySupabaseEnv() && SAFE_DUMMY_ID_RE.test(id))
+}
 
 function isDryRun(): boolean {
   return (
+    isDummySupabaseEnv() ||
     process.env.WHATSAPP_TEMPLATES_DRY_RUN === 'true' ||
     process.env.WHATSAPP_TEMPLATES_DRY_RUN === '1'
   )
@@ -66,7 +73,7 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params
-    if (!UUID_RE.test(id)) {
+    if (!isValidTemplateId(id)) {
       return NextResponse.json(
         { error: t('templates.invalidId') },
         { status: 400 },
@@ -250,7 +257,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await context.params
-    if (!UUID_RE.test(id)) {
+    if (!isValidTemplateId(id)) {
       return NextResponse.json(
         { error: t('templates.invalidId') },
         { status: 400 },

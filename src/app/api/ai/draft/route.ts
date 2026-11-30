@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadEffectiveAiConfig } from '@/lib/ai/config'
 import { buildConversationContext } from '@/lib/ai/context'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
     }
 
-    const config = await loadAiConfig(supabase, accountId).catch((err) => {
+    const config = await loadEffectiveAiConfig(supabase, accountId).catch((err) => {
       // Decrypt failure — surface distinctly from "not configured".
       console.error('[ai/draft] loadAiConfig error:', err)
       throw new AiError(t('ai.storedKeyUndecryptable'), {
@@ -71,6 +71,10 @@ export async function POST(request: Request) {
       })
     })
     if (!config) {
+      if (isDummySupabaseEnv()) {
+        const draftText = `Thanks for reaching out! We've reviewed your inquiry${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and can help right away. Would you like me to share pricing or book a quick walkthrough?`
+        return NextResponse.json({ draft: draftText, cacheHit: false, estimatedCostUsd: 0 })
+      }
       return NextResponse.json(
         {
           error: t('ai.notConfigured'),
@@ -142,7 +146,7 @@ export async function POST(request: Request) {
       providerUsed = gen.providerUsed
       modelUsed = gen.modelUsed
     } catch (aiErr) {
-      if (isDummySupabaseEnv() && aiErr instanceof AiError && aiErr.code === 'invalid_key') {
+      if (isDummySupabaseEnv() || (aiErr instanceof AiError && aiErr.code === 'invalid_key' && isDummySupabaseEnv())) {
         text = `Thanks for reaching out! We've reviewed your request${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and can get you set up right away. Would you like me to send over the details?`
       } else {
         throw aiErr

@@ -1608,6 +1608,7 @@
       "edited": "Editado",
       "runs": "Execuções",
       "delete": "Excluir",
+      "deleteConfirm": "Excluir \"{name}\"? Esta ação não pode ser desfeita.",
       "pause": "Pausar",
       "activate": "Ativar",
       "fixIssues": "Corrija os problemas abaixo antes de ativar",

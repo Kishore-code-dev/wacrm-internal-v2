@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import glassBackdrop from "@/assets/images/wacrm_glass_backdrop_1796023478404.jpg";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
@@ -10,17 +12,11 @@ import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 
-// Auth-gated dashboard shell. Extracted from the layout so the layout
-// itself can stay a server component and export metadata (noindex) —
-// client components can't export Next's metadata object.
-
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const t = useTranslations("DashboardShell");
 
-  // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
-  // always visible and this stays at `false` (ignored by the component).
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
@@ -32,10 +28,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
+      <div className="relative flex h-screen items-center justify-center bg-[#090d16] text-white">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          <p className="text-sm text-muted-foreground">{t("loading")}</p>
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+          <p className="text-sm text-white/75">{t("loading")}</p>
         </div>
       </div>
     );
@@ -44,23 +40,41 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   if (!user) return null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      {/* Reports this tab's online/away presence once we know a user is
-          signed in. Headless — renders nothing. */}
+    <div className="relative flex h-screen overflow-hidden font-sans text-white">
+      {/* Fallback atmospheric mesh gradient matching / */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.28), transparent 45%), radial-gradient(circle at 80% 25%, rgba(245, 158, 11, 0.25), transparent 45%), linear-gradient(135deg, #090d16 0%, #0f172a 55%, #111827 100%)",
+        }}
+      />
+      {/* Fluted refractive glass backdrop matching / */}
+      <Image
+        src={glassBackdrop}
+        alt=""
+        fill
+        sizes="100vw"
+        quality={75}
+        priority
+        referrerPolicy="no-referrer"
+        className="object-cover object-center"
+      />
+      <div aria-hidden="true" className="absolute inset-0 bg-black/40" />
+
       <PresenceHeartbeat />
-      {/* Desktop alerts for new customer messages (opt-in via Settings →
-          Your profile). Headless — renders nothing. */}
       <BrowserNotificationsListener />
-      <Sidebar open={sidebarOpen} onClose={closeSidebar} />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Header onOpenSidebar={() => setSidebarOpen(true)} />
-        {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {/* Above every page: writes are being rejected and here's why.
-              Renders nothing unless the account/role failed to resolve. */}
-          <AccountAccessAlert />
-          {children}
-        </main>
+
+      <div className="relative z-10 flex h-full w-full gap-4 p-3 sm:gap-5 sm:p-5 lg:gap-6 lg:p-6">
+        <Sidebar open={sidebarOpen} onClose={closeSidebar} />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/20 bg-white/[0.07] shadow-2xl backdrop-blur-xl">
+          <Header onOpenSidebar={() => setSidebarOpen(true)} />
+          <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <AccountAccessAlert />
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   );

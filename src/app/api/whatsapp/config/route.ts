@@ -358,47 +358,56 @@ export async function POST(request: Request) {
       )
     }
 
-    // Verify credentials with Meta BEFORE saving
+    // Verify credentials with Meta BEFORE saving (skip external calls in local dummy mode)
     let phoneInfo
-    try {
-      phoneInfo = await verifyPhoneNumber({
-        phoneNumberId: phone_number_id,
-        accessToken: access_token,
-      })
-    } catch (err) {
-      return metaFailure(err, 'verify_number', metaCtx)
-    }
-
-    // The number resolves — now make sure it lives under the WABA the
-    // user typed. A foreign-but-valid WABA ID used to save fine and
-    // subscribe the *wrong* account, surfacing days later as a webhook
-    // that never fires. Failing here names the mismatch instead.
-    if (waba_id) {
-      let wabaNumbers
+    if (isDummySupabaseEnv()) {
+      phoneInfo = {
+        id: phone_number_id,
+        verified_name: 'WACRM Local Business',
+        display_phone_number: '+1 555-019-2834',
+        quality_rating: 'GREEN',
+      }
+    } else {
       try {
-        wabaNumbers = await listWabaPhoneNumbers({
-          wabaId: waba_id,
+        phoneInfo = await verifyPhoneNumber({
+          phoneNumberId: phone_number_id,
           accessToken: access_token,
         })
       } catch (err) {
-        return metaFailure(err, 'waba_phone_numbers', metaCtx)
+        return metaFailure(err, 'verify_number', metaCtx)
       }
-      if (!phoneNumberBelongsToWaba(wabaNumbers, phone_number_id)) {
-        return NextResponse.json(
-          {
-            error: describeWabaPhoneMismatch(wabaNumbers, phone_number_id, waba_id),
-            field: 'waba_id',
-            meta: {
-              code: null,
-              subcode: null,
-              fbtrace_id: null,
-              step: 'waba_phone_numbers',
+
+      // The number resolves — now make sure it lives under the WABA the
+      // user typed. A foreign-but-valid WABA ID used to save fine and
+      // subscribe the *wrong* account, surfacing days later as a webhook
+      // that never fires. Failing here names the mismatch instead.
+      if (waba_id) {
+        let wabaNumbers
+        try {
+          wabaNumbers = await listWabaPhoneNumbers({
+            wabaId: waba_id,
+            accessToken: access_token,
+          })
+        } catch (err) {
+          return metaFailure(err, 'waba_phone_numbers', metaCtx)
+        }
+        if (!phoneNumberBelongsToWaba(wabaNumbers, phone_number_id)) {
+          return NextResponse.json(
+            {
+              error: describeWabaPhoneMismatch(wabaNumbers, phone_number_id, waba_id),
               field: 'waba_id',
-              message: 'phone_number_id is not listed under waba_id',
+              meta: {
+                code: null,
+                subcode: null,
+                fbtrace_id: null,
+                step: 'waba_phone_numbers',
+                field: 'waba_id',
+                message: 'phone_number_id is not listed under waba_id',
+              },
             },
-          },
-          { status: 400 }
-        )
+            { status: 400 }
+          )
+        }
       }
     }
 
@@ -455,17 +464,10 @@ export async function POST(request: Request) {
     let registrationSkipped = false
 
     const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
-    if (needsRegistration) {
+    if (isDummySupabaseEnv()) {
+      registeredAt = registeredAt ?? new Date().toISOString()
+    } else if (needsRegistration) {
       if (!pin) {
-        // No PIN provided. Meta TEST numbers (Developer Console) are
-        // pre-registered by Meta and expose no two-step verification
-        // PIN to set, so requiring one made them impossible to connect
-        // (issue #242). The /register + PIN step only matters for
-        // production numbers under a shared WABA (issue #136), so treat
-        // it as best-effort: skip it, save the (already Meta-verified)
-        // credentials as connected, and leave registered_at null. The
-        // UI surfaces a separate "Not registered" banner with a path to
-        // add a PIN later for users who do need inbound webhook routing.
         registrationSkipped = true
       } else {
         try {
@@ -480,27 +482,12 @@ export async function POST(request: Request) {
           registrationError = explained.summary
           registrationMeta = metaErrorPayload(explained)
           console.error('Phone number /register failed:', explained.metaMessage, registrationMeta)
-          // We deliberately fall through and still save the row so the
-          // user can retry without re-entering everything. The UI
-          // surfaces `last_registration_error` so they see WHY it's
-          // not actually live yet.
         }
       }
     }
 
-    // Step 2: subscribe the WABA to this app. Idempotent on Meta's
-    // side, so we call on every save and persist the timestamp.
-    // Skipped only when there's no waba_id (legacy rows from before
-    // we required it).
-    //
-    // A failure here used to be swallowed with a console.warn, which
-    // left the user with a green "connected" banner and a webhook that
-    // never fired. Without this subscription Meta delivers nothing, so
-    // treat it as a failed connect and say why (issue #505). Nothing
-    // has been written yet, so the user just fixes the cause and saves
-    // again.
-    let subscribedAppsAt: string | null = null
-    if (waba_id) {
+    let subscribedAppsAt: string | null = isDummySupabaseEnv() ? new Date().toISOString() : null
+    if (waba_id && !isDummySupabaseEnv()) {
       try {
         await subscribeWabaToApp({
           wabaId: waba_id,
@@ -542,10 +529,6 @@ export async function POST(request: Request) {
         )
       }
     } else {
-      // Insert with both columns: `account_id` is the tenancy key
-      // (NOT NULL post-017, UNIQUE so duplicates trip the constraint
-      // up-front), `user_id` is the audit column identifying which
-      // member of the account saved the config.
       const { error: insertError } = await supabase
         .from('whatsapp_config')
         .insert({
@@ -561,6 +544,20 @@ export async function POST(request: Request) {
           { status: 500 }
         )
       }
+    }
+
+    if (isDummySupabaseEnv()) {
+      await supabase
+        .from('channel_connections')
+        .update({
+          external_id: phone_number_id,
+          external_account_id: waba_id || null,
+          status: 'connected',
+          last_error: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('account_id', accountId)
+        .eq('channel', 'whatsapp')
     }
 
     if (registrationError) {

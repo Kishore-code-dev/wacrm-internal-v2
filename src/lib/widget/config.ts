@@ -27,7 +27,7 @@ export const DEFAULT_WIDGET_CONFIG: WidgetConfig = {
     'Book a live demo',
     'Connect WhatsApp + Instagram',
   ],
-  accentColor: '#dc2626',
+  accentColor: '#16a34a',
   agentGoal:
     'Qualify website visitors, recommend the best plan for their team size, capture high-intent leads into the CRM, and offer 1-click WhatsApp handoff.',
   autoCreateDeal: true,

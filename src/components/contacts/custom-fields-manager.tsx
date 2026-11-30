@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -64,6 +65,7 @@ export function CustomFieldsPanel() {
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDeleteField, setPendingDeleteField] = useState<CustomField | null>(null);
 
   const fetchFields = useCallback(async () => {
     if (!accountId) return;
@@ -150,14 +152,9 @@ export function CustomFieldsPanel() {
     return true;
   }
 
-  async function handleDelete(field: CustomField) {
-    if (
-      !window.confirm(
-        t('deleteConfirm', { name: field.field_name })
-      )
-    ) {
-      return;
-    }
+  async function confirmDeleteField() {
+    if (!pendingDeleteField) return;
+    const field = pendingDeleteField;
     setBusyId(field.id);
     const { error } = await supabase
       .from('custom_fields')
@@ -169,6 +166,7 @@ export function CustomFieldsPanel() {
       return;
     }
     toast.success(t('toastDeleted', { name: field.field_name }));
+    setPendingDeleteField(null);
     await fetchFields();
   }
 
@@ -221,12 +219,45 @@ export function CustomFieldsPanel() {
                 field={field}
                 busy={busyId === field.id}
                 onRename={handleRename}
-                onDelete={handleDelete}
+                onDelete={(f) => setPendingDeleteField(f)}
               />
             ))}
           </ul>
         )}
       </div>
+
+      <Dialog
+        open={!!pendingDeleteField}
+        onOpenChange={(open) => !open && setPendingDeleteField(null)}
+      >
+        <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('deleteTitle')}</DialogTitle>
+            <DialogDescription>
+              {pendingDeleteField
+                ? t('deleteConfirm', { name: pendingDeleteField.field_name })
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setPendingDeleteField(null)}
+              disabled={busyId !== null}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmDeleteField()}
+              disabled={busyId !== null}
+            >
+              {busyId !== null && <Loader2 className="size-4 animate-spin" />}
+              {t('deleteTitle')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

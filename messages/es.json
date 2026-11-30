@@ -1608,6 +1608,7 @@
       "edited": "Editado",
       "runs": "Ejecuciones",
       "delete": "Eliminar",
+      "deleteConfirm": "¿Eliminar \"{name}\"? Esta acción no se puede deshacer.",
       "pause": "Pausar",
       "activate": "Activar",
       "fixIssues": "Corrige los problemas de abajo antes de activar",

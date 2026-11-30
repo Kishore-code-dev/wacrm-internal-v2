@@ -193,6 +193,7 @@ function createSeedState(): DummyDbState {
         account_id: DUMMY_ACCOUNT_ID,
         contact_id: 'contact-1',
         user_id: DUMMY_USER_ID,
+        note_text: 'Asked about multi-agent WhatsApp + IG routing for 15 seats.',
         content: 'Asked about multi-agent WhatsApp + IG routing for 15 seats.',
         created_at: t2,
       },
@@ -211,6 +212,7 @@ function createSeedState(): DummyDbState {
         id: 'ccv-1',
         contact_id: 'contact-1',
         field_id: 'cf-1',
+        custom_field_id: 'cf-1',
         value: '$5k–$15k/mo',
       },
     ],
@@ -360,26 +362,54 @@ function createSeedState(): DummyDbState {
       {
         id: 'tpl-1',
         account_id: DUMMY_ACCOUNT_ID,
+        user_id: DUMMY_USER_ID,
         name: 'welcome_lead_followup',
         language: 'en',
         status: 'APPROVED',
-        category: 'MARKETING',
+        category: 'Marketing',
+        header_type: null,
+        header_content: null,
+        header_media_url: null,
+        header_handle: null,
+        body_text: 'Hi {{1}}, thanks for reaching out! Would you like pricing or a quick demo?',
+        footer_text: null,
+        buttons: null,
+        sample_values: { body: ['Elena'] },
+        meta_template_id: 'meta-tpl-1',
+        quality_score: 'GREEN',
+        rejection_reason: null,
+        submission_error: null,
         components: [
           { type: 'BODY', text: 'Hi {{1}}, thanks for reaching out! Would you like pricing or a quick demo?' },
         ],
         created_at: t0,
+        updated_at: t0,
       },
       {
         id: 'tpl-2',
         account_id: DUMMY_ACCOUNT_ID,
+        user_id: DUMMY_USER_ID,
         name: 'demo_confirmation',
         language: 'en',
         status: 'APPROVED',
-        category: 'UTILITY',
+        category: 'Utility',
+        header_type: null,
+        header_content: null,
+        header_media_url: null,
+        header_handle: null,
+        body_text: 'Hi {{1}}, your CRM walkthrough is scheduled for {{2}}.',
+        footer_text: null,
+        buttons: null,
+        sample_values: { body: ['Elena', 'Tomorrow at 2pm'] },
+        meta_template_id: 'meta-tpl-2',
+        quality_score: 'GREEN',
+        rejection_reason: null,
+        submission_error: null,
         components: [
           { type: 'BODY', text: 'Hi {{1}}, your CRM walkthrough is scheduled for {{2}}.' },
         ],
         created_at: t0,
+        updated_at: t0,
       },
     ],
     pipelines: [
@@ -473,13 +503,29 @@ function createSeedState(): DummyDbState {
         actions: [{ type: 'add_tag', tag_id: 'tag-2' }],
         is_active: true,
         run_count: 14,
+        execution_count: 14,
         created_at: t0,
         updated_at: t2,
       },
     ],
     automation_runs: [],
+    automation_logs: [
+      {
+        id: 'alog-1',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-1',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: t3,
+      },
+    ],
     flows: [],
+    flow_nodes: [],
     flow_runs: [],
+    message_reactions: [],
     lead_signals: [
       {
         id: 'lead-sig-1',
@@ -600,10 +646,14 @@ function createSeedState(): DummyDbState {
         id: 'notif-1',
         account_id: DUMMY_ACCOUNT_ID,
         user_id: DUMMY_USER_ID,
-        type: 'new_conversation',
+        actor_user_id: DUMMY_USER_ID,
+        contact_id: 'contact-1',
+        conversation_id: 'conv-1',
+        type: 'conversation_assigned',
         title: 'New WhatsApp lead',
         body: 'Elena Rostova asked about WhatsApp + Instagram pricing',
         read: false,
+        read_at: null,
         data: { conversation_id: 'conv-1' },
         created_at: t3,
       },
@@ -658,6 +708,9 @@ function parseFilterValue(raw: string): string {
 }
 
 function matchCondition(rowValue: unknown, expr: string): boolean {
+  if (expr.startsWith('not.')) {
+    return !matchCondition(rowValue, expr.slice(4));
+  }
   if (expr.startsWith('eq.')) {
     const target = parseFilterValue(expr.slice(3));
     if (typeof rowValue === 'boolean') return String(rowValue) === target;
@@ -667,27 +720,30 @@ function matchCondition(rowValue: unknown, expr: string): boolean {
     const target = parseFilterValue(expr.slice(4));
     return String(rowValue ?? '') !== target;
   }
-  if (expr.startsWith('gt.')) {
-    return String(rowValue ?? '') > parseFilterValue(expr.slice(3));
-  }
-  if (expr.startsWith('gte.')) {
-    return String(rowValue ?? '') >= parseFilterValue(expr.slice(4));
-  }
-  if (expr.startsWith('lt.')) {
-    return String(rowValue ?? '') < parseFilterValue(expr.slice(3));
-  }
-  if (expr.startsWith('lte.')) {
-    return String(rowValue ?? '') <= parseFilterValue(expr.slice(4));
+  if (expr.startsWith('gt.') || expr.startsWith('gte.') || expr.startsWith('lt.') || expr.startsWith('lte.')) {
+    if (rowValue === null || rowValue === undefined) return false;
+    const op = expr.slice(0, expr.indexOf('.'));
+    const target = parseFilterValue(expr.slice(op.length + 1));
+    const cmp =
+      typeof rowValue === 'number' && target !== '' && !Number.isNaN(Number(target))
+        ? rowValue - Number(target)
+        : String(rowValue) < target
+          ? -1
+          : String(rowValue) > target
+            ? 1
+            : 0;
+    if (op === 'gt') return cmp > 0;
+    if (op === 'gte') return cmp >= 0;
+    if (op === 'lt') return cmp < 0;
+    return cmp <= 0;
   }
   if (expr === 'is.null') {
     return rowValue === null || rowValue === undefined;
   }
-  if (expr === 'not.is.null') {
-    return rowValue !== null && rowValue !== undefined;
-  }
   if (expr.startsWith('in.(') && expr.endsWith(')')) {
-    const items = expr
-      .slice(4, -1)
+    const inner = expr.slice(4, -1).trim();
+    if (!inner) return false;
+    const items = inner
       .split(',')
       .map((s) => s.trim().replace(/^"|"$/g, ''));
     return items.includes(String(rowValue ?? ''));
@@ -703,22 +759,62 @@ function matchCondition(rowValue: unknown, expr: string): boolean {
   return true;
 }
 
+function splitTopLevelClauses(inner: string): string[] {
+  const clauses: string[] = [];
+  let depth = 0;
+  let inQuotes = false;
+  let start = 0;
+
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '"' && inner[i - 1] !== '\\') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (inQuotes) continue;
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      const part = inner.slice(start, i).trim();
+      if (part) clauses.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = inner.slice(start).trim();
+  if (tail) clauses.push(tail);
+  return clauses;
+}
+
+function evaluateFilterExpr(row: Row, expr: string): boolean {
+  const trimmed = expr.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('and(') && trimmed.endsWith(')')) {
+    const inner = trimmed.slice(4, -1);
+    return splitTopLevelClauses(inner).every((c) => evaluateFilterExpr(row, c));
+  }
+  if (trimmed.startsWith('or(') && trimmed.endsWith(')')) {
+    const inner = trimmed.slice(3, -1);
+    return splitTopLevelClauses(inner).some((c) => evaluateFilterExpr(row, c));
+  }
+  const dotIdx = trimmed.indexOf('.');
+  if (dotIdx === -1) return true;
+  const col = trimmed.slice(0, dotIdx);
+  const cond = trimmed.slice(dotIdx + 1);
+  return matchCondition(row[col], cond);
+}
+
 function applySearchParamsFilters(rows: Row[], params: URLSearchParams): Row[] {
   const ignoredKeys = new Set(['select', 'order', 'limit', 'offset', 'on_conflict']);
   let filtered = rows;
 
   for (const [key, val] of params.entries()) {
     if (ignoredKeys.has(key)) continue;
-    if (key === 'or' && val.startsWith('(') && val.endsWith(')')) {
-      const clauses = val.slice(1, -1).split(',');
+    if ((key === 'or' || key === 'and') && val.startsWith('(') && val.endsWith(')')) {
+      const clauses = splitTopLevelClauses(val.slice(1, -1));
       filtered = filtered.filter((row) =>
-        clauses.some((clause) => {
-          const dotIdx = clause.indexOf('.');
-          if (dotIdx === -1) return true;
-          const col = clause.slice(0, dotIdx);
-          const expr = clause.slice(dotIdx + 1);
-          return matchCondition(row[col], expr);
-        }),
+        key === 'or'
+          ? clauses.some((clause) => evaluateFilterExpr(row, clause))
+          : clauses.every((clause) => evaluateFilterExpr(row, clause)),
       );
       continue;
     }
@@ -728,32 +824,69 @@ function applySearchParamsFilters(rows: Row[], params: URLSearchParams): Row[] {
   return filtered;
 }
 
+function enrichContactWithTags(contact: Row, state: DummyDbState): Row {
+  const clone: Row = { ...contact };
+  const links = (state.tables.contact_tags ?? []).filter((ct) => ct.contact_id === clone.id);
+  const resolved = links
+    .map((l) => (state.tables.tags ?? []).find((t) => t.id === l.tag_id) ?? null)
+    .filter(Boolean) as Row[];
+  clone.tags = resolved;
+  clone.contact_tags = links.map((l) => {
+    const tagObj = (state.tables.tags ?? []).find((t) => t.id === l.tag_id) ?? null;
+    return {
+      ...l,
+      tag: tagObj,
+      tags: tagObj,
+    };
+  });
+  return clone;
+}
+
 function enrichRow(table: string, row: Row, selectExpr: string, state: DummyDbState): Row {
   const clone: Row = { ...row };
-  const needsContact = selectExpr.includes('contact') || table === 'conversations' || table === 'lead_signals' || table === 'deals';
+  const needsContact =
+    selectExpr.includes('contact') ||
+    table === 'conversations' ||
+    table === 'lead_signals' ||
+    table === 'deals';
   if (needsContact && clone.contact_id && !clone.contact) {
     const c = (state.tables.contacts ?? []).find((x) => x.id === clone.contact_id);
-    if (c) clone.contact = { ...c };
+    if (c) {
+      clone.contact =
+        selectExpr.includes('contact_tags') || selectExpr.includes('tags')
+          ? enrichContactWithTags(c, state)
+          : { ...c };
+    }
   }
   const needsConversation = selectExpr.includes('conversation') || table === 'lead_signals';
   if (needsConversation && clone.conversation_id && !clone.conversation) {
     const conv = (state.tables.conversations ?? []).find((x) => x.id === clone.conversation_id);
     if (conv) clone.conversation = { ...conv };
   }
+  if (table === 'deals') {
+    if (selectExpr.includes('stage') && clone.stage_id && !clone.stage) {
+      const stage = (state.tables.pipeline_stages ?? []).find((s) => s.id === clone.stage_id);
+      if (stage) clone.stage = { ...stage };
+    }
+    if (selectExpr.includes('assignee') && clone.assigned_to && !clone.assignee) {
+      const assignee = (state.tables.profiles ?? []).find(
+        (p) => p.user_id === clone.assigned_to || p.id === clone.assigned_to,
+      );
+      if (assignee) clone.assignee = { ...assignee };
+    }
+  }
+  if (table === 'contact_tags' && selectExpr.includes('tags') && clone.tag_id) {
+    const tagObj = (state.tables.tags ?? []).find((t) => t.id === clone.tag_id) ?? null;
+    clone.tags = tagObj;
+    clone.tag = tagObj;
+  }
   if (table === 'pipelines' && selectExpr.includes('pipeline_stages')) {
     clone.pipeline_stages = (state.tables.pipeline_stages ?? [])
       .filter((s) => s.pipeline_id === clone.id)
       .sort((a, b) => Number(a.position ?? 0) - Number(b.position ?? 0));
   }
-  if (table === 'contacts' && selectExpr.includes('tags')) {
-    const links = (state.tables.contact_tags ?? []).filter((ct) => ct.contact_id === clone.id);
-    clone.tags = links
-      .map((l) => (state.tables.tags ?? []).find((t) => t.id === l.tag_id))
-      .filter(Boolean);
-    clone.contact_tags = links.map((l) => ({
-      ...l,
-      tag: (state.tables.tags ?? []).find((t) => t.id === l.tag_id) ?? null,
-    }));
+  if (table === 'contacts' && (selectExpr.includes('tags') || selectExpr.includes('contact_tags'))) {
+    return enrichContactWithTags(clone, state);
   }
   return clone;
 }
@@ -883,7 +1016,7 @@ function computeDashboardOverview(state: DummyDbState) {
       })),
     },
     campaigns: {
-      latest: broadcasts[0]
+      latestBroadcast: broadcasts[0]
         ? {
             id: broadcasts[0].id,
             name: broadcasts[0].name,
@@ -896,6 +1029,15 @@ function computeDashboardOverview(state: DummyDbState) {
             failed: broadcasts[0].failed_count ?? 0,
           }
         : null,
+      automationRuns: (state.tables.automations ?? []).reduce(
+        (sum, a) => sum + Number(a.run_count ?? 0),
+        0,
+      ),
+      automationFailed: 0,
+      flowFailed: 0,
+      topFailingFlow: null,
+      templatesApproved: templates.filter((t) => t.status === 'APPROVED').length,
+      templatesRejected: templates.filter((t) => t.status === 'REJECTED').length,
     },
     setup: {
       whatsappConnected: true,
@@ -905,6 +1047,30 @@ function computeDashboardOverview(state: DummyDbState) {
       hasConversations: conversations.length > 0,
     },
   };
+}
+
+function syncBroadcastCounts(state: DummyDbState, broadcastIds: Iterable<string>) {
+  const broadcasts = state.tables.broadcasts ?? [];
+  const recipients = state.tables.broadcast_recipients ?? [];
+  const seen = new Set<string>();
+  for (const bid of broadcastIds) {
+    if (!bid || seen.has(bid)) continue;
+    seen.add(bid);
+    const b = broadcasts.find((row) => row.id === bid);
+    if (!b) continue;
+    const rows = recipients.filter((r) => r.broadcast_id === bid);
+    const sent = rows.filter((r) => r.status === 'sent' || r.status === 'delivered' || r.status === 'read').length;
+    const delivered = rows.filter((r) => r.status === 'delivered' || r.status === 'read').length;
+    const read = rows.filter((r) => r.status === 'read').length;
+    const failed = rows.filter((r) => r.status === 'failed').length;
+    const replied = rows.filter((r) => r.status === 'replied').length;
+    b.total_recipients = rows.length || Number(b.total_recipients ?? 0);
+    b.sent_count = sent;
+    b.delivered_count = delivered;
+    b.read_count = read;
+    b.failed_count = failed;
+    b.replied_count = replied;
+  }
 }
 
 export interface DummyRequestPayload {
@@ -981,13 +1147,16 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
   // RPC endpoints
   if (pathname.includes('/rest/v1/rpc/')) {
     const rpcName = pathname.split('/rest/v1/rpc/')[1]?.split('?')[0] ?? '';
+    const rpcObj = (parsedBody && typeof parsedBody === 'object' ? parsedBody : {}) as Record<
+      string,
+      unknown
+    >;
     let rpcResult: unknown = null;
     if (rpcName === 'dashboard_overview') {
       rpcResult = computeDashboardOverview(state);
     } else if (rpcName === 'touch_presence') {
       rpcResult = null;
     } else if (rpcName === 'claim_ai_reply_slot') {
-      const rpcObj = (parsedBody && typeof parsedBody === 'object' ? parsedBody : {}) as Record<string, unknown>;
       const convId = rpcObj.conversation_id;
       const maxReplies = Number(rpcObj.max_replies ?? 5);
       const conv = (state.tables.conversations ?? []).find((c) => c.id === convId);
@@ -998,12 +1167,207 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
         rpcResult = false;
       }
     } else if (rpcName === 'filter_contacts_by_tags') {
-      rpcResult = (state.tables.contacts ?? []).map((c) => ({
+      const tagIds = Array.isArray(rpcObj.p_tag_ids)
+        ? rpcObj.p_tag_ids.map((id) => String(id))
+        : [];
+      const rawSearch = typeof rpcObj.p_search === 'string' ? rpcObj.p_search : '';
+      const searchClean = rawSearch.replace(/[%*]/g, '').trim().toLowerCase();
+      const limit = Number.isFinite(Number(rpcObj.p_limit)) ? Number(rpcObj.p_limit) : 25;
+      const offset = Number.isFinite(Number(rpcObj.p_offset)) ? Number(rpcObj.p_offset) : 0;
+
+      const contactTags = state.tables.contact_tags ?? [];
+      const matchingContactIds = new Set(
+        contactTags
+          .filter((ct) => tagIds.length === 0 || tagIds.includes(String(ct.tag_id)))
+          .map((ct) => String(ct.contact_id)),
+      );
+
+      let filtered = (state.tables.contacts ?? []).filter((c) => {
+        if (tagIds.length > 0 && !matchingContactIds.has(String(c.id))) return false;
+        if (searchClean) {
+          const haystack = `${c.name ?? ''} ${c.phone ?? ''} ${c.email ?? ''}`.toLowerCase();
+          if (!haystack.includes(searchClean)) return false;
+        }
+        return true;
+      });
+
+      filtered = [...filtered].sort((a, b) =>
+        String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')),
+      );
+      const totalCount = filtered.length;
+      const sliced = filtered.slice(Math.max(0, offset), Math.max(0, offset) + Math.max(1, limit));
+      rpcResult = sliced.map((c) => ({
         contact: c,
-        total_count: (state.tables.contacts ?? []).length,
+        total_count: totalCount,
       }));
     } else if (rpcName === 'get_account_members') {
       rpcResult = state.tables.account_members ?? [];
+    } else if (rpcName === 'replace_flow_graph') {
+      const flowId = String(rpcObj.p_flow_id ?? '');
+      const flowPatch =
+        rpcObj.p_flow && typeof rpcObj.p_flow === 'object' ? (rpcObj.p_flow as Row) : {};
+      const nodesInput = Array.isArray(rpcObj.p_nodes) ? rpcObj.p_nodes : [];
+      const now = nowIso();
+      if (!state.tables.flows) state.tables.flows = [];
+      if (!state.tables.flow_nodes) state.tables.flow_nodes = [];
+
+      const flowRow = state.tables.flows.find((f) => f.id === flowId);
+      if (flowRow) {
+        Object.assign(flowRow, flowPatch, { updated_at: now });
+      }
+      state.tables.flow_nodes = state.tables.flow_nodes.filter((n) => n.flow_id !== flowId);
+      for (const rawNode of nodesInput) {
+        if (!rawNode || typeof rawNode !== 'object') continue;
+        const n = rawNode as Row;
+        state.tables.flow_nodes.push({
+          id: nextId('fnod'),
+          flow_id: flowId,
+          node_key: n.node_key,
+          node_type: n.node_type,
+          config: n.config ?? {},
+          position_x: Number(n.position_x ?? 0),
+          position_y: Number(n.position_y ?? 0),
+          created_at: now,
+          updated_at: now,
+        });
+      }
+      rpcResult = null;
+    } else if (rpcName === 'acquire_broadcast_delivery_lease') {
+      const broadcastId = String(rpcObj.p_broadcast_id ?? '');
+      const b = (state.tables.broadcasts ?? []).find((row) => row.id === broadcastId);
+      if (b) {
+        const lease = new Date(Date.now() + 60_000).toISOString();
+        b.delivery_lease_until = lease;
+        b.updated_at = nowIso();
+        rpcResult = lease;
+      } else {
+        rpcResult = null;
+      }
+    } else if (rpcName === 'renew_broadcast_delivery_lease') {
+      const broadcastId = String(rpcObj.p_broadcast_id ?? '');
+      const held = String(rpcObj.p_held ?? '');
+      const b = (state.tables.broadcasts ?? []).find((row) => row.id === broadcastId);
+      if (b && (!b.delivery_lease_until || String(b.delivery_lease_until) === held)) {
+        const lease = new Date(Date.now() + 60_000).toISOString();
+        b.delivery_lease_until = lease;
+        b.updated_at = nowIso();
+        rpcResult = lease;
+      } else {
+        rpcResult = null;
+      }
+    } else if (rpcName === 'broadcast_delivery_in_flight') {
+      const broadcastId = String(rpcObj.p_broadcast_id ?? '');
+      const b = (state.tables.broadcasts ?? []).find((row) => row.id === broadcastId);
+      rpcResult = Boolean(
+        b && b.delivery_lease_until && String(b.delivery_lease_until) > nowIso(),
+      );
+    } else if (rpcName === 'create_broadcast_with_recipients') {
+      const now = nowIso();
+      if (!state.tables.broadcasts) state.tables.broadcasts = [];
+      if (!state.tables.broadcast_recipients) state.tables.broadcast_recipients = [];
+      const broadcastId = nextId('bcas');
+      const contactIds = Array.isArray(rpcObj.p_contact_ids)
+        ? rpcObj.p_contact_ids.map((c) => String(c))
+        : [];
+      const templateParams = Array.isArray(rpcObj.p_template_params)
+        ? rpcObj.p_template_params
+        : [];
+      state.tables.broadcasts.push({
+        id: broadcastId,
+        account_id: rpcObj.p_account_id ?? DUMMY_ACCOUNT_ID,
+        user_id: rpcObj.p_user_id ?? DUMMY_USER_ID,
+        name: rpcObj.p_name ?? 'Broadcast',
+        template_name: rpcObj.p_template_name ?? '',
+        template_language: rpcObj.p_template_language ?? 'en',
+        total_recipients: Number(rpcObj.p_total_recipients ?? contactIds.length),
+        status: 'sending',
+        sent_count: 0,
+        delivered_count: 0,
+        read_count: 0,
+        replied_count: 0,
+        failed_count: 0,
+        created_at: now,
+        updated_at: now,
+      });
+      const out: Array<{ broadcast_id: string; recipient_id: string; contact_id: string }> = [];
+      for (let i = 0; i < contactIds.length; i++) {
+        const contactId = contactIds[i];
+        const recipientId = nextId('brec');
+        state.tables.broadcast_recipients.push({
+          id: recipientId,
+          broadcast_id: broadcastId,
+          contact_id: contactId,
+          status: 'pending',
+          template_params: templateParams[i] ?? [],
+          created_at: now,
+          updated_at: now,
+        });
+        out.push({
+          broadcast_id: broadcastId,
+          recipient_id: recipientId,
+          contact_id: contactId,
+        });
+      }
+      rpcResult = out;
+    } else if (rpcName === 'increment_automation_execution_count') {
+      const autoId = String(rpcObj.p_automation_id ?? '');
+      const a = (state.tables.automations ?? []).find((row) => row.id === autoId);
+      if (a) {
+        a.run_count = Number(a.run_count ?? 0) + 1;
+        a.execution_count = Number(a.execution_count ?? 0) + 1;
+        a.updated_at = nowIso();
+      }
+      rpcResult = null;
+    } else if (rpcName === 'increment_flow_execution_count') {
+      const flowId = String(rpcObj.p_flow_id ?? '');
+      const f = (state.tables.flows ?? []).find((row) => row.id === flowId);
+      if (f) {
+        f.execution_count = Number(f.execution_count ?? 0) + 1;
+        f.updated_at = nowIso();
+      }
+      rpcResult = null;
+    } else if (rpcName === 'list_timed_out_flow_runs') {
+      const pLimit = Number(rpcObj.p_limit ?? 100);
+      const flows = state.tables.flows ?? [];
+      const waitingStatuses = new Set(['waiting_input', 'waiting_reply', 'active']);
+      const rows = (state.tables.flow_runs ?? [])
+        .filter((r) => waitingStatuses.has(String(r.status ?? '')))
+        .slice(0, pLimit)
+        .map((r) => {
+          const parentFlow = flows.find((f) => f.id === r.flow_id);
+          return {
+            id: r.id,
+            last_advanced_at: r.last_advanced_at ?? r.updated_at ?? r.created_at,
+            fallback_policy: parentFlow?.fallback_policy ?? null,
+          };
+        });
+      rpcResult = rows;
+    } else if (rpcName === 'match_ai_knowledge_fts' || rpcName === 'match_ai_knowledge_semantic') {
+      const acctId = String(rpcObj.p_account_id ?? DUMMY_ACCOUNT_ID);
+      const matchCount = Number(rpcObj.p_match_count ?? 5);
+      const q = String(rpcObj.p_query ?? '').toLowerCase();
+      const chunks = (state.tables.ai_knowledge_chunks ?? state.tables.ai_knowledge ?? []).filter(
+        (c) => String(c.account_id ?? acctId) === acctId,
+      );
+      const matched = q
+        ? chunks.filter((c) => String(c.content ?? '').toLowerCase().includes(q))
+        : chunks;
+      rpcResult = (matched.length > 0 ? matched : chunks)
+        .slice(0, matchCount)
+        .map((c) => ({ id: c.id, content: String(c.content ?? '') }));
+    } else if (rpcName === 'record_webhook_failure') {
+      const endpointId = String(rpcObj.endpoint_id ?? '');
+      const maxFailures = Number(rpcObj.max_failures ?? 10);
+      const ep = (state.tables.webhook_endpoints ?? []).find((w) => w.id === endpointId);
+      if (ep) {
+        const nextFails = Number(ep.consecutive_failures ?? 0) + 1;
+        ep.consecutive_failures = nextFails;
+        if (nextFails >= maxFailures) {
+          ep.is_active = false;
+          ep.disabled_at = nowIso();
+        }
+      }
+      rpcResult = null;
     }
     return {
       status: 200,
@@ -1030,27 +1394,49 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
 
     const orderParam = parsedUrl.searchParams.get('order');
     if (orderParam) {
-      const [col, dir] = orderParam.split('.');
-      const desc = dir?.startsWith('desc');
-      result = [...result].sort((a, b) => {
-        const av = a[col] ?? '';
-        const bv = b[col] ?? '';
-        if (av === bv) return 0;
-        return desc ? (av < bv ? 1 : -1) : (av > bv ? 1 : -1);
-      });
+      const orderSpecs = orderParam
+        .split(',')
+        .map((part) => {
+          const [col, dir] = part.trim().split('.');
+          return { col, desc: dir?.startsWith('desc') ?? false };
+        })
+        .filter((s) => Boolean(s.col));
+      if (orderSpecs.length > 0) {
+        result = [...result].sort((a, b) => {
+          for (const spec of orderSpecs) {
+            const av = a[spec.col] ?? '';
+            const bv = b[spec.col] ?? '';
+            if (av === bv) continue;
+            return spec.desc ? (av < bv ? 1 : -1) : (av > bv ? 1 : -1);
+          }
+          return 0;
+        });
+      }
     }
 
     const totalCount = result.length;
     const offsetParam = Number(parsedUrl.searchParams.get('offset') ?? '0');
     const limitParam = parsedUrl.searchParams.get('limit');
-    if (offsetParam > 0) result = result.slice(offsetParam);
-    if (limitParam !== null && Number.isFinite(Number(limitParam))) {
-      result = result.slice(0, Number(limitParam));
+    const rangeHeader = headersLower['range'];
+    if (offsetParam > 0 || limitParam !== null) {
+      if (offsetParam > 0) result = result.slice(offsetParam);
+      if (limitParam !== null && Number.isFinite(Number(limitParam))) {
+        result = result.slice(0, Number(limitParam));
+      }
+    } else if (rangeHeader) {
+      const m = rangeHeader.match(/^(\d+)-(\d+)$/);
+      if (m) {
+        const start = Number(m[1]);
+        const end = Number(m[2]);
+        if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+          result = result.slice(start, end + 1);
+        }
+      }
     }
 
     const enriched = result.map((r) => enrichRow(tableName, r, selectExpr, state));
     const responseHeaders: Record<string, string> = { 'content-type': 'application/json' };
-    if (wantsCount) {
+    if (wantsCount || rangeHeader) {
       responseHeaders['content-range'] =
         totalCount === 0 ? '*/0' : `0-${Math.max(0, enriched.length - 1)}/${totalCount}`;
     }
@@ -1073,6 +1459,7 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
     const conflictCols = onConflict ? onConflict.split(',').map((c) => c.trim()) : ['id'];
 
     const saved: Row[] = [];
+    const affectedBroadcastIds = new Set<string>();
     for (const item of incoming) {
       const now = nowIso();
       if (isUpsert) {
@@ -1080,20 +1467,59 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
           conflictCols.every((col) => item[col] !== undefined && row[col] === item[col]),
         );
         if (existingIdx !== -1) {
-          const updated = { ...tableRows[existingIdx], ...item, updated_at: now };
+          const updated: Row = { ...tableRows[existingIdx], ...item, updated_at: now };
           tableRows[existingIdx] = updated;
+          if (tableName === 'broadcast_recipients' && updated.broadcast_id) {
+            affectedBroadcastIds.add(String(updated.broadcast_id));
+          }
           saved.push(enrichRow(tableName, updated, selectExpr, state));
           continue;
         }
       }
+      const normalizedItem = { ...item };
+      if (tableName === 'contact_notes') {
+        if (normalizedItem.note_text && !normalizedItem.content) {
+          normalizedItem.content = normalizedItem.note_text;
+        } else if (normalizedItem.content && !normalizedItem.note_text) {
+          normalizedItem.note_text = normalizedItem.content;
+        }
+      }
+      if (tableName === 'contact_custom_values') {
+        if (normalizedItem.custom_field_id && !normalizedItem.field_id) {
+          normalizedItem.field_id = normalizedItem.custom_field_id;
+        } else if (normalizedItem.field_id && !normalizedItem.custom_field_id) {
+          normalizedItem.custom_field_id = normalizedItem.field_id;
+        }
+      }
+      if (tableName === 'flows') {
+        if (normalizedItem.execution_count === undefined) normalizedItem.execution_count = 0;
+        if (normalizedItem.entry_node_id === undefined) normalizedItem.entry_node_id = null;
+      }
+      if (tableName === 'notifications') {
+        if (normalizedItem.read_at !== undefined && normalizedItem.read === undefined) {
+          normalizedItem.read = Boolean(normalizedItem.read_at);
+        } else if (normalizedItem.read !== undefined && normalizedItem.read_at === undefined) {
+          normalizedItem.read_at = normalizedItem.read ? now : null;
+        } else if (normalizedItem.read === undefined && normalizedItem.read_at === undefined) {
+          normalizedItem.read = false;
+          normalizedItem.read_at = null;
+        }
+      }
       const inserted: Row = {
-        id: (typeof item.id === 'string' && item.id) || nextId(tableName.slice(0, 4)),
-        created_at: item.created_at || now,
-        updated_at: item.updated_at || now,
-        ...item,
+        id: (typeof normalizedItem.id === 'string' && normalizedItem.id) || nextId(tableName.slice(0, 4)),
+        created_at: normalizedItem.created_at || now,
+        updated_at: normalizedItem.updated_at || now,
+        ...normalizedItem,
       };
       tableRows.push(inserted);
+      if (tableName === 'broadcast_recipients' && inserted.broadcast_id) {
+        affectedBroadcastIds.add(String(inserted.broadcast_id));
+      }
       saved.push(enrichRow(tableName, inserted, selectExpr, state));
+    }
+
+    if (tableName === 'broadcast_recipients' && affectedBroadcastIds.size > 0) {
+      syncBroadcastCounts(state, affectedBroadcastIds);
     }
 
     return {
@@ -1109,11 +1535,26 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
     const updatedRows: Row[] = [];
     const now = nowIso();
     const patchObj = (parsedBody && typeof parsedBody === 'object' ? parsedBody : {}) as Row;
+    const syncedPatch: Row = { ...patchObj };
+    if (tableName === 'notifications') {
+      if ('read_at' in syncedPatch && !('read' in syncedPatch)) {
+        syncedPatch.read = Boolean(syncedPatch.read_at);
+      } else if ('read' in syncedPatch && !('read_at' in syncedPatch)) {
+        syncedPatch.read_at = syncedPatch.read ? now : null;
+      }
+    }
+    const affectedBroadcastIds = new Set<string>();
     for (let i = 0; i < tableRows.length; i++) {
       if (matchedSet.has(tableRows[i])) {
-        tableRows[i] = { ...tableRows[i], ...patchObj, updated_at: now };
+        tableRows[i] = { ...tableRows[i], ...syncedPatch, updated_at: now };
+        if (tableName === 'broadcast_recipients' && tableRows[i].broadcast_id) {
+          affectedBroadcastIds.add(String(tableRows[i].broadcast_id));
+        }
         updatedRows.push(enrichRow(tableName, tableRows[i], selectExpr, state));
       }
+    }
+    if (tableName === 'broadcast_recipients' && affectedBroadcastIds.size > 0) {
+      syncBroadcastCounts(state, affectedBroadcastIds);
     }
     return {
       status: 200,
@@ -1126,6 +1567,12 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
     const matched = applySearchParamsFilters(tableRows, parsedUrl.searchParams);
     const matchedSet = new Set(matched);
     state.tables[tableName] = tableRows.filter((row) => !matchedSet.has(row));
+    if (tableName === 'broadcast_recipients') {
+      syncBroadcastCounts(
+        state,
+        matched.map((r) => String(r.broadcast_id ?? '')).filter(Boolean),
+      );
+    }
     return {
       status: 200,
       headers: { 'content-type': 'application/json' },

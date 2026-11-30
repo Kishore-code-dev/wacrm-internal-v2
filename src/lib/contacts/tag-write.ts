@@ -1,8 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getT } from '@/lib/i18n/translate';
 import { isUuid } from '@/lib/api/v1/pagination';
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 
 const t = getT('LibErrors');
+
+function isValidTagTargetId(value: string): boolean {
+  if (isUuid(value)) return true;
+  if (isDummySupabaseEnv()) {
+    return /^[a-zA-Z0-9_-]{1,64}$/.test(value);
+  }
+  return false;
+}
 
 export class ContactTagWriteError extends Error {
   readonly status: number;
@@ -24,10 +33,10 @@ async function assertContactAndTagOwnership(
   db: SupabaseClient,
   input: ContactTagWriteInput
 ): Promise<void> {
-  if (!isUuid(input.contactId)) {
+  if (!isValidTagTargetId(input.contactId)) {
     throw new ContactTagWriteError(t('tags.invalidContactId'), 400);
   }
-  if (!isUuid(input.tagId)) {
+  if (!isValidTagTargetId(input.tagId)) {
     throw new ContactTagWriteError(t('tags.invalidTagId'), 400);
   }
 

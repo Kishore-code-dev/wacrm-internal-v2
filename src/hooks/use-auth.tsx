@@ -176,7 +176,7 @@ const MOCK_VALUE: AuthContextValue = {
   profile: MOCK_PROFILE,
   loading: false,
   profileLoading: false,
-  signOut: async () => { window.location.href = '/dashboard'; },
+  signOut: async () => { window.location.href = '/'; },
   refreshProfile: async () => {},
   accountStatus: 'ready',
   accountStatusDetail: null,

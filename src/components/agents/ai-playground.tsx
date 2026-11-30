@@ -172,19 +172,20 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       </div>
 
       {/* Composer */}
-      <div className="flex items-end gap-2 border-t border-border p-3">
+      <div className="flex items-end gap-2 border-t border-white/15 p-3">
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={t('placeholder')}
           rows={1}
-          className="flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
+          className="min-h-[42px] flex-1 resize-none rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
         />
         <Button
           size="sm"
           onClick={send}
           disabled={!input.trim() || sending}
+          aria-label="Send playground message"
           className="h-9 w-9 shrink-0 p-0"
         >
           {sending ? (

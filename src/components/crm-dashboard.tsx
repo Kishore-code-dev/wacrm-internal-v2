@@ -1,0 +1,1347 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  ArrowUpRight,
+  Bell,
+  Bot,
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Download,
+  Filter,
+  GitBranch,
+  Globe,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Plug,
+  Plus,
+  Radio,
+  Search,
+  Send,
+  Settings,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Users,
+  Workflow,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import glassBackdrop from "@/assets/images/wacrm_glass_backdrop_1796023478404.jpg";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { useAuth } from "@/hooks/use-auth";
+import { createClient } from "@/lib/supabase/client";
+import { formatCurrencyShort } from "@/lib/currency";
+import {
+  OVERVIEW_RANGES,
+  browserTimeZone,
+  type DashboardOverview,
+  type OverviewRange,
+} from "@/lib/dashboard/overview";
+import type { ActivityItem } from "@/lib/dashboard/types";
+import {
+  CHANNEL_LABELS,
+  DEFAULT_SLA_SETTINGS,
+  buildWorkspaceContactsCsv,
+  computePipelineBarPercent,
+  computeTargetPercent,
+  filterWorkspaceContacts,
+  formatRelativeTimeShort,
+  type ChannelFilter,
+  type WorkspaceAutomationInfo,
+  type WorkspaceBroadcastInfo,
+  type WorkspaceChannel,
+  type WorkspaceChannelConnection,
+  type WorkspaceContact,
+  type WorkspaceLeadSignalItem,
+  type WorkspaceNotificationItem,
+  type WorkspaceSlaSettings,
+  type WorkspaceStageSummary,
+} from "@/lib/crm-dashboard/data";
+import {
+  loadWorkspaceDashboardData,
+  type WorkspaceDashboardData,
+} from "@/lib/crm-dashboard/load-workspace";
+import {
+  AddContactDialog,
+  CreateDealDialog,
+  SendMessageDialog,
+  WorkspaceAiDialog,
+  WorkspaceTargetsDialog,
+  type NewContactInput,
+} from "@/components/crm/crm-dialogs";
+
+interface NavLinkItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  badge?: string;
+}
+
+const WORKSPACE_NAV: NavLinkItem[] = [
+  { label: "Dashboard", href: "/", icon: LayoutDashboard },
+  { label: "Inbox", href: "/inbox", icon: MessageSquare },
+  { label: "Contacts", href: "/contacts", icon: Users },
+  { label: "Leads", href: "/leads", icon: Target },
+  { label: "Pipelines", href: "/pipelines", icon: GitBranch },
+  { label: "Notifications", href: "/notifications", icon: Bell },
+];
+
+const CHANNELS_NAV: NavLinkItem[] = [
+  { label: "Channels", href: "/channels", icon: Plug },
+  { label: "Broadcasts", href: "/broadcasts", icon: Radio },
+  { label: "Content Studio", href: "/content-studio", icon: Sparkles },
+  { label: "Website Widget", href: "/widget", icon: Globe },
+];
+
+const AUTOMATION_NAV: NavLinkItem[] = [
+  { label: "Automations", href: "/automations", icon: Zap },
+  { label: "Flows", href: "/flows", icon: Workflow, badge: "Beta" },
+  { label: "AI Agents", href: "/agents", icon: Bot },
+];
+
+const CHANNEL_ACCENT: Record<WorkspaceChannel, string> = {
+  whatsapp: "text-emerald-300",
+  instagram: "text-pink-300",
+  facebook: "text-sky-300",
+  widget: "text-violet-300",
+};
+
+const FILTER_CYCLE: ChannelFilter[] = ["all", "whatsapp", "instagram", "facebook"];
+
+const RANGE_LABELS: Record<OverviewRange, string> = {
+  1: "24h",
+  7: "7d",
+  30: "30d",
+  90: "90d",
+};
+
+interface CRMDashboardProps {
+  initialData?: WorkspaceDashboardData;
+}
+
+export function CRMDashboard({ initialData }: CRMDashboardProps) {
+  const { account, accountId, defaultCurrency, profile, signOut } = useAuth();
+  const supabase = useMemo(() => createClient(), []);
+
+  const [range, setRange] = useState<OverviewRange>(initialData?.range ?? 7);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [loading, setLoading] = useState(!initialData);
+  const [overview, setOverview] = useState<DashboardOverview | null>(
+    initialData?.overview ?? null
+  );
+  const [contacts, setContacts] = useState<WorkspaceContact[]>(
+    initialData?.contacts ?? []
+  );
+  const [channels, setChannels] = useState<WorkspaceChannelConnection[]>(
+    initialData?.channels ?? []
+  );
+  const [stages, setStages] = useState<WorkspaceStageSummary[]>(
+    initialData?.stages ?? []
+  );
+  const [pipelineId, setPipelineId] = useState<string>(
+    initialData?.pipelineId ?? "pipeline-1"
+  );
+  const [automations, setAutomations] = useState<WorkspaceAutomationInfo[]>(
+    initialData?.automations ?? []
+  );
+  const [leadSignals, setLeadSignals] = useState<WorkspaceLeadSignalItem[]>(
+    initialData?.leadSignals ?? []
+  );
+  const [activities, setActivities] = useState<ActivityItem[]>(
+    initialData?.activities ?? []
+  );
+  const [notifications, setNotifications] = useState<WorkspaceNotificationItem[]>(
+    initialData?.notifications ?? []
+  );
+  const [latestBroadcastState, setLatestBroadcastState] =
+    useState<WorkspaceBroadcastInfo | null>(
+      initialData?.latestBroadcastState ?? null
+    );
+  const [aiModelLabel, setAiModelLabel] = useState(
+    initialData?.aiModelLabel ?? "Auto-Reply Ready"
+  );
+  const [aiActive, setAiActive] = useState(initialData?.aiActive ?? true);
+  const [aiHasKey, setAiHasKey] = useState(initialData?.aiHasKey ?? false);
+  const [slaSettings, setSlaSettings] = useState<WorkspaceSlaSettings>(
+    initialData?.slaSettings ?? DEFAULT_SLA_SETTINGS
+  );
+
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [addContactOpen, setAddContactOpen] = useState(false);
+  const [sendMessageOpen, setSendMessageOpen] = useState(false);
+  const [createDealOpen, setCreateDealOpen] = useState(false);
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  const [targetsOpen, setTargetsOpen] = useState(false);
+  const skipInitialFetchRef = useRef(Boolean(initialData));
+
+  const loadWorkspaceData = useCallback(
+    async (selectedRange: OverviewRange) => {
+      try {
+        const data = await loadWorkspaceDashboardData(
+          supabase,
+          selectedRange,
+          browserTimeZone()
+        );
+        if (data.overview) setOverview(data.overview);
+        setActivities(data.activities);
+        setContacts(data.contacts);
+        setChannels(data.channels);
+        setPipelineId(data.pipelineId);
+        setStages(data.stages);
+        setAutomations(data.automations);
+        setLeadSignals(data.leadSignals);
+        setNotifications(data.notifications);
+        setAiModelLabel(data.aiModelLabel);
+        setAiActive(data.aiActive);
+        setAiHasKey(data.aiHasKey);
+        setSlaSettings(data.slaSettings);
+        if (data.latestBroadcastState) {
+          setLatestBroadcastState(data.latestBroadcastState);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [supabase]
+  );
+
+  useEffect(() => {
+    if (skipInitialFetchRef.current) {
+      skipInitialFetchRef.current = false;
+      return;
+    }
+    void loadWorkspaceData(range);
+  }, [loadWorkspaceData, range]);
+
+
+  const filteredContacts = useMemo(
+    () => filterWorkspaceContacts(contacts, searchQuery, channelFilter),
+    [contacts, searchQuery, channelFilter]
+  );
+
+  const openConversationsCount = useMemo(() => {
+    const teamOpen = (overview?.replies.team ?? []).reduce(
+      (sum, member) => sum + member.open,
+      0
+    );
+    return Math.max(teamOpen, overview?.attention.waiting ?? 0);
+  }, [overview]);
+
+  const unreadMessagesCount = useMemo(
+    () =>
+      contacts.reduce((sum, c) => sum + c.unreadCount, 0) ||
+      (overview?.attention.waiting ?? 0),
+    [contacts, overview]
+  );
+
+  const pipelineTotalValue = useMemo(
+    () => stages.reduce((sum, s) => sum + s.totalValue, 0),
+    [stages]
+  );
+
+  const totalDealsCount = useMemo(
+    () => stages.reduce((sum, s) => sum + s.dealCount, 0),
+    [stages]
+  );
+
+  const latestBroadcast: WorkspaceBroadcastInfo | null = useMemo(() => {
+    if (latestBroadcastState) return latestBroadcastState;
+    const b = overview?.campaigns?.latestBroadcast;
+    if (!b) return null;
+    return {
+      id: b.id,
+      name: b.name,
+      status: b.status,
+      recipients: b.recipients,
+      delivered: b.delivered,
+      read: b.read,
+    };
+  }, [latestBroadcastState, overview]);
+
+  const connectedChannelsCount = channels.filter(
+    (c) => c.status === "connected"
+  ).length;
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
+  const workspaceTitle = account?.name || "WACRM Workspace";
+  const pipelineGoalPercent = computeTargetPercent(
+    pipelineTotalValue,
+    slaSettings.monthlyRevenueGoal
+  );
+  const broadcastReadPercent = latestBroadcast
+    ? computeTargetPercent(latestBroadcast.read, latestBroadcast.delivered)
+    : 0;
+  const totalAutomationRuns = automations.reduce((s, a) => s + a.runCount, 0);
+
+  function handleCycleChannelFilter() {
+    const idx = FILTER_CYCLE.indexOf(channelFilter);
+    setChannelFilter(FILTER_CYCLE[(idx + 1) % FILTER_CYCLE.length]);
+  }
+
+  function handleExportCsv() {
+    const csv = buildWorkspaceContactsCsv(filteredContacts);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "wacrm-contacts.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${filteredContacts.length} workspace contacts`);
+  }
+
+  async function handleAddContact(input: NewContactInput) {
+    const { error } = await supabase.from("contacts").insert({
+      account_id: accountId ?? undefined,
+      name: input.name,
+      phone: input.phone,
+      phone_normalized: input.phone.replace(/\D/g, ""),
+      company: input.company || null,
+      email: input.email || null,
+      primary_channel: input.channel,
+    });
+    if (error) throw new Error(error.message);
+    toast.success(`${input.name} added to workspace contacts`);
+    await loadWorkspaceData(range);
+  }
+
+  async function handleSendMessage(input: {
+    contactId: string;
+    channel: WorkspaceChannel;
+    text: string;
+  }) {
+    const contact = contacts.find((c) => c.id === input.contactId);
+    const now = new Date().toISOString();
+    let conversationId = contact?.conversationId ?? null;
+
+    if (!conversationId) {
+      const { data: createdConv, error: convErr } = await supabase
+        .from("conversations")
+        .insert({
+          account_id: accountId ?? undefined,
+          contact_id: input.contactId,
+          channel: input.channel,
+          channel_external_id: contact?.phone || input.contactId,
+          status: "open",
+          unread_count: 0,
+          last_message_at: now,
+          last_reply_at: now,
+          last_message_text: input.text,
+        })
+        .select("id")
+        .single();
+      if (convErr) throw new Error(convErr.message);
+      conversationId = createdConv?.id ?? null;
+    } else {
+      await supabase
+        .from("conversations")
+        .update({
+          last_message_at: now,
+          last_reply_at: now,
+          last_message_text: input.text,
+          unread_count: 0,
+        })
+        .eq("id", conversationId);
+    }
+
+    if (conversationId) {
+      const { error: msgErr } = await supabase.from("messages").insert({
+        conversation_id: conversationId,
+        channel: input.channel,
+        sender_type: "agent",
+        content_type: "text",
+        content_text: input.text,
+        status: "sent",
+        ai_generated: false,
+      });
+      if (msgErr) throw new Error(msgErr.message);
+    }
+
+    toast.success(
+      `Sent ${CHANNEL_LABELS[input.channel]} reply to ${contact?.name ?? "contact"}`
+    );
+    await loadWorkspaceData(range);
+  }
+
+  async function handleCreateDeal(input: {
+    title: string;
+    contactId: string;
+    stageId: string;
+    value: number;
+  }) {
+    const selectedStage = stages.find((s) => s.id === input.stageId);
+    const isWonStage = selectedStage?.name.toLowerCase().includes("won");
+    const { error } = await supabase.from("deals").insert({
+      account_id: accountId ?? undefined,
+      pipeline_id: pipelineId,
+      stage_id: input.stageId,
+      contact_id: input.contactId,
+      title: input.title,
+      value: input.value,
+      currency: defaultCurrency,
+      status: isWonStage ? "won" : "open",
+      won_at: isWonStage ? new Date().toISOString() : null,
+    });
+    if (error) throw new Error(error.message);
+    toast.success(`Deal "${input.title}" created`);
+    await loadWorkspaceData(range);
+  }
+
+  async function handleSaveSlaSettings(next: WorkspaceSlaSettings) {
+    if (accountId) {
+      await supabase
+        .from("accounts")
+        .update({ reply_target_minutes: next.replyTargetMinutes })
+        .eq("id", accountId);
+    }
+    setSlaSettings(next);
+    toast.success("Workspace SLA & goal settings updated");
+    await loadWorkspaceData(range);
+  }
+
+  async function handleMarkAllRead() {
+    const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
+    if (unreadIds.length > 0) {
+      await supabase
+        .from("notifications")
+        .update({ read: true })
+        .in("id", unreadIds);
+    }
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setNotificationsOpen(false);
+    toast.success("Notifications marked as read");
+  }
+
+  function renderNavGroup(title: string, items: NavLinkItem[]) {
+    return (
+      <div className="space-y-0.5">
+        <p className="px-2 text-[11px] font-medium tracking-wide text-white/55">
+          {title}
+        </p>
+        <div className="space-y-0.5">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const isDashboard = item.href === "/";
+            const showUnread =
+              item.href === "/inbox" && unreadMessagesCount > 0;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileNavOpen(false)}
+                className={`flex h-7 w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150 ${
+                  isDashboard
+                    ? "border border-white/30 bg-white/20 text-white"
+                    : "border border-transparent text-white/80 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate whitespace-nowrap">{item.label}</span>
+                </span>
+                <span className="ml-2 flex shrink-0 items-center gap-1">
+                  {item.badge && (
+                    <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200">
+                      {item.badge}
+                    </span>
+                  )}
+                  {showUnread && (
+                    <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums">
+                      {unreadMessagesCount}
+                    </span>
+                  )}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  const sidebarContent = (
+    <>
+      <div className="flex items-center justify-between lg:justify-center">
+        <div className="lg:text-center">
+          <h2 className="text-lg xl:text-xl font-bold tracking-tight text-white">
+            WACRM
+          </h2>
+          <p className="mt-0.5 truncate text-[11px] text-white/70">
+            {workspaceTitle}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileNavOpen(false)}
+          className="h-9 w-9 rounded-xl text-white/80 hover:bg-white/10 lg:hidden"
+        >
+          <X className="h-5 w-5" />
+        </Button>
+      </div>
+
+      <nav aria-label="Workspace navigation" className="space-y-1.5">
+        {renderNavGroup("Workspace", WORKSPACE_NAV)}
+        {renderNavGroup("Channels", CHANNELS_NAV)}
+        {renderNavGroup("Automation & AI", AUTOMATION_NAV)}
+      </nav>
+
+      <div className="mt-auto border-t border-white/15 pt-2 space-y-1.5">
+        <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+              <Plug className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+              Channels Live
+            </span>
+            <span className="text-xs font-semibold text-emerald-200 tabular-nums">
+              {connectedChannelsCount}/{Math.max(channels.length, 3)}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[10px] text-white/75">
+            WhatsApp · Instagram · Facebook
+          </p>
+          <Link
+            href="/channels"
+            className="mt-1.5 flex h-7 w-full items-center justify-center rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-semibold text-white transition-all duration-150"
+          >
+            Manage Channels
+          </Link>
+        </div>
+
+        <div className="space-y-0.5">
+          <Link
+            href="/settings"
+            className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            <Settings className="mr-2.5 h-4 w-4 shrink-0" />
+            <span className="truncate">Settings</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            <LogOut className="mr-2.5 h-4 w-4 shrink-0" />
+            <span className="truncate">
+              {profile?.full_name ? `Sign out (${profile.full_name})` : "Sign out"}
+            </span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="min-h-screen lg:h-screen relative lg:overflow-hidden font-sans text-white">
+      {/* Fallback deep atmospheric mesh gradient */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.28), transparent 45%), radial-gradient(circle at 80% 25%, rgba(245, 158, 11, 0.25), transparent 45%), linear-gradient(135deg, #090d16 0%, #0f172a 55%, #111827 100%)",
+        }}
+      />
+      {/* Generated fluted refractive glass backdrop */}
+      <Image
+        src={glassBackdrop}
+        alt=""
+        fill
+        sizes="100vw"
+        quality={75}
+        priority
+        referrerPolicy="no-referrer"
+        className="object-cover object-center"
+      />
+      {/* Scrim for guaranteed AA contrast across all glass cards */}
+      <div aria-hidden="true" className="absolute inset-0 bg-black/40" />
+
+      {/* Mobile slide-over navigation drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation backdrop"
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+          />
+          <aside className="relative z-10 flex h-full w-72 flex-col gap-3 overflow-y-auto backdrop-blur-2xl bg-slate-950/90 border-r border-white/20 p-5">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* 3-column frosted dashboard layout */}
+      <div className="relative z-10 p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)_224px] xl:grid-cols-[240px_minmax(0,1fr)_248px] gap-4 lg:gap-5 lg:h-screen">
+        {/* 1. Left Navigation Sidebar (desktop) */}
+        <aside className="hidden lg:flex lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3 xl:p-3.5 flex-col gap-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {sidebarContent}
+        </aside>
+
+        {/* 2. Center Scrollable Workspace (renders first on mobile!) */}
+        <main className="order-1 lg:order-2 lg:overflow-y-auto lg:pr-1 pb-4 space-y-5 lg:space-y-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {/* Header Card */}
+          <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none overflow-visible">
+            <CardContent className="p-0 flex flex-col gap-3.5 2xl:flex-row 2xl:items-center 2xl:justify-between">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Open navigation menu"
+                    onClick={() => setMobileNavOpen(true)}
+                    className="h-10 w-10 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 lg:hidden"
+                  >
+                    <Menu className="h-5 w-5" />
+                  </Button>
+                  <div>
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                      {workspaceTitle}
+                    </h1>
+                    <p className="mt-0.5 text-sm text-white/70">
+                      Omnichannel WhatsApp, Instagram &amp; Facebook overview
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative flex flex-wrap items-center gap-2.5">
+                {/* Range tabs */}
+                <div
+                  role="group"
+                  aria-label="Date range"
+                  className="flex items-center rounded-xl border border-white/15 bg-white/5 p-1"
+                >
+                  {OVERVIEW_RANGES.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRange(r)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                        range === r
+                          ? "bg-white/25 text-white"
+                          : "text-white/65 hover:text-white"
+                      }`}
+                    >
+                      {RANGE_LABELS[r]}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+                  <Input
+                    type="search"
+                    aria-label="Search contacts"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search contacts..."
+                    className="h-10 w-full rounded-xl border-white/20 bg-white/5 pl-9 pr-3 text-sm text-white placeholder:text-white/55 focus-visible:border-white/40 focus-visible:ring-white/20 dark:bg-white/5"
+                  />
+                </div>
+
+                <div className="relative">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Notifications"
+                    onClick={() => setNotificationsOpen((prev) => !prev)}
+                    className="h-10 w-10 rounded-xl text-white/85 hover:bg-white/10 hover:text-white"
+                  >
+                    <Bell className="h-5 w-5" />
+                    {unreadNotifCount > 0 && (
+                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400" />
+                    )}
+                  </Button>
+
+                  {notificationsOpen && (
+                    <div className="absolute right-0 top-12 z-30 w-80 backdrop-blur-2xl bg-slate-950/90 border border-white/20 rounded-2xl p-4 shadow-2xl">
+                      <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                        <span className="text-xs font-semibold tracking-wide text-white/80">
+                          Workspace Notifications
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkAllRead()}
+                          className="text-xs text-emerald-300 hover:text-emerald-200"
+                        >
+                          Mark all read
+                        </button>
+                      </div>
+                      {notifications.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-white/60">
+                          You are all caught up.
+                        </p>
+                      ) : (
+                        <ul className="mt-2.5 space-y-2">
+                          {notifications.map((n) => (
+                            <li
+                              key={n.id}
+                              className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-white">
+                                  {n.title}
+                                </span>
+                                <span className="text-white/55 tabular-nums">
+                                  {formatRelativeTimeShort(n.createdAt)}
+                                </span>
+                              </div>
+                              {n.body && (
+                                <p className="mt-0.5 text-white/70 line-clamp-2">
+                                  {n.body}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <Link
+                        href="/notifications"
+                        className="mt-3 block text-center text-xs font-medium text-white/80 hover:text-white"
+                      >
+                        View all notifications →
+                      </Link>
+                    </div>
+                  )}
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={() => setAddContactOpen(true)}
+                  className="h-10 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 hover:border-white/40 px-4 text-sm font-medium text-white transition-all duration-150 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Add Contact
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 4-Column KPI Row */}
+          <section
+            aria-label="Workspace key metrics"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5"
+          >
+            {[
+              {
+                title: "Open Conversations",
+                value: String(openConversationsCount),
+                subtext: `${unreadMessagesCount} unread awaiting reply`,
+                icon: MessageSquare,
+                colorClass: "text-emerald-400",
+              },
+              {
+                title: "Workspace Contacts",
+                value: contacts.length.toLocaleString("en-US"),
+                subtext: `${connectedChannelsCount} active channels`,
+                icon: Users,
+                colorClass: "text-sky-400",
+              },
+              {
+                title: "Pipeline Value",
+                value: formatCurrencyShort(pipelineTotalValue, defaultCurrency),
+                subtext: `${totalDealsCount} total deals`,
+                icon: DollarSign,
+                colorClass: "text-amber-400",
+              },
+              {
+                title: "Median Reply SLA",
+                value: `${overview?.replies.medianHuman ?? 6}m`,
+                subtext: `Target ${slaSettings.replyTargetMinutes}m · ${overview?.replies.ai.replies ?? 2} AI replies`,
+                icon: Clock,
+                colorClass: "text-violet-400",
+              },
+            ].map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <Card
+                  key={stat.title}
+                  className="backdrop-blur-xl bg-white/10 hover:bg-white/15 border border-white/20 rounded-3xl p-4 xl:p-5 text-white ring-0 shadow-none transition-all duration-150"
+                >
+                  <CardContent className="p-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-white/75 truncate">
+                        {stat.title}
+                      </p>
+                      <Icon className={`h-4 w-4 shrink-0 ${stat.colorClass}`} />
+                    </div>
+                    <p className="text-2xl xl:text-3xl font-bold tracking-tight text-white tabular-nums">
+                      {loading ? (
+                        <span className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/15 align-middle" />
+                      ) : (
+                        stat.value
+                      )}
+                    </p>
+                    <p
+                      className={`text-xs font-medium truncate tabular-nums ${stat.colorClass}`}
+                    >
+                      {loading ? (
+                        <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-white/10 align-middle" />
+                      ) : (
+                        stat.subtext
+                      )}
+                    </p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </section>
+
+          {/* Two-Column Row: Recent Contacts + Pipeline & Campaign Progress */}
+          <section className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* Recent Contacts Card */}
+            <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none">
+              <CardContent className="p-0 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-xl font-bold text-white">
+                      Recent Contacts
+                    </h2>
+                    <Link
+                      href="/contacts"
+                      className="text-xs font-medium text-white/70 hover:text-white whitespace-nowrap"
+                    >
+                      View all →
+                    </Link>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleCycleChannelFilter}
+                      className="h-9 rounded-xl px-3 text-white/85 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                    >
+                      <Filter className="mr-1.5 h-4 w-4" />
+                      {channelFilter === "all"
+                        ? "Channel: All"
+                        : `Channel: ${CHANNEL_LABELS[channelFilter]}`}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleExportCsv}
+                      className="h-9 rounded-xl px-3 text-white/85 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                    >
+                      <Download className="mr-1.5 h-4 w-4" />
+                      Export
+                    </Button>
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="space-y-2.5" aria-busy="true">
+                    {[1, 2, 3].map((idx) => (
+                      <div
+                        key={idx}
+                        className="h-16 animate-pulse rounded-2xl border border-white/10 bg-white/10"
+                      />
+                    ))}
+                  </div>
+                ) : filteredContacts.length === 0 ? (
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center">
+                    <p className="text-sm text-white/80">
+                      No contacts match your current search or channel filter.
+                    </p>
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setChannelFilter("all");
+                      }}
+                      className="mt-3 h-9 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 text-white"
+                    >
+                      Clear Filters
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {filteredContacts.slice(0, 6).map((contact) => (
+                      <div
+                        key={contact.id}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar className="h-9 w-9 shrink-0 border border-white/20 after:hidden">
+                            <AvatarFallback className="bg-white/20 text-xs font-semibold text-white">
+                              {contact.initials}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-white">
+                              {contact.name}
+                            </p>
+                            <div className="flex items-center gap-1.5 text-xs text-white/70 truncate">
+                              <span
+                                className={`font-medium shrink-0 ${CHANNEL_ACCENT[contact.channel]}`}
+                              >
+                                {CHANNEL_LABELS[contact.channel]}
+                              </span>
+                              {contact.unreadCount > 0 && (
+                                <span className="font-semibold text-emerald-300 tabular-nums shrink-0">
+                                  · {contact.unreadCount} unread
+                                </span>
+                              )}
+                              <span className="truncate">
+                                · {contact.company}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          <span className="text-sm font-semibold text-white tabular-nums">
+                            {contact.dealValueNumeric > 0
+                              ? formatCurrencyShort(
+                                  contact.dealValueNumeric,
+                                  defaultCurrency
+                                )
+                              : contact.tags[0] || "Lead"}
+                          </span>
+                          <Link
+                            href={
+                              contact.conversationId
+                                ? `/inbox?c=${contact.conversationId}`
+                                : "/inbox"
+                            }
+                            aria-label={`Open inbox for ${contact.name}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap"
+                          >
+                            Chat
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Pipeline & Campaign Target Card */}
+            <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none">
+              <CardContent className="p-0 space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-xl font-bold text-white">
+                      Pipeline &amp; Campaigns
+                    </h2>
+                    <p className="text-xs text-white/65">
+                      Omnichannel Sales Pipeline &amp; Broadcast delivery
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Edit SLA and pipeline goal"
+                    onClick={() => setTargetsOpen(true)}
+                    className="h-9 w-9 rounded-xl text-white/80 hover:bg-white/10 hover:text-white"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                {/* Monthly Pipeline Goal */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-white">
+                      Monthly Pipeline Goal
+                    </span>
+                    <span className="font-semibold text-white tabular-nums">
+                      {formatCurrencyShort(
+                        slaSettings.monthlyRevenueGoal,
+                        defaultCurrency
+                      )}
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300"
+                      style={{ width: `${pipelineGoalPercent}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="font-medium text-emerald-300">
+                      {formatCurrencyShort(pipelineTotalValue, defaultCurrency)}{" "}
+                      in pipeline
+                    </span>
+                    <span className="text-white/75">{pipelineGoalPercent}%</span>
+                  </div>
+                </div>
+
+                {/* Latest Broadcast Read Rate */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-white truncate pr-2">
+                      {latestBroadcast
+                        ? `Broadcast: ${latestBroadcast.name}`
+                        : "Latest Broadcast"}
+                    </span>
+                    <span className="font-semibold text-white tabular-nums shrink-0">
+                      {latestBroadcast
+                        ? `${latestBroadcast.delivered}/${latestBroadcast.recipients}`
+                        : "0/0"}
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+                      style={{ width: `${broadcastReadPercent}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="font-medium text-amber-300">
+                      {latestBroadcast ? `${latestBroadcast.read} read` : "No sends yet"}
+                    </span>
+                    <span className="text-white/75">
+                      {broadcastReadPercent}% read rate
+                    </span>
+                  </div>
+                </div>
+
+                {/* Pipeline Stages Breakdown */}
+                <div className="border-t border-white/15 pt-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-white">
+                      Pipeline Stages
+                    </p>
+                    <Link
+                      href="/pipelines"
+                      className="text-xs font-medium text-white/70 hover:text-white"
+                    >
+                      Open board →
+                    </Link>
+                  </div>
+                  <div className="space-y-2.5">
+                    {stages.map((stage) => {
+                      const pct = computePipelineBarPercent(
+                        stage.totalValue,
+                        pipelineTotalValue
+                      );
+                      return (
+                        <div key={stage.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-white/85">
+                              {stage.name} ({stage.dealCount})
+                            </span>
+                            <span className="font-medium text-white tabular-nums">
+                              {formatCurrencyShort(stage.totalValue, defaultCurrency)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full transition-all duration-300"
+                              style={{
+                                width: `${pct}%`,
+                                backgroundColor: stage.color,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* SLA Summary Tile */}
+                <div className="rounded-2xl border border-white/15 bg-white/5 p-3.5 text-center">
+                  <p className="text-2xl font-bold text-white tabular-nums">
+                    {slaSettings.replyTargetMinutes} min SLA
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/70">
+                    {loading && !overview ? (
+                      <span className="inline-block h-3.5 w-40 animate-pulse rounded bg-white/10" />
+                    ) : (
+                      <>
+                        Human median {overview?.replies.medianHuman ?? 6}m · AI
+                        median {overview?.replies.ai.medianMinutes ?? 1}m
+                      </>
+                    )}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Bottom Omnichannel & Automation Stack Banner */}
+          <section className="transform-gpu backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white">
+            <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/35 bg-gradient-to-br from-emerald-500/25 to-teal-500/20">
+                  <TrendingUp className="h-6 w-6 text-emerald-300" />
+                </div>
+                <div className="space-y-2">
+                  <div>
+                    <h2 className="text-xl font-bold text-white">
+                      Omnichannel Stack &amp; Active Automations
+                    </h2>
+                    <p className="mt-0.5 text-sm text-white/70">
+                      Connected Meta channels, AI auto-replies, and keyword triggers running live
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/85">
+                    {channels.slice(0, 3).map((ch) => (
+                      <span
+                        key={ch.id}
+                        className="inline-flex items-center gap-1.5"
+                      >
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 ${
+                            ch.status === "connected"
+                              ? "text-emerald-400"
+                              : "text-amber-400"
+                          }`}
+                        />
+                        {CHANNEL_LABELS[ch.channel]}: {ch.displayName}
+                      </span>
+                    ))}
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Zap className="h-3.5 w-3.5 text-amber-400" />
+                      {automations.filter((a) => a.isActive).length} active
+                      automation ({totalAutomationRuns} runs)
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <Link
+                  href="/inbox"
+                  className="inline-flex h-10 items-center rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 px-4 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                >
+                  Open Inbox
+                </Link>
+                <Link
+                  href="/broadcasts/new"
+                  className="inline-flex h-10 items-center rounded-xl border-0 bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 px-4 text-sm font-semibold text-white transition-opacity whitespace-nowrap"
+                >
+                  <Radio className="mr-1.5 h-4 w-4" />
+                  New Broadcast
+                </Link>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        {/* 3. Right Operations & AI Sidebar */}
+        <aside className="order-2 lg:order-3 lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3.5 xl:p-4 flex flex-col gap-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {/* Quick Actions */}
+          <div className="space-y-2">
+            <h2 className="text-xs font-semibold tracking-wide text-white/65">
+              Quick Actions
+            </h2>
+            <div className="space-y-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setSendMessageOpen(true)}
+                className="h-8 xl:h-9 w-full justify-start rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white"
+              >
+                <Send className="mr-2.5 h-4 w-4 text-emerald-400 shrink-0" />
+                <span className="truncate">Send Message</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setCreateDealOpen(true)}
+                className="h-8 xl:h-9 w-full justify-start rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white"
+              >
+                <Briefcase className="mr-2.5 h-4 w-4 text-amber-400 shrink-0" />
+                <span className="truncate">New Deal</span>
+              </Button>
+              <Link
+                href="/broadcasts/new"
+                className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <Radio className="mr-2.5 h-4 w-4 text-sky-400 shrink-0" />
+                <span className="truncate">New Broadcast</span>
+              </Link>
+              <Link
+                href="/leads"
+                className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <Target className="mr-2.5 h-4 w-4 text-violet-400 shrink-0" />
+                <span className="truncate">Lead Signals</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* AI Agent Card */}
+          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-center space-y-2.5">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
+              <Bot className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-white/75">
+                {aiActive ? "AI Auto-Reply On" : "AI Agent Standby"}
+              </p>
+              <p className="truncate text-sm font-bold text-white">
+                {aiModelLabel}
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => setAiDialogOpen(true)}
+              className="h-8 w-full rounded-xl border border-white/25 bg-white/20 hover:bg-white/30 text-xs font-semibold text-white transition-all duration-150"
+            >
+              Ask AI Agent
+            </Button>
+          </div>
+
+          {/* Recent Activity */}
+          <div className="space-y-2">
+            <h2 className="text-xs font-semibold tracking-wide text-white/65">
+              Recent Activity
+            </h2>
+            <div className="space-y-1.5">
+              {loading && activities.length === 0
+                ? [1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-12 animate-pulse rounded-xl border border-white/10 bg-white/10"
+                    />
+                  ))
+                : activities.slice(0, 4).map((item) => {
+                    const content = (
+                      <div className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors">
+                        <p className="truncate text-xs font-medium text-white">
+                          {item.text}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-white/55 tabular-nums">
+                          {formatRelativeTimeShort(item.at)}
+                        </p>
+                      </div>
+                    );
+                    return item.href ? (
+                      <Link key={item.id} href={item.href} className="block">
+                        {content}
+                      </Link>
+                    ) : (
+                      <div key={item.id}>{content}</div>
+                    );
+                  })}
+            </div>
+          </div>
+
+          {/* Top Lead Signals */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold tracking-wide text-white/65">
+                Top Lead Signals
+              </h2>
+              <Link
+                href="/leads"
+                className="text-[11px] font-medium text-white/65 hover:text-white"
+              >
+                All →
+              </Link>
+            </div>
+            <div className="space-y-1.5">
+              {loading && leadSignals.length === 0
+                ? [1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-12 animate-pulse rounded-xl border border-white/10 bg-white/10"
+                    />
+                  ))
+                : leadSignals.slice(0, 3).map((sig) => (
+                    <Link
+                      key={sig.id}
+                      href={sig.conversationId ? `/inbox?c=${sig.conversationId}` : "/leads"}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-white">
+                          {sig.contactName}
+                        </p>
+                        <p className="truncate text-[11px] text-white/65 capitalize">
+                          {CHANNEL_LABELS[sig.channel]} · {sig.intent}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums">
+                        {sig.score}
+                      </span>
+                    </Link>
+                  ))}
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* Modals wired to real Supabase & API routes */}
+      <AddContactDialog
+        open={addContactOpen}
+        onOpenChange={setAddContactOpen}
+        onAddContact={handleAddContact}
+      />
+
+      <SendMessageDialog
+        open={sendMessageOpen}
+        onOpenChange={setSendMessageOpen}
+        contacts={contacts}
+        onSendMessage={handleSendMessage}
+      />
+
+      <CreateDealDialog
+        open={createDealOpen}
+        onOpenChange={setCreateDealOpen}
+        contacts={contacts}
+        stages={stages}
+        currency={defaultCurrency}
+        onCreateDeal={handleCreateDeal}
+      />
+
+      <WorkspaceAiDialog
+        open={aiDialogOpen}
+        onOpenChange={setAiDialogOpen}
+        aiModelLabel={aiModelLabel}
+        aiHasKey={aiHasKey}
+        context={{
+          workspaceName: workspaceTitle,
+          totalContacts: contacts.length,
+          openConversations: openConversationsCount,
+          unreadMessages: unreadMessagesCount,
+          pipelineTotalValue,
+          medianReplyMinutes: overview?.replies.medianHuman ?? 6,
+          replyTargetMinutes: slaSettings.replyTargetMinutes,
+          connectedChannels: channels,
+          contacts,
+          latestBroadcast,
+        }}
+      />
+
+      <WorkspaceTargetsDialog
+        open={targetsOpen}
+        onOpenChange={setTargetsOpen}
+        settings={slaSettings}
+        currency={defaultCurrency}
+        onSave={handleSaveSlaSettings}
+      />
+    </div>
+  );
+}
+
+export default CRMDashboard;
