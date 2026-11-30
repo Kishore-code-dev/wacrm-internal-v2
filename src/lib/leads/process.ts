@@ -1,4 +1,4 @@
-﻿import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 
 const INTENT_TAG: Record<string, string> = {
   pricing: 'lead:pricing',
@@ -27,15 +27,17 @@ export async function processLeadSignal(args: {
       tagId = created?.id;
     }
     if (tagId) {
-      await db.from('contact_tags').upsert({ contact_id: args.contactId, tag_id: tagId }, { onConflict: 'contact_id,tag_id' as any });
+      await db.from('contact_tags').upsert({ contact_id: args.contactId, tag_id: tagId }, { onConflict: 'contact_id,tag_id' });
     }
   }
 
   // Simple deal creation for high-intent leads
   if (['pricing', 'demo', 'purchase'].includes(args.intent) && args.score >= 60) {
     const { data: pipelines } = await db.from('pipelines').select('id, pipeline_stages(id, position)').eq('account_id', args.accountId).limit(1);
-    const pipeline = pipelines?.[0];
-    const firstStage = pipeline?.pipeline_stages?.sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0))[0];
+    const pipeline = pipelines?.[0] as
+      | { id: string; pipeline_stages?: Array<{ id: string; position?: number | null }> }
+      | undefined;
+    const firstStage = pipeline?.pipeline_stages?.sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
     if (pipeline && firstStage) {
       const { data: existingDeal } = await db.from('deals').select('id').eq('account_id', args.accountId).eq('contact_id', args.contactId).neq('status', 'lost').limit(1).maybeSingle();
       if (!existingDeal) {

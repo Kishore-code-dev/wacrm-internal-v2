@@ -21,7 +21,6 @@ export function useTotalUnread(): number {
 
   useEffect(() => {
     if (isDummySupabaseEnv()) {
-      setTotal(0);
       return;
     }
     const supabase = createClient();

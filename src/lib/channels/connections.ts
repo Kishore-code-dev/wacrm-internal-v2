@@ -1,4 +1,4 @@
-﻿import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import type { ChannelConnection, ChannelType } from '@/types';
 
@@ -42,7 +42,7 @@ export async function deleteChannelConnection(accountId: string, connectionId: s
 }
 
 export async function upsertChannelConnection(input: UpsertChannelConnectionInput): Promise<ChannelConnection> {
-  const row: any = {
+  const row: Record<string, unknown> = {
     account_id: input.accountId,
     user_id: input.userId,
     channel: input.channel,

@@ -22,6 +22,7 @@
     "dashboard": "Panel",
     "inbox": "Bandeja de entrada",
     "channels": "Canales",
+    "widget": "Widget Web",
     "notifications": "Notificaciones",
     "contacts": "Contactos",
     "leads": "Leads",
@@ -49,11 +50,17 @@
   "Header": {
     "dashboard": "Panel",
     "inbox": "Bandeja de entrada",
+    "channels": "Canales",
+    "widget": "Widget Web",
     "notifications": "Notificaciones",
     "contacts": "Contactos",
+    "leads": "Leads",
     "pipelines": "Pipelines",
     "broadcasts": "Difusiones",
+    "contentStudio": "Content Studio",
     "automations": "Automatizaciones",
+    "flows": "Flujos",
+    "aiAgents": "Agentes de IA",
     "settings": "Configuración",
     "openMenu": "Abrir menú",
     "openAccountMenu": "Abrir menú de la cuenta",
@@ -2052,6 +2059,10 @@
         "dark": "oscuro"
       },
       "themes": {
+        "crimson": {
+          "name": "Carmesí",
+          "tagline": "Carmesí editorial nítido: enfoque claro y alto contraste."
+        },
         "violet": {
           "name": "Violeta",
           "tagline": "El predeterminado: transmite confianza con un toque divertido."

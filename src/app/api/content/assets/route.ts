@@ -1,9 +1,10 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { createContentAsset, listContentAssets } from '@/lib/content/assets';
 import { generateTextContent, generateImageContent } from '@/lib/content/generate';
 
-const TYPES = new Set(['caption', 'description', 'image', 'thumbnail', 'campaign_pack']);
+type AssetType = 'caption' | 'description' | 'image' | 'thumbnail' | 'campaign_pack';
+const TYPES = new Set<AssetType>(['caption', 'description', 'image', 'thumbnail', 'campaign_pack']);
 
 export async function GET() {
   try {
@@ -19,8 +20,11 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireRole('agent');
     const body = await request.json().catch(() => null);
-    const type = typeof body?.type === 'string' ? body.type : '';
-    if (!TYPES.has(type)) return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
+    const rawType = typeof body?.type === 'string' ? body.type : '';
+    if (!TYPES.has(rawType as AssetType)) {
+      return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
+    }
+    const type = rawType as AssetType;
 
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
     const title = typeof body?.title === 'string' ? body.title : null;
@@ -34,14 +38,22 @@ export async function POST(request: Request) {
 
     const isMedia = type === 'image' || type === 'thumbnail';
     if (!isMedia && prompt && !contentText) {
-      const gen = await generateTextContent({ accountId: ctx.account.id, prompt, type: type as any });
+      const textType = type as 'caption' | 'description' | 'campaign_pack';
+      const gen = await generateTextContent({
+        accountId: ctx.account.id,
+        prompt,
+        type: textType,
+      });
       contentText = gen.text;
       provider = gen.provider;
       model = gen.model;
       estimatedCostUsd = gen.estimatedCostUsd;
       metadata.generated = true;
     } else if (isMedia && prompt && !mediaUrl) {
-      const gen = await generateImageContent({ prompt });
+      const gen = await generateImageContent({
+        prompt,
+        layoutVariant: type === 'thumbnail' ? 'landscape' : 'square',
+      });
       metadata.image_generation = gen;
       if (gen.status === 'ok') {
         mediaUrl = gen.url ?? null;
@@ -54,7 +66,9 @@ export async function POST(request: Request) {
             const db = supabaseAdmin();
             const bytes = Buffer.from(gen.b64_json, 'base64');
             const path = `account-${ctx.account.id}/generated/${Date.now()}-${Math.random().toString(36).slice(2)}.png`;
-            const { error: upErr } = await db.storage.from('chat-media').upload(path, bytes, { contentType: 'image/png', upsert: true });
+            const { error: upErr } = await db.storage
+              .from('chat-media')
+              .upload(path, bytes, { contentType: 'image/png', upsert: true });
             if (!upErr) {
               const { data: pub } = db.storage.from('chat-media').getPublicUrl(path);
               mediaUrl = pub.publicUrl;
@@ -63,9 +77,9 @@ export async function POST(request: Request) {
               metadata.b64_json = gen.b64_json;
               metadata.upload_error = upErr.message;
             }
-          } catch (e: any) {
+          } catch (e: unknown) {
             metadata.b64_json = gen.b64_json;
-            metadata.upload_error = e?.message || 'upload failed';
+            metadata.upload_error = e instanceof Error ? e.message : 'upload failed';
           }
         }
       } else if (gen.status === 'not_configured') {
@@ -78,7 +92,7 @@ export async function POST(request: Request) {
     const row = await createContentAsset({
       accountId: ctx.account.id,
       createdBy: ctx.userId,
-      type: type as any,
+      type,
       title,
       prompt: prompt || null,
       contentText,

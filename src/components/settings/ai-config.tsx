@@ -39,7 +39,7 @@ const MASKED_KEY = '••••••••••••••••';
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
 
-const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
+const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible' | 'gemini'>, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
 };
@@ -48,6 +48,7 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   openai_compatible: 'your-api-key',
+  gemini: 'Server GEMINI_API_KEY',
 };
 
 export function AiConfig() {
@@ -318,12 +319,25 @@ export function AiConfig() {
 
               {provider === 'openai_compatible' && (
                 <div className="space-y-2">
-                  <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        setBaseUrl('https://integrate.api.nvidia.com/v1');
+                        setModel('nvidia/nemotron-3-ultra');
+                      }}
+                      className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                    >
+                      Use NVIDIA Nemotron-3-Ultra preset
+                    </button>
+                  </div>
                   <Input
                     id="ai-base-url"
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://api.example.com/v1"
+                    placeholder="https://integrate.api.nvidia.com/v1"
                     disabled={disabled}
                     autoComplete="off"
                   />

@@ -88,8 +88,27 @@ export default function BroadcastsPage() {
   }
 
   useEffect(() => {
-    fetchBroadcasts();
-  }, []);
+    let active = true;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data, error: fetchError } = await supabase
+          .from('broadcasts')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (fetchError) throw fetchError;
+        if (active) setBroadcasts(data ?? []);
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : t('errorLoad'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [t]);
 
   const anySending = useMemo(
     () => broadcasts.some((b) => b.status === 'sending'),

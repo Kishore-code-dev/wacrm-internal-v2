@@ -22,6 +22,7 @@
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
     "channels": "Canais",
+    "widget": "Widget do Site",
     "notifications": "Notificações",
     "contacts": "Contatos",
     "leads": "Leads",
@@ -49,11 +50,17 @@
   "Header": {
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
+    "channels": "Canais",
+    "widget": "Widget do Site",
     "notifications": "Notificações",
     "contacts": "Contatos",
+    "leads": "Leads",
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
+    "contentStudio": "Estúdio de Conteúdo",
     "automations": "Automações",
+    "flows": "Fluxos",
+    "aiAgents": "Agentes de IA",
     "settings": "Configurações",
     "openMenu": "Abrir menu",
     "openAccountMenu": "Abrir menu da conta",
@@ -2052,6 +2059,10 @@
         "dark": "escuro"
       },
       "themes": {
+        "crimson": {
+          "name": "Carmesim",
+          "tagline": "Carmesim editorial nítido — foco preciso e alto contraste."
+        },
         "violet": {
           "name": "Violeta",
           "tagline": "O padrão — transmite confiança com um toque descontraído."

@@ -183,21 +183,26 @@ export function TemplateManager() {
   // Resize body_samples so it always has exactly bodyVarCount entries.
   // (We mutate via setForm in an effect so React owns the state.)
   useEffect(() => {
-    setForm((prev) => {
-      if (prev.body_samples.length === bodyVarCount) return prev;
-      const next = prev.body_samples.slice(0, bodyVarCount);
-      while (next.length < bodyVarCount) next.push('');
-      return { ...prev, body_samples: next };
+    queueMicrotask(() => {
+      setForm((prev) => {
+        if (prev.body_samples.length === bodyVarCount) return prev;
+        const next = prev.body_samples.slice(0, bodyVarCount);
+        while (next.length < bodyVarCount) next.push('');
+        return { ...prev, body_samples: next };
+      });
     });
   }, [bodyVarCount]);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user || !accountId) {
-      setLoading(false);
-      return;
-    }
-    fetchTemplates(accountId);
+    const id = setTimeout(() => {
+      if (!user || !accountId) {
+        setLoading(false);
+        return;
+      }
+      void fetchTemplates(accountId);
+    }, 0);
+    return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user?.id, accountId]);
 

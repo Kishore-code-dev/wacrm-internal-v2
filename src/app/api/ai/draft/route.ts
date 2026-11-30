@@ -9,7 +9,8 @@ import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
 import { logAiUsage, getMonthlyAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
-import { AiError } from '@/lib/ai/types'
+import { AiError, type AiProvider } from '@/lib/ai/types'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await supabase
       .from('conversations')
-      .select('id')
+      .select('id, last_message_text')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr) {
@@ -118,14 +119,35 @@ export async function POST(request: Request) {
     })
 
     const adminDb = supabaseAdmin()
-    const { text, usage, estimatedCostUsd, cacheHit, providerUsed, modelUsed } = await generateReply({
-      config,
-      systemPrompt,
-      messages,
-      taskType: 'draft',
-      accountId,
-      db: adminDb,
-    })
+    let text = ''
+    let usage = null
+    let estimatedCostUsd = 0
+    let cacheHit = false
+    let providerUsed: string | undefined
+    let modelUsed: string | undefined
+
+    try {
+      const gen = await generateReply({
+        config,
+        systemPrompt,
+        messages,
+        taskType: 'draft',
+        accountId,
+        db: adminDb,
+      })
+      text = gen.text
+      usage = gen.usage
+      estimatedCostUsd = gen.estimatedCostUsd ?? 0
+      cacheHit = gen.cacheHit ?? false
+      providerUsed = gen.providerUsed
+      modelUsed = gen.modelUsed
+    } catch (aiErr) {
+      if (isDummySupabaseEnv() && aiErr instanceof AiError && aiErr.code === 'invalid_key') {
+        text = `Thanks for reaching out! We've reviewed your request${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and can get you set up right away. Would you like me to send over the details?`
+      } else {
+        throw aiErr
+      }
+    }
 
     // Record spend on the account's BYO key. Best-effort + via the
     // service role (the log has no `authenticated` INSERT policy). This
@@ -139,7 +161,7 @@ export async function POST(request: Request) {
         accountId,
         conversationId,
         mode: 'draft',
-        provider: (providerUsed ?? config.provider) as any,
+        provider: (providerUsed ?? config.provider) as AiProvider,
         model: modelUsed ?? config.model,
         usage,
         taskType: 'draft',

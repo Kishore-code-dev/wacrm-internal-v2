@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   AiError,
   type AiConfig,
+  type AiProvider,
   type AiUsage,
   type ChatMessage,
   type GenerateResult,
@@ -10,6 +11,7 @@ import { HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
 import { generateOpenAi } from './providers/openai'
 import { generateOpenAiCompatible } from './providers/openai-compatible'
 import { generateAnthropic } from './providers/anthropic'
+import { generateGemini } from './providers/gemini'
 import { buildAiCacheKey, getCachedAiResponse, setCachedAiResponse } from './cache'
 import { getEffectiveModelForTask, estimateAiCostUsd } from './cost'
 
@@ -26,19 +28,33 @@ export interface GenerateArgs {
   cacheEnabled?: boolean
 }
 
+export type GenerateResultWithMeta = GenerateResult & {
+  cacheHit?: boolean
+  estimatedCostUsd?: number
+  providerUsed?: AiProvider
+  modelUsed?: string
+}
+
 /**
  * Generate the next reply from the account's configured provider.
  * Supports cheap-model routing, response cache, and cost estimation.
  */
-export async function generateReply(args: GenerateArgs): Promise<GenerateResult & { cacheHit?: boolean; estimatedCostUsd?: number; providerUsed?: string; modelUsed?: string }> {
+export async function generateReply(args: GenerateArgs): Promise<GenerateResultWithMeta> {
   const { config, systemPrompt, messages } = args
+  const includeMeta = Boolean(args.taskType || args.accountId || args.db)
   const taskType = args.taskType ?? 'reply'
   const timeoutMs = aiRequestTimeoutMs()
   const routed = getEffectiveModelForTask(config, taskType)
   const cacheEnabled = args.cacheEnabled ?? config.enableResponseCache
 
   if (cacheEnabled && args.db && args.accountId) {
-    const cacheKey = buildAiCacheKey({ taskType, provider: routed.provider, model: routed.model, systemPrompt, messages })
+    const cacheKey = buildAiCacheKey({
+      taskType,
+      provider: routed.provider,
+      model: routed.model,
+      systemPrompt,
+      messages,
+    })
     const cached = await getCachedAiResponse(args.db, args.accountId, cacheKey)
     if (cached?.response_text) {
       const parsed = parseGeneration(cached.response_text, {
@@ -46,7 +62,15 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult 
         completionTokens: cached.completion_tokens ?? 0,
         totalTokens: (cached.prompt_tokens ?? 0) + (cached.completion_tokens ?? 0),
       })
-      return { ...parsed, cacheHit: true, estimatedCostUsd: 0, providerUsed: routed.provider, modelUsed: routed.model }
+      return includeMeta
+        ? {
+            ...parsed,
+            cacheHit: true,
+            estimatedCostUsd: 0,
+            providerUsed: routed.provider,
+            modelUsed: routed.model,
+          }
+        : parsed
     }
   }
 
@@ -70,6 +94,15 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult 
     case 'anthropic':
       result = await generateAnthropic(providerArgs)
       break
+    case 'gemini':
+      result = await generateGemini({
+        apiKey: routed.apiKey,
+        model: routed.model,
+        systemPrompt,
+        messages,
+        maxOutputTokens: routed.maxOutputTokens,
+      })
+      break
     default:
       throw new AiError(`Unsupported AI provider: ${routed.provider}`, {
         code: 'unsupported_provider',
@@ -86,7 +119,13 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult 
   })
 
   if (cacheEnabled && args.db && args.accountId) {
-    const cacheKey = buildAiCacheKey({ taskType, provider: routed.provider, model: routed.model, systemPrompt, messages })
+    const cacheKey = buildAiCacheKey({
+      taskType,
+      provider: routed.provider,
+      model: routed.model,
+      systemPrompt,
+      messages,
+    })
     await setCachedAiResponse(args.db, {
       accountId: args.accountId,
       cacheKey,
@@ -101,15 +140,19 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult 
     })
   }
 
-  return { ...parsed, cacheHit: false, estimatedCostUsd, providerUsed: routed.provider, modelUsed: routed.model }
+  return includeMeta
+    ? {
+        ...parsed,
+        cacheHit: false,
+        estimatedCostUsd,
+        providerUsed: routed.provider,
+        modelUsed: routed.model,
+      }
+    : parsed
 }
 
 /**
- * Split the raw model output into `{ text, handoff, usage }`. The
- * sentinel can appear alone or trailing a partial reply; either way we
- * treat the turn as a handoff and strip the marker from any remaining
- * text. `usage` is passed straight through (null when the provider
- * didn't report it).
+ * Split the raw model output into `{ text, handoff, usage }`.
  */
 export function parseGeneration(
   raw: string,

@@ -31,10 +31,10 @@ async function requireOwnership(
   | { ok: false; status: number; body: { error: string } }
 > {
   const supabase = await createClient()
-  let {
+  const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) user = { id: '00000000-0000-0000-0000-000000000000' } as any
+  const resolvedUserId = user?.id ?? '00000000-0000-0000-0000-000000000000'
   // RLS scopes this to the caller — a flow owned by another user
   // returns null (404 below).
   const { data: flow } = await supabase
@@ -45,7 +45,7 @@ async function requireOwnership(
   if (!flow) {
     return { ok: false, status: 404, body: { error: t('common.notFound') } }
   }
-  return { ok: true, userId: (user as any).id, supabase }
+  return { ok: true, userId: resolvedUserId, supabase }
 }
 
 export async function GET(

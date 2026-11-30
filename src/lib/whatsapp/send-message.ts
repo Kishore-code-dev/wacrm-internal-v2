@@ -237,15 +237,29 @@ export async function sendMessageToConversation(
     throw new SendMessageError('not_found', 'Conversation not found', 404);
   }
 
-  const contact = conversation.contact;
-  const channel = (conversation as any).channel ?? 'whatsapp';
+  const contact = conversation.contact as
+    | (Record<string, unknown> & {
+        id: string;
+        phone?: string | null;
+        wa_user_id?: string | null;
+        ig_user_id?: string | null;
+        fb_user_id?: string | null;
+      })
+    | null;
+  const convRecord = conversation as Record<string, unknown> & {
+    channel?: string | null;
+    channel_external_id?: string | null;
+  };
+  const channel = convRecord.channel ?? 'whatsapp';
 
   if (channel !== 'whatsapp') {
     const supported = messageType === 'text' || messageType === 'image';
     if (!supported) {
       throw new SendMessageError('unsupported_channel_message', `Channel ${channel} currently supports text and image messages in this foundation.`, 501);
     }
-    const recipientId = (conversation as any).channel_external_id || (channel === 'instagram' ? (contact as any)?.ig_user_id : (contact as any)?.fb_user_id);
+    const recipientId =
+      convRecord.channel_external_id ||
+      (channel === 'instagram' ? contact?.ig_user_id : contact?.fb_user_id);
     if (!recipientId) {
       throw new SendMessageError('bad_request', `Missing ${channel} recipient id`, 400);
     }
@@ -492,7 +506,7 @@ export async function sendMessageToConversation(
     throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
   }
 
-  if (hasValidPhone && workingPhone !== sanitizedPhone) {
+  if (hasValidPhone && workingPhone !== sanitizedPhone && contact?.id) {
     console.log(
       `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
     );
@@ -572,25 +586,27 @@ export async function sendMessageToConversation(
 
   // Pause any active Flow run for this contact — the agent stepping in
   // is the strongest "yield, human is here" signal. Best-effort.
-  try {
-    const { error: pauseErr } = await supabaseAdmin()
-      .from('flow_runs')
-      .update({
-        status: 'paused_by_agent',
-        ended_at: new Date().toISOString(),
-        end_reason: 'agent_replied',
-      })
-      .eq('account_id', accountId)
-      .eq('contact_id', contact.id)
-      .eq('status', 'active');
-    if (pauseErr) {
-      console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
+  if (contact?.id) {
+    try {
+      const { error: pauseErr } = await supabaseAdmin()
+        .from('flow_runs')
+        .update({
+          status: 'paused_by_agent',
+          ended_at: new Date().toISOString(),
+          end_reason: 'agent_replied',
+        })
+        .eq('account_id', accountId)
+        .eq('contact_id', contact.id)
+        .eq('status', 'active');
+      if (pauseErr) {
+        console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
+      }
+    } catch (err) {
+      console.error(
+        '[flows] pause-on-agent-send threw:',
+        err instanceof Error ? err.message : err
+      );
     }
-  } catch (err) {
-    console.error(
-      '[flows] pause-on-agent-send threw:',
-      err instanceof Error ? err.message : err
-    );
   }
 
   return { messageId: messageRecord.id, whatsappMessageId: waMessageId };

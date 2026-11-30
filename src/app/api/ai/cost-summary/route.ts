@@ -1,4 +1,4 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 
@@ -18,10 +18,14 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const rows = data ?? [];
+    const byTask: Record<
+      string,
+      { requests: number; total_tokens: number; estimated_cost_usd: number; cache_hits: number }
+    > = {};
     const summary = {
       days,
       totals: { requests: rows.length, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, estimated_cost_usd: 0, cache_hits: 0 },
-      by_task: {} as Record<string, any>,
+      by_task: byTask,
     };
     for (const r of rows) {
       summary.totals.prompt_tokens += r.prompt_tokens ?? 0;

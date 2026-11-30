@@ -83,8 +83,24 @@ export default function AutomationsPage() {
   }
 
   useEffect(() => {
-    load()
-  }, [])
+    let active = true
+    ;(async () => {
+      try {
+        const supabase = createClient()
+        const { data, error: fetchErr } = await supabase
+          .from("automations")
+          .select("*")
+          .order("created_at", { ascending: false })
+        if (fetchErr) throw fetchErr
+        if (active) setAutomations((data ?? []) as Automation[])
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : t("loadFailed"))
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [t])
 
   async function toggleActive(a: Automation, next: boolean) {
     // Optimistic flip so the switch feels instant.

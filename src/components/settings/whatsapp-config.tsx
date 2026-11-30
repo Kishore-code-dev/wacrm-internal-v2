@@ -233,15 +233,18 @@ export function WhatsAppConfig() {
     // for the first render window and bail without ever retrying
     // once the profile arrives.
     if (authLoading || profileLoading) return;
-    if (!user || !accountId) {
-      loadedAccountIdRef.current = null;
-      setLoading(false);
-      return;
-    }
-    if (loadedAccountIdRef.current === accountId) return;
-    loadedAccountIdRef.current = accountId;
-    fetchConfig(accountId);
-  }, [authLoading, profileLoading, user?.id, accountId, fetchConfig]);
+    const id = setTimeout(() => {
+      if (!user || !accountId) {
+        loadedAccountIdRef.current = null;
+        setLoading(false);
+        return;
+      }
+      if (loadedAccountIdRef.current === accountId) return;
+      loadedAccountIdRef.current = accountId;
+      void fetchConfig(accountId);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [authLoading, profileLoading, user, accountId, fetchConfig]);
 
   async function handleToggleMirrorMedia(next: boolean) {
     if (!config || !accountId || savingMirror) return;

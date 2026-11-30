@@ -82,12 +82,14 @@ function InboxPageInner() {
    */
   const [contactPanelOpen, setContactPanelOpen] = useState(true);
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
-      if (stored !== null) setContactPanelOpen(stored === "true");
-    } catch {
-      // localStorage can throw in private-browsing / sandboxed contexts.
-    }
+    queueMicrotask(() => {
+      try {
+        const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
+        if (stored !== null) setContactPanelOpen(stored === "true");
+      } catch {
+        // localStorage can throw in private-browsing / sandboxed contexts.
+      }
+    });
   }, []);
 
   /**

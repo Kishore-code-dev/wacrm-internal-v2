@@ -1,0 +1,202 @@
+import { GoogleGenAI, Type } from '@google/genai'
+import { AiError, type AiConfig, type AiUsage, type ChatMessage } from './types'
+
+export const GEMINI_FREE_MODEL = 'gemini-4-hydrogen'
+
+export function hasGeminiEnvKey(): boolean {
+  const key = process.env.GEMINI_API_KEY?.trim()
+  if (!key) return false
+  if (/^(dummy|placeholder|your[-_]|example|changeme)/i.test(key)) return false
+  return true
+}
+
+export function getGeminiClient(explicitApiKey?: string | null): GoogleGenAI {
+  const apiKey = (explicitApiKey && explicitApiKey.trim()) || process.env.GEMINI_API_KEY?.trim()
+  if (!apiKey) {
+    throw new AiError('Gemini API key is not configured on the server (GEMINI_API_KEY)', {
+      code: 'ai_not_configured',
+      status: 400,
+    })
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  })
+}
+
+export function buildServerGeminiConfig(overrides?: Partial<AiConfig>): AiConfig {
+  return {
+    provider: 'gemini',
+    model: GEMINI_FREE_MODEL,
+    baseUrl: null,
+    apiKey: process.env.GEMINI_API_KEY?.trim() || '',
+    systemPrompt: overrides?.systemPrompt ?? null,
+    isActive: true,
+    autoReplyEnabled: overrides?.autoReplyEnabled ?? true,
+    autoReplyMaxPerConversation: overrides?.autoReplyMaxPerConversation ?? 5,
+    handoffAgentId: overrides?.handoffAgentId ?? null,
+    embeddingsApiKey: overrides?.embeddingsApiKey ?? null,
+    cheapProvider: 'gemini',
+    cheapModel: GEMINI_FREE_MODEL,
+    cheapBaseUrl: null,
+    cheapApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+    enableResponseCache: overrides?.enableResponseCache ?? true,
+    responseCacheTtlSeconds: overrides?.responseCacheTtlSeconds ?? 3600,
+    monthlyTokenBudget: overrides?.monthlyTokenBudget ?? null,
+    monthlyRequestBudget: overrides?.monthlyRequestBudget ?? null,
+    maxContextMessages: overrides?.maxContextMessages ?? 20,
+    maxOutputTokens: overrides?.maxOutputTokens ?? 1024,
+  }
+}
+
+export async function callGeminiText(args: {
+  systemPrompt: string
+  messages: ChatMessage[]
+  model?: string
+  apiKey?: string | null
+  maxOutputTokens?: number
+  responseMimeType?: string
+}): Promise<{ text: string; usage: AiUsage | null }> {
+  const ai = getGeminiClient(args.apiKey)
+  const model = args.model?.trim() || GEMINI_FREE_MODEL
+
+  const contents = args.messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }],
+  }))
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents,
+      config: {
+        systemInstruction: args.systemPrompt || undefined,
+        maxOutputTokens: args.maxOutputTokens ?? 1024,
+        ...(args.responseMimeType ? { responseMimeType: args.responseMimeType } : {}),
+      },
+    })
+
+    const text = typeof response.text === 'string' ? response.text.trim() : ''
+    if (!text) {
+      throw new AiError('Gemini returned an empty response', {
+        code: 'empty_response',
+        status: 502,
+      })
+    }
+
+    const meta = response.usageMetadata
+    const usage: AiUsage | null = meta
+      ? {
+          promptTokens: meta.promptTokenCount ?? 0,
+          completionTokens: meta.candidatesTokenCount ?? 0,
+          totalTokens:
+            meta.totalTokenCount ??
+            (meta.promptTokenCount ?? 0) + (meta.candidatesTokenCount ?? 0),
+        }
+      : null
+
+    return { text, usage }
+  } catch (err) {
+    if (err instanceof AiError) throw err
+    let message = err instanceof Error ? err.message : 'Gemini request failed'
+    try {
+      const parsed = JSON.parse(message) as { error?: { message?: string } }
+      if (parsed?.error?.message) message = parsed.error.message
+    } catch {
+      // keep raw string when not JSON
+    }
+    const lower = message.toLowerCase()
+    if (lower.includes('429') || lower.includes('quota') || lower.includes('rate')) {
+      throw new AiError(message, { code: 'rate_limited', status: 429 })
+    }
+    if (
+      lower.includes('api_key_invalid') ||
+      lower.includes('api key not valid') ||
+      lower.includes('api key') ||
+      lower.includes('401') ||
+      lower.includes('403')
+    ) {
+      throw new AiError(message, { code: 'invalid_key', status: 400 })
+    }
+    throw new AiError(message, { code: 'gemini_error', status: 502 })
+  }
+}
+
+export interface MarketingGraphicSpec {
+  headline: string
+  subheadline: string
+  badgeText: string
+  ctaText: string
+  accentHex: string
+  layoutVariant: 'square' | 'landscape'
+}
+
+export async function generateGeminiMarketingGraphicSpec(args: {
+  prompt: string
+  brandName?: string
+  layoutVariant?: 'square' | 'landscape'
+}): Promise<{ spec: MarketingGraphicSpec; usage: AiUsage | null }> {
+  const ai = getGeminiClient()
+  const layoutVariant = args.layoutVariant ?? 'landscape'
+  const brand = args.brandName?.trim() || 'WACRM STUDIO'
+
+  const response = await ai.models.generateContent({
+    model: GEMINI_FREE_MODEL,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Create a high-converting campaign banner copy specification for this marketing brief:\n\nBrief: ${args.prompt}\nBrand badge: ${brand}`,
+          },
+        ],
+      },
+    ],
+    config: {
+      systemInstruction:
+        'You are a senior digital marketing creative director. Produce crisp, scannable campaign graphic text fields. Keep headline <= 42 chars, subheadline <= 78 chars, badgeText <= 20 chars uppercase, ctaText <= 24 chars, and choose a tasteful high-contrast hex accent color starting with #.',
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          headline: { type: Type.STRING },
+          subheadline: { type: Type.STRING },
+          badgeText: { type: Type.STRING },
+          ctaText: { type: Type.STRING },
+          accentHex: { type: Type.STRING },
+        },
+        required: ['headline', 'subheadline', 'badgeText', 'ctaText', 'accentHex'],
+      },
+    },
+  })
+
+  const rawText = typeof response.text === 'string' ? response.text : '{}'
+  const parsed = JSON.parse(rawText) as Partial<MarketingGraphicSpec>
+  const accent =
+    typeof parsed.accentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accentHex)
+      ? parsed.accentHex
+      : '#dc2626'
+
+  const meta = response.usageMetadata
+  const usage: AiUsage | null = meta
+    ? {
+        promptTokens: meta.promptTokenCount ?? 0,
+        completionTokens: meta.candidatesTokenCount ?? 0,
+        totalTokens:
+          meta.totalTokenCount ??
+          (meta.promptTokenCount ?? 0) + (meta.candidatesTokenCount ?? 0),
+      }
+    : null
+
+  return {
+    spec: {
+      headline: (parsed.headline || args.prompt).slice(0, 46),
+      subheadline: (parsed.subheadline || 'Direct WhatsApp & Meta campaign automation').slice(0, 82),
+      badgeText: (parsed.badgeText || brand).toUpperCase().slice(0, 22),
+      ctaText: (parsed.ctaText || 'Chat on WhatsApp').slice(0, 26),
+      accentHex: accent,
+      layoutVariant,
+    },
+    usage,
+  }
+}

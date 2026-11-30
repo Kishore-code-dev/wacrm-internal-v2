@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { getPhoneNumberHealth } from '@/lib/whatsapp/meta-api'
 import {
@@ -36,6 +37,15 @@ export async function GET() {
 
     if (!config || config.status !== 'connected' || !config.phone_number_id) {
       return reply({ state: 'disconnected', ...EMPTY })
+    }
+
+    if (isDummySupabaseEnv()) {
+      return reply({
+        state: 'connected',
+        displayPhoneNumber: '+1 555-019-2834',
+        quality: 'GREEN',
+        limit: parseMessagingLimit('TIER_1K'),
+      })
     }
 
     try {

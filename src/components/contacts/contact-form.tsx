@@ -39,11 +39,13 @@ interface ContactFormProps {
   onViewExisting?: (contactId: string) => void;
 }
 
+const EMPTY_CONTACT_TAGS: ContactTag[] = [];
+
 export function ContactForm({
   open,
   onOpenChange,
   contact,
-  contactTags = [],
+  contactTags = EMPTY_CONTACT_TAGS,
   onSaved,
   onViewExisting,
 }: ContactFormProps) {
@@ -71,17 +73,44 @@ export function ContactForm({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
 
+  async function fetchTags() {
+    setLoadingTags(true);
+    const { data } = await supabase
+      .from('tags')
+      .select('*')
+      .order('name');
+    if (data) setTags(data);
+    setLoadingTags(false);
+  }
+
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    let cancelled = false;
+    const id = setTimeout(() => {
+      if (cancelled) return;
       setName(contact?.name ?? '');
       setPhone(contact?.phone ?? '');
       setEmail(contact?.email ?? '');
       setCompany(contact?.company ?? '');
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       setDupMatch(null);
-      fetchTags();
-    }
-  }, [open, contact]);
+      void (async () => {
+        setLoadingTags(true);
+        const { data } = await supabase
+          .from('tags')
+          .select('*')
+          .order('name');
+        if (!cancelled) {
+          if (data) setTags(data);
+          setLoadingTags(false);
+        }
+      })();
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(id);
+    };
+  }, [open, contact, contactTags, supabase]);
 
   // Look up an existing contact with this number (new contacts only).
   // Runs on blur so we don't query on every keystroke.
@@ -103,16 +132,6 @@ export function ContactForm({
     } finally {
       setCheckingDup(false);
     }
-  }
-
-  async function fetchTags() {
-    setLoadingTags(true);
-    const { data } = await supabase
-      .from('tags')
-      .select('*')
-      .order('name');
-    if (data) setTags(data);
-    setLoadingTags(false);
   }
 
   function toggleTag(tagId: string) {

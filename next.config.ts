@@ -73,13 +73,17 @@ const nextConfig: NextConfig = {
       "@app-messages": `./messages/${APP_LOCALE}.json`,
     },
   },
-  // Emit a self-contained server bundle (.next/standalone) so the
-  // Docker image can run without node_modules or the Next CLI.
-  // Harmless outside Docker: `next start` keeps working as before.
-  output: "standalone",
+  // Emit a self-contained server bundle (.next/standalone) in production
+  // so Docker can run without node_modules or the Next CLI.
+  ...(process.env.NODE_ENV === "production" ? { output: "standalone" as const } : {}),
   experimental: {
-    turbopackPluginRuntimeStrategy: "workerThreads",
-    cpus: 4,
+    optimizePackageImports: [
+      "recharts",
+      "@xyflow/react",
+      "@base-ui/react",
+      "date-fns",
+      "lucide-react",
+    ],
   },
   // Stop `next dev` from overwriting the repo's hand-written AGENTS.md.
   agentRules: false,

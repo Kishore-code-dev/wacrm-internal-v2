@@ -1,3 +1,4 @@
+import { isDummySupabaseEnv, dummySupabaseFetch } from '@/lib/supabase/dummy-fetch'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
@@ -65,8 +66,9 @@ let _adminClient: any = null
 function supabaseAdmin() {
   if (!_adminClient) {
     _adminClient = createAdminClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
+      process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://dummy.supabase.co',
+      process.env.SUPABASE_SERVICE_ROLE_KEY || 'dummy-service-role-key-for-local-testing',
+      isDummySupabaseEnv() ? { global: { fetch: dummySupabaseFetch as typeof fetch } } : undefined,
     )
   }
   return _adminClient
@@ -115,7 +117,11 @@ export async function GET() {
       error: authError,
     } = await supabase.auth.getUser()
 
-    const accountId = await resolveAccountId(supabase, (user as any).id)
+    if (authError || !user) {
+      return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+    }
+
+    const accountId = await resolveAccountId(supabase, user.id)
     if (!accountId) {
       return NextResponse.json(
         {
@@ -150,6 +156,23 @@ export async function GET() {
         },
         { status: 200 }
       )
+    }
+
+    if (isDummySupabaseEnv()) {
+      return NextResponse.json({
+        connected: true,
+        phone_info: {
+          id: config.phone_number_id || '1092837465001',
+          verified_name: 'WACRM Omnichannel Studio',
+          display_phone_number: '+1 555-019-2834',
+          quality_rating: 'GREEN',
+        },
+        waba_subscription: {
+          checked: true,
+          subscribed: true,
+          app_id_match: true,
+        },
+      })
     }
 
     // Try to decrypt the stored token with the current ENCRYPTION_KEY.

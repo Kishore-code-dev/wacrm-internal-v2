@@ -38,8 +38,11 @@ export async function GET() {
     data: { user },
     error: authError,
   } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+  }
 
-  const limit = checkRateLimit(`whatsapp-admin:${(user as any).id}`, RATE_LIMITS.whatsappAdmin)
+  const limit = checkRateLimit(`whatsapp-admin:${user.id}`, RATE_LIMITS.whatsappAdmin)
   if (!limit.success) return rateLimitResponse(limit)
 
   // whatsapp_config is one-row-per-account post-017. Resolve the
@@ -48,7 +51,7 @@ export async function GET() {
   const { data: profile } = await supabase
     .from('profiles')
     .select('account_id')
-    .eq('user_id', (user as any).id)
+    .eq('user_id', user.id)
     .maybeSingle()
   const accountId = profile?.account_id as string | undefined
   if (!accountId) {

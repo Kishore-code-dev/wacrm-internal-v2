@@ -21,11 +21,17 @@ import { ModeToggle } from "@/components/layout/mode-toggle";
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
   "/inbox": "inbox",
+  "/channels": "channels",
+  "/widget": "widget",
   "/notifications": "notifications",
   "/contacts": "contacts",
+  "/leads": "leads",
   "/pipelines": "pipelines",
   "/broadcasts": "broadcasts",
+  "/content-studio": "contentStudio",
   "/automations": "automations",
+  "/flows": "flows",
+  "/agents": "aiAgents",
   "/settings": "settings",
 };
 

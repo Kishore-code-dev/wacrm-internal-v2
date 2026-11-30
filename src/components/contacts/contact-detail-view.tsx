@@ -185,13 +185,15 @@ export function ContactDetailView({
   }, [contactId, supabase]);
 
   useEffect(() => {
-    if (open && contactId) {
-      fetchContact();
-      fetchTags();
-      fetchNotes();
-      fetchCustomFields();
-      fetchDeals();
-    }
+    if (!open || !contactId) return;
+    const id = setTimeout(() => {
+      void fetchContact();
+      void fetchTags();
+      void fetchNotes();
+      void fetchCustomFields();
+      void fetchDeals();
+    }, 0);
+    return () => clearTimeout(id);
   }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals]);
 
   async function copyPhone() {

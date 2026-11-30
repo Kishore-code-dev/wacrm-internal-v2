@@ -177,7 +177,10 @@ export function MembersTab() {
   }, [canManageMembers, t]);
 
   useEffect(() => {
-    void loadEverything();
+    const id = setTimeout(() => {
+      void loadEverything();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadEverything]);
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {

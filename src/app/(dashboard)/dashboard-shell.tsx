@@ -59,7 +59,6 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
           <AccountAccessAlert />
-          {(() => { const url = process.env.NEXT_PUBLIC_SUPABASE_URL || ''; const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''; const dummy = url.includes('dummy') || key.includes('dummy'); const missing = !url || url.includes('your-project') || !key || key === 'your-anon-key'; if (dummy) return <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Dummy Supabase env active — UI works for testing, but real data/features need real Supabase credentials.</div>; if (missing) return <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">Supabase is not configured. Set real <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, and <code>NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY</code> in <code>.env.local</code>, run migrations, then restart the dev server.</div>; return null; })()}
           {children}
         </main>
       </div>

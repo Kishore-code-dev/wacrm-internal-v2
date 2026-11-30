@@ -516,7 +516,10 @@ export function MessageComposer({
   // upload size limit.
   useEffect(() => {
     if (recording && recordSeconds >= MAX_RECORDING_SECONDS) {
-      stopRecording();
+      const id = setTimeout(() => {
+        stopRecording();
+      }, 0);
+      return () => clearTimeout(id);
     }
   }, [recording, recordSeconds, stopRecording]);
 

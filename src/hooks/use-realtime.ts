@@ -43,8 +43,6 @@ export function useRealtime({
   useEffect(() => {
     if (!enabled) return;
     if (isDummySupabaseEnv()) {
-      // In dummy mode, don't attempt realtime connection to dummy.supabase.co
-      setIsConnected(false);
       return;
     }
 
