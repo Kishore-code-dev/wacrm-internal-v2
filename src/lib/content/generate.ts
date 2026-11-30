@@ -5,6 +5,26 @@ import { buildSystemPrompt } from '@/lib/ai/defaults';
 import { estimateAiCostUsd } from '@/lib/ai/cost';
 
 export async function generateTextContent(args: { accountId: string; prompt: string; type: 'caption' | 'description' | 'campaign_pack' }) {
+  // In dummy mode, return placeholder text for testing - CHECK FIRST before any DB calls
+  const isDummy = process.env.NEXT_PUBLIC_SUPABASE_URL?.includes('dummy') || 
+                  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.includes('dummy') ||
+                  process.env.SUPABASE_SERVICE_ROLE_KEY?.includes('dummy');
+  
+  if (isDummy) {
+    const dummyTexts: Record<string, string> = {
+      caption: `[ROCKET] ${args.prompt} - Transform your business with our cutting-edge solution! #innovation #growth #success`,
+      description: `Introducing the future of ${args.prompt.toLowerCase()}. Our platform delivers unparalleled performance, scalability, and ease of use. Built for teams who demand excellence.`,
+      campaign_pack: `Campaign Pack for "${args.prompt}":\n\n[PHONE] Social Posts:\n1. "Ready to transform? ${args.prompt} is here!"\n2. "Don't miss out on the ${args.prompt} revolution!"\n3. "Join 10,000+ teams using ${args.prompt}."\n\n[EMAIL] Email Subject Lines:\n- "Your ${args.prompt} journey starts today"\n- "Unlock the power of ${args.prompt}"\n\n[TARGET] Hashtags: #${args.prompt.replace(/\s+/g, '')} #innovation #growth`,
+    };
+    
+    return {
+      text: dummyTexts[args.type] || `Generated ${args.type} for: ${args.prompt}`,
+      provider: 'dummy',
+      model: 'placeholder',
+      estimatedCostUsd: 0.001,
+    };
+  }
+
   const db = supabaseAdmin();
   const config = await loadAiConfig(db, args.accountId);
   if (!config) throw new Error('AI not configured');

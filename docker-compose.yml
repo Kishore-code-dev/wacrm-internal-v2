@@ -1,40 +1,334 @@
-name: wacrm
+version: '3.8'
 
 services:
-  app:
+  # ─── Reverse Proxy & SSL ──────────────────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - wacrm-network
+    depends_on:
+      - wacrm-app
+      - realtime-server
+
+  # ─── PostgreSQL Database ──────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wacrm
+      POSTGRES_USER: ${POSTGRES_USER:-wacrm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - wacrm-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wacrm} -d wacrm"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ─── Redis (Cache + Queue + PubSub) ──────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    networks:
+      - wacrm-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─── MinIO (S3-Compatible File Storage) ──────────────────────────────
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-wacrm}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    networks:
+      - wacrm-network
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # ─── MinIO Bucket Initialization ─────────────────────────────────────
+  minio-init:
+    image: minio/mc:latest
+    restart: "no"
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-wacrm} ${MINIO_ROOT_PASSWORD}; do sleep 2; done;
+      mc mb --ignore-existing local/chat-media;
+      mc anonymous set public local/chat-media/public;
+      mc mb --ignore-existing local/chat-media/private;
+      echo 'Buckets created successfully';
+      "
+    networks:
+      - wacrm-network
+
+  # ─── Realtime Server (PartyKit) ──────────────────────────────────────
+  realtime-server:
+    build:
+      context: ./realtime-server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PARTYKIT_HOST: 0.0.0.0
+      PARTYKIT_PORT: 1999
+      PARTYKIT_JWKS_URI: ${PARTYKIT_JWKS_URI:-http://wacrm-app:3000/api/auth/jwks}
+      REDIS_URL: redis://redis:6379
+      LOG_LEVEL: info
+    networks:
+      - wacrm-network
+    depends_on:
+      - redis
+      - wacrm-app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:1999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Main CRM Application ────────────────────────────────────────────
+  wacrm-app:
     build:
       context: .
-      # NEXT_PUBLIC_* vars are inlined at build time — forward them
-      # from .env.local as build args. Changing any of them requires
-      # a rebuild (docker compose up --build).
-      args:
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
-        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-}
-        NEXT_PUBLIC_APP_LOCALE: ${NEXT_PUBLIC_APP_LOCALE:-en}
-    # Runtime (server-only) secrets come from .env.local; they are
-    # never baked into the image.
-    env_file:
-      - .env.local
-    # The server always listens on 3000 inside the container. Pinned
-    # here because `environment` wins over `env_file`, so a stray PORT
-    # in .env.local can't desync the app from the mapping and the
-    # healthcheck below.
-    environment:
-      PORT: 3000
-    # Host side only — HOST_PORT=8080 publishes the app on :8080.
-    ports:
-      - '${HOST_PORT:-3000}:3000'
+      dockerfile: Dockerfile
+      target: production
     restart: unless-stopped
+    environment:
+      # Database
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wacrm}:${POSTGRES_PASSWORD}@postgres:5432/wacrm?schema=public
+      
+      # Auth
+      NEXTAUTH_URL: https://${DOMAIN:-localhost}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      AUTH_SECRET: ${AUTH_SECRET}
+      
+      # Realtime
+      NEXT_PUBLIC_REALTIME_URL: wss://${DOMAIN:-localhost}/realtime
+      REALTIME_SERVER_URL: http://realtime-server:1999
+      REALTIME_JWT_SECRET: ${REALTIME_JWT_SECRET:-${NEXTAUTH_SECRET}}
+      
+      # Storage (MinIO)
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-wacrm}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: chat-media
+      S3_REGION: auto
+      
+      # Queue
+      REDIS_URL: redis://redis:6379
+      
+      # Meta
+      META_APP_SECRET: ${META_APP_SECRET}
+      META_APP_ID: ${META_APP_ID}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN}
+      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: ${INSTAGRAM_WEBHOOK_VERIFY_TOKEN}
+      FACEBOOK_WEBHOOK_VERIFY_TOKEN: ${FACEBOOK_WEBHOOK_VERIFY_TOKEN}
+      
+      # Encryption
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      
+      # AI (Optional)
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      IMAGE_GENERATION_API_KEY: ${IMAGE_GENERATION_API_KEY}
+      IMAGE_GENERATION_MODEL: ${IMAGE_GENERATION_MODEL:-gpt-image-1}
+      
+      # App
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: 1
+    networks:
+      - wacrm-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     healthcheck:
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://localhost:3000').then((r)=>process.exit(r.ok||r.status<500?0:1)).catch(()=>process.exit(1))",
-        ]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
-      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ─── Queue Workers ──────────────────────────────────────────────────
+  worker-automations:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    command: node workers/automations.js
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wacrm}:${POSTGRES_PASSWORD}@postgres:5432/wacrm?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      META_APP_SECRET: ${META_APP_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      NODE_ENV: production
+    networks:
+      - wacrm-network
+    depends_on:
+      - redis
+      - postgres
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 512M
+
+  worker-flows:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    command: node workers/flows.js
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wacrm}:${POSTGRES_PASSWORD}@postgres:5432/wacrm?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      META_APP_SECRET: ${META_APP_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      NODE_ENV: production
+    networks:
+      - wacrm-network
+    depends_on:
+      - redis
+      - postgres
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 512M
+
+  worker-broadcasts:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    command: node workers/broadcasts.js
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wacrm}:${POSTGRES_PASSWORD}@postgres:5432/wacrm?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      META_APP_SECRET: ${META_APP_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-wacrm}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: chat-media
+      NODE_ENV: production
+    networks:
+      - wacrm-network
+    depends_on:
+      - redis
+      - postgres
+      - minio
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 1G
+
+  worker-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    command: node workers/ai.js
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wacrm}:${POSTGRES_PASSWORD}@postgres:5432/wacrm?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      NODE_ENV: production
+    networks:
+      - wacrm-network
+    depends_on:
+      - redis
+      - postgres
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 1G
+
+  # ─── Cron Scheduler ──────────────────────────────────────────────────
+  cron:
+    image: ghcr.io/crazy-max/docker-cron:latest
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      CRON_SCHEDULE: |
+        # Run every minute for automation checks
+        * * * * * curl -X POST http://wacrm-app:3000/api/automations/cron -H "Authorization: Bearer ${AUTOMATION_CRON_SECRET}"
+        
+        # Run every 5 minutes for flow checks
+        */5 * * * * curl -X POST http://wacrm-app:3000/api/flows/cron -H "Authorization: Bearer ${AUTOMATION_CRON_SECRET}"
+        
+        # Run hourly for broadcast retries
+        0 * * * * curl -X POST http://wacrm-app:3000/api/broadcasts/retry -H "Authorization: Bearer ${AUTOMATION_CRON_SECRET}"
+        
+        # Daily cleanup at 3 AM
+        0 3 * * * curl -X POST http://wacrm-app:3000/api/ai/cache/cleanup -H "Authorization: Bearer ${AUTOMATION_CRON_SECRET}"
+    networks:
+      - wacrm-network
+    depends_on:
+      - wacrm-app
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  wacrm-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

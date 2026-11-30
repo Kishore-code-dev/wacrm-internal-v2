@@ -1,0 +1,28 @@
+{
+  "name": "wacrm-workers",
+  "version": "1.0.0",
+  "description": "Background workers for WACRM",
+  "main": "index.js",
+  "scripts": {
+    "automations": "node automations.js",
+    "flows": "node flows.js",
+    "broadcasts": "node broadcasts.js",
+    "ai": "node ai.js",
+    "dev": "tsx watch"
+  },
+  "dependencies": {
+    "bullmq": "^5.7.0",
+    "ioredis": "^5.3.2",
+    "pg": "^8.11.3",
+    "axios": "^1.6.7",
+    "openai": "^4.28.0",
+    "@anthropic-ai/sdk": "^0.18.0",
+    "jose": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/pg": "^8.11.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.0"
+  }
+}

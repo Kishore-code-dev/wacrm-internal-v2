@@ -1,45 +1,18 @@
 // ============================================================
-// Server-side account context — for API routes and server
-// components. Reads the caller's profile + account in one round
-// trip and verifies role on demand.
-//
-// IMPORTANT: this module is server-only. It imports the Supabase
-// SSR client (`@/lib/supabase/server`), which reads `next/headers`
-// cookies. Importing it from a client component will fail at
-// build time with the standard Next.js "You're importing a
-// component that needs `next/headers`" error — that's the
-// boundary check; we don't need the `server-only` package.
-//
-// Calling convention
-// ------------------
-// API routes don't need to redo `supabase.auth.getUser()` — they
-// receive a fully-loaded context from `requireRole`:
-//
-//   try {
-//     const ctx = await requireRole("admin");
-//     // ctx.supabase — the SSR client (RLS scoped to this user)
-//     // ctx.userId  — auth.uid()
-//     // ctx.accountId / ctx.role / ctx.account
-//   } catch (err) {
-//     return errorResponse(err); // see toErrorResponse() below
-//   }
+// Server-side account context — MySQL version (no Supabase)
 // ============================================================
 
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-
-import { createClient } from "@/lib/supabase/server";
-import { supabaseAdmin } from "@/lib/flows/admin-client";
+import { cookies } from "next/headers";
+import { getMySQLClient, isAccountMember, getAccountContext } from "@/lib/db/mysql";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
 import { getT } from "@/lib/i18n/translate";
+import crypto from "crypto";
 
 const t = getT("LibErrors.auth");
 
 // ------------------------------------------------------------
 // Errors
-//
-// Custom classes so API routes can map a single `catch` to the
-// right HTTP status without sprinkling 401/403 strings everywhere.
 // ------------------------------------------------------------
 
 export class UnauthorizedError extends Error {
@@ -58,18 +31,6 @@ export class ForbiddenError extends Error {
   }
 }
 
-/**
- * Convert one of the typed errors above (or anything else) into a
- * `NextResponse`. Routes can do:
- *
- *   } catch (err) {
- *     return toErrorResponse(err);
- *   }
- *
- * Unknown errors collapse to 500 with the generic message — we
- * never leak `err.message` for non-classified errors to keep
- * server internals out of the wire.
- */
 export function toErrorResponse(err: unknown): NextResponse {
   if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
@@ -83,9 +44,11 @@ export function toErrorResponse(err: unknown): NextResponse {
 // ------------------------------------------------------------
 
 export interface AccountContext {
-  /** Supabase SSR client, RLS scoped to the calling user. */
-  supabase: SupabaseClient;
-  /** `auth.uid()` for the caller. Always defined when this resolves. */
+  /** MySQL client for database operations. */
+  db: ReturnType<typeof getMySQLClient>;
+  /** Supabase-compatible client (alias for db). */
+  supabase: ReturnType<typeof getMySQLClient>;
+  /** User ID from JWT token. */
   userId: string;
   /** Caller's account_id from their profile row. */
   accountId: string;
@@ -95,18 +58,63 @@ export interface AccountContext {
   account: { id: string; name: string };
 }
 
-/**
- * Resolve the caller's user + account + role in one round trip.
- *
- * Throws `UnauthorizedError` if there's no Supabase session.
- * Throws `ForbiddenError` if the profile is missing account
- * fields (shouldn't happen post-017 migration; defensive guard
- * against profile rows that pre-date the backfill or were
- * inserted by hand).
- *
- * Use `requireRole(min)` instead when the route also needs a
- * minimum-role check — it's a thin wrapper over this.
- */
+// JWT secret for signing tokens
+function getJwtSecret(): string {
+  return process.env.JWT_SECRET || process.env.ENCRYPTION_KEY || 'dev-secret-change-in-production';
+}
+
+// Hash token for storage
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+// Verify JWT token and return userId
+async function verifyToken(token: string): Promise<string | null> {
+  try {
+    const secret = getJwtSecret();
+    const [headerB64, payloadB64, signatureB64] = token.split('.');
+    if (!headerB64 || !payloadB64 || !signatureB64) return null;
+    
+    // Verify signature
+    const expectedSignature = crypto
+      .createHmac('sha256', secret)
+      .update(`${headerB64}.${payloadB64}`)
+      .digest('base64url');
+    
+    if (signatureB64 !== expectedSignature) return null;
+    
+    // Decode payload
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString());
+    
+    // Check expiration
+    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
+    
+    return payload.sub || payload.userId || null;
+  } catch {
+    return null;
+  }
+}
+
+// Create JWT token
+export function createToken(userId: string, expiresInMs: number = 7 * 24 * 60 * 60 * 1000): string {
+  const secret = getJwtSecret();
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const payload = Buffer.from(JSON.stringify({ 
+    sub: userId, 
+    iat: now, 
+    exp: now + Math.floor(expiresInMs / 1000) 
+  })).toString('base64url');
+  
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(`${header}.${payload}`)
+    .digest('base64url');
+  
+  return `${header}.${payload}.${signature}`;
+}
+
+// Dev fallback context (for local testing without auth)
 let devAccountContext: AccountContext | null = null;
 let devAccountContextAt = 0;
 const DEV_ACCOUNT_CONTEXT_TTL_MS = 30_000;
@@ -116,84 +124,64 @@ async function getDevAccountContext(): Promise<AccountContext> {
     return devAccountContext;
   }
 
-  const admin = supabaseAdmin();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("user_id, account_id, account_role")
-    .not("account_id", "is", null)
-    .limit(1)
-    .maybeSingle();
-
-  let accountId = profile?.account_id ?? null;
-  let userId = profile?.user_id ?? "00000000-0000-0000-0000-000000000000";
-  let role: AccountRole = isAccountRole(profile?.account_role) ? profile.account_role : "owner";
-
-  if (!accountId) {
-    const { data: account } = await admin.from("accounts").select("id, name").limit(1).maybeSingle();
-    accountId = account?.id ?? "00000000-0000-0000-0000-000000000001";
-  }
-
-  const { data: account } = await admin
-    .from("accounts")
-    .select("id, name")
-    .eq("id", accountId)
-    .maybeSingle();
+  const db = getMySQLClient();
+  
+  // In mock mode, query the mock data directly
+  const result = await db.from('accounts').select('id, name').limit(1).execute();
+  const accounts = result.data || [];
+  
+  const accountId = accounts[0]?.id || '00000000-0000-0000-0000-000000000001';
+  const accountName = accounts[0]?.name || 'Local Workspace';
+  const userId = '00000000-0000-0000-0000-000000000000';
 
   devAccountContext = {
-    supabase: admin as unknown as SupabaseClient,
+    db,
+    supabase: db,
     userId,
     accountId,
-    role: "owner",
-    account: { id: accountId, name: account?.name ?? "Local Workspace" },
+    role: 'owner',
+    account: { id: accountId, name: accountName },
   };
   devAccountContextAt = Date.now();
   return devAccountContext;
 }
 
+// Main function to get current account from request
 export async function getCurrentAccount(): Promise<AccountContext> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: userErr,
-    } = await supabase.auth.getUser();
-    if (userErr || !user) return await getDevAccountContext();
-
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("account_id, account_role")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (error || !data?.account_id || !data?.account_role || !isAccountRole(data.account_role)) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get('auth_token')?.value;
+    
+    if (!token) {
       return await getDevAccountContext();
     }
-
-    const { data: account, error: accountErr } = await supabase
-      .from("accounts")
-      .select("id, name")
-      .eq("id", data.account_id)
-      .maybeSingle();
-    if (accountErr || !account) return await getDevAccountContext();
-
+    
+    const userId = await verifyToken(token);
+    if (!userId) {
+      return await getDevAccountContext();
+    }
+    
+    const db = getMySQLClient();
+    const context = await getAccountContext(db._pool, userId);
+    
+    if (!context) {
+      return await getDevAccountContext();
+    }
+    
     return {
-      supabase,
-      userId: user.id,
-      accountId: data.account_id,
-      role: data.account_role,
-      account: { id: account.id, name: account.name },
+      db,
+      supabase: db,
+      userId,
+      accountId: context.accountId,
+      role: context.role,
+      account: { id: context.accountId, name: context.accountName },
     };
   } catch {
     return await getDevAccountContext();
   }
 }
 
-/**
- * Resolve the caller's account context and enforce a minimum role.
- *
- * Throws `UnauthorizedError` / `ForbiddenError` as documented on
- * `getCurrentAccount`, plus `ForbiddenError("Insufficient role")`
- * when the caller is below `min`.
- */
+// Require minimum role
 export async function requireRole(min: AccountRole): Promise<AccountContext> {
   const ctx = await getCurrentAccount();
   if (!hasMinRole(ctx.role, min)) {
@@ -202,4 +190,11 @@ export async function requireRole(min: AccountRole): Promise<AccountContext> {
     );
   }
   return ctx;
+}
+
+// Helper for API routes to get user from token in Authorization header
+export async function getUserFromAuthHeader(authHeader: string | null): Promise<string | null> {
+  if (!authHeader?.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7);
+  return verifyToken(token);
 }

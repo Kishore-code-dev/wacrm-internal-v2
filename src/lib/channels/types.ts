@@ -20,7 +20,7 @@ export interface ChannelOutboundRequest {
   accountId: string;
   conversationId: string;
   toExternalId: string;
-  type: 'text' | 'image' | 'document' | 'audio' | 'video' | 'interactive' | 'template';
+  type: 'text' | 'image' | 'document' | 'audio' | 'video' | 'interactive' | 'template' | 'carousel' | 'quick_replies';
   text?: string | null;
   mediaUrl?: string | null;
   filename?: string | null;
@@ -29,6 +29,32 @@ export interface ChannelOutboundRequest {
   templateParams?: unknown;
   interactivePayload?: unknown;
   replyToExternalId?: string | null;
+  
+  // Structured messages for IG/FB
+  carouselCards?: CarouselCard[];
+  quickReplies?: QuickReply[];
+}
+
+export interface CarouselCard {
+  title: string;
+  subtitle?: string;
+  imageUrl?: string;
+  buttons: CarouselButton[];
+}
+
+export interface CarouselButton {
+  type: 'web_url' | 'postback' | 'phone_number';
+  title: string;
+  url?: string;
+  payload?: string;
+  phoneNumber?: string;
+}
+
+export interface QuickReply {
+  content_type: 'text' | 'user_phone_number' | 'user_email';
+  title: string;
+  payload: string;
+  image_url?: string;
 }
 
 export interface ChannelSendResult {

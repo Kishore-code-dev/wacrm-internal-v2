@@ -1,0 +1,127 @@
+# ─── Global Settings ────────────────────────────────────────────────────
+{
+    admin off
+    auto_https disable_redirects
+    email ${LETSENCRYPT_EMAIL:-admin@${DOMAIN}}
+    storage file_system /data/caddy
+}
+
+# ─── Main Domain ────────────────────────────────────────────────────────
+${DOMAIN:-localhost} {
+    # Security headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        -Server
+    }
+
+    # Rate limiting
+    rate_limit {
+        zone default {
+            key {remote_host}
+            events 100
+            window 1m
+        }
+    }
+
+    # ─── Realtime WebSocket ────────────────────────────────────────────
+    handle_path /realtime/* {
+        reverse_proxy realtime-server:1999 {
+            transport http {
+                versions h2c
+            }
+        }
+    }
+
+    # ─── API Routes ────────────────────────────────────────────────────
+    handle_path /api/* {
+        reverse_proxy wacrm-app:3000 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    # ─── Next.js App ───────────────────────────────────────────────────
+    handle {
+        reverse_proxy wacrm-app:3000 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    # ─── MinIO Console (Admin only) ───────────────────────────────────
+    handle_path /minio-console/* {
+        basicauth {
+            ${MINIO_CONSOLE_USER:-admin} ${MINIO_CONSOLE_PASSWORD}
+        }
+        reverse_proxy minio:9001
+    }
+
+    # ─── MinIO API ────────────────────────────────────────────────────
+    handle_path /minio/* {
+        reverse_proxy minio:9000
+    }
+
+    # ─── Health Checks ────────────────────────────────────────────────
+    handle_path /health {
+        respond "OK" 200
+    }
+
+    handle_path /api/health {
+        reverse_proxy wacrm-app:3000
+    }
+}
+
+# ─── Webhook Subdomain (Optional - separate for security) ─────────────
+webhook.${DOMAIN:-localhost} {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    }
+
+    # Rate limiting for webhooks (stricter)
+    rate_limit {
+        zone webhook {
+            key {remote_host}
+            events 500
+            window 1m
+        }
+    }
+
+    handle_path /api/channels/whatsapp/webhook {
+        reverse_proxy wacrm-app:3000
+    }
+
+    handle_path /api/channels/instagram/webhook {
+        reverse_proxy wacrm-app:3000
+    }
+
+    handle_path /api/channels/facebook/webhook {
+        reverse_proxy wacrm-app:3000
+    }
+}
+
+# ─── MinIO Direct Access (Optional) ───────────────────────────────────
+minio.${DOMAIN:-localhost} {
+    reverse_proxy minio:9000
+}
+
+minio-console.${DOMAIN:-localhost} {
+    basicauth {
+        ${MINIO_CONSOLE_USER:-admin} ${MINIO_CONSOLE_PASSWORD}
+    }
+    reverse_proxy minio:9001
+}
+
+# ─── Realtime Direct Access (Optional) ────────────────────────────────
+realtime.${DOMAIN:-localhost} {
+    reverse_proxy realtime-server:1999 {
+        transport http {
+            versions h2c
+        }
+    }
+}

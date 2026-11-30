@@ -28,6 +28,7 @@
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "contentStudio": "Content Studio",
+    "testClient": "Client Simulator",
     "automations": "Automations",
     "flows": "Flows",
     "aiAgents": "AI Agents",
@@ -62,6 +63,62 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out"
+  },
+  "ContentStudio": {
+    "title": "Content Studio",
+    "costSummary": "AI Cost Summary (30 days)",
+    "requests": "Requests",
+    "tokens": "Tokens",
+    "estCost": "Est. Cost",
+    "cacheHits": "Cache Hits",
+    "costSettings": "AI Cost Settings",
+    "saveSettings": "Save Settings",
+    "saving": "Saving...",
+    "cacheResponses": "Cache Responses",
+    "cacheTTL": "Cache TTL (seconds)",
+    "tokenBudget": "Monthly Token Budget",
+    "requestBudget": "Monthly Request Budget",
+    "maxContext": "Max Context Messages",
+    "maxOutput": "Max Output Tokens",
+    "generateContent": "Generate Content",
+    "promptPlaceholder": "Describe what you want to create...",
+    "generate": "Generate",
+    "generating": "Generating...",
+    "assets": "Generated Assets",
+    "noAssets": "No assets yet. Generate some content above!",
+    "type": {
+      "caption": "Caption",
+      "description": "Description",
+      "image": "Image",
+      "thumbnail": "Thumbnail",
+      "campaign_pack": "Campaign Pack"
+    },
+    "status": {
+      "draft": "Draft",
+      "approved": "Approved",
+      "published": "Published",
+      "archived": "Archived",
+      "failed": "Failed"
+    },
+    "approve": "Approve",
+    "approved": "Approved",
+    "archive": "Archive",
+    "restore": "Restore",
+    "publish": "Publish",
+    "publishing": "Publishing...",
+    "publishNow": "Publish Now",
+    "publishToSocial": "Publish to Social Media",
+    "caption": "Caption",
+    "captionPlaceholder": "Customize caption for each platform...",
+    "selectChannels": "Select Channels",
+    "publishedTo": "Published to",
+    "publishedAt": "Published at",
+    "publishSuccess": "Successfully published to all selected channels!",
+    "publishPartial": "Published with some errors:",
+    "publishError": "Publish failed",
+    "noChannelsConnected": "Connect Instagram/Facebook in Channels first",
+    "publish": "Publish",
+    "cancel": "Cancel"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -331,6 +388,10 @@
       }
     }
   },
+  "TestClient": {
+    "placeholder": "Type as customer... (try: 'price', 'demo', 'help', 'hello')",
+    "hint": "Press Enter to send · Shift+Enter for new line · AI replies automatically"
+  },
   "Inbox": {
     "page": {
       "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
@@ -428,6 +489,32 @@
       "interactiveMessage": "Interactive message",
       "quickReplies": "Quick replies",
       "quickRepliesEmpty": "No quick replies yet. Add some in Settings → Quick replies.",
+      "carousel": "Carousel",
+      "addCard": "Add card",
+      "titlePlaceholder": "Card title",
+      "subtitlePlaceholder": "Card subtitle",
+      "imageUrlPlaceholder": "Image URL",
+      "buttons": "Buttons",
+      "addButton": "Add button",
+      "buttonTitle": "Button title",
+      "buttonType": {
+        "webUrl": "Web URL",
+        "postback": "Postback",
+        "phoneNumber": "Phone Number"
+      },
+      "urlPlaceholder": "https://example.com",
+      "payloadPlaceholder": "PAYLOAD",
+      "phoneNumberPlaceholder": "+15551234567",
+      "carouselEmptyError": "At least one card with a title is required.",
+      "carouselButtonError": "Each card must have at least one button with a title.",
+      "quickRepliesStructured": "Quick Replies (Structured)",
+      "addReply": "Add reply",
+      "quickReplyType": {
+        "text": "Text",
+        "phone": "User Phone Number",
+        "email": "User Email"
+      },
+      "quickRepliesEmptyError": "At least one reply with title and payload is required.",
       "saveAsQuickReply": "Save as quick reply",
       "send": "Send",
       "quickReplyNamePrompt": "Name this quick reply:",

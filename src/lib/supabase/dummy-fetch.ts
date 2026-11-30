@@ -537,7 +537,32 @@ export function dummySupabaseFetch(input: RequestInfo | URL, init?: RequestInit)
   } else if (isAuth) {
     body = { user: null, session: null };
   } else if (method !== 'GET') {
-    body = [];
+    // Handle POST requests for specific tables
+    if (reqUrl.includes('/rest/v1/content_assets')) {
+      // Return a mock created asset for POST
+      const now = nowIso();
+      body = {
+        id: `asset-${Date.now()}`,
+        account_id: 'acc-1',
+        created_by: '00000000-0000-0000-0000-000000000000',
+        type: 'caption',
+        title: 'Generated Content',
+        prompt: 'User prompt',
+        content_text: 'Generated content text',
+        media_url: null,
+        provider: 'dummy',
+        model: 'placeholder',
+        status: 'draft',
+        metadata: { generated: true },
+        estimated_cost_usd: 0.001,
+        created_at: now,
+        updated_at: now,
+        publish_channels: [],
+        published_at: null,
+      };
+    } else {
+      body = [];
+    }
   } else {
     // Table queries - match by table name in URL
     if (reqUrl.includes('/rest/v1/conversations')) body = dummyConversations();

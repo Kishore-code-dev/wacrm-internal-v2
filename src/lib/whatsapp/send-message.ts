@@ -89,6 +89,25 @@ export interface SendMessageParams {
   templateMessageParams?: unknown;
   /** Structured payload for `messageType === 'interactive'`. */
   interactivePayload?: InteractiveMessagePayload | null;
+  /** Structured messages for IG/FB (carousel, quick_replies). */
+  carouselCards?: Array<{
+    title: string;
+    subtitle?: string;
+    imageUrl?: string;
+    buttons: Array<{
+      type: 'web_url' | 'postback' | 'phone_number';
+      title: string;
+      url?: string;
+      payload?: string;
+      phoneNumber?: string;
+    }>;
+  }>;
+  quickReplies?: Array<{
+    content_type: 'text' | 'user_phone_number' | 'user_email';
+    title: string;
+    payload: string;
+    image_url?: string;
+  }>;
   replyToMessageId?: string | null;
   senderId?: string | null;
 }
@@ -115,23 +134,43 @@ export interface SendMessageResult {
  * invalid payload leaves an orphan empty conversation behind. The send
  * core calls this too, so validation can't be skipped.
  */
+export const IG_FB_MESSAGE_TYPES = ['carousel', 'quick_replies'] as const;
+
 export function validateSendMessageParams(params: {
   messageType: string;
   contentText?: string | null;
   mediaUrl?: string | null;
   templateName?: string | null;
   interactivePayload?: InteractiveMessagePayload | null;
+  carouselCards?: Array<{
+    title: string;
+    subtitle?: string;
+    imageUrl?: string;
+    buttons: Array<{
+      type: 'web_url' | 'postback' | 'phone_number';
+      title: string;
+      url?: string;
+      payload?: string;
+      phoneNumber?: string;
+    }>;
+  }>;
+  quickReplies?: Array<{
+    content_type: 'text' | 'user_phone_number' | 'user_email';
+    title: string;
+    payload: string;
+    image_url?: string;
+  }>;
 }): void {
-  const { messageType, contentText, mediaUrl, templateName, interactivePayload } =
-    params;
+  const { messageType, contentText, mediaUrl, templateName, carouselCards, quickReplies } = params;
 
   if (!messageType) {
     throw new SendMessageError('bad_request', 'message_type is required', 400);
   }
 
+  const allValidTypes = [...VALID_MESSAGE_TYPES, ...IG_FB_MESSAGE_TYPES] as const;
   const isMediaKind = (MEDIA_KINDS as readonly string[]).includes(messageType);
 
-  if (!(VALID_MESSAGE_TYPES as readonly string[]).includes(messageType)) {
+  if (!(allValidTypes as readonly string[]).includes(messageType)) {
     throw new SendMessageError(
       'bad_request',
       `Unsupported message_type "${messageType}"`,
@@ -147,7 +186,15 @@ export function validateSendMessageParams(params: {
     );
   }
 
-  if (messageType === 'template' && !templateName) {
+  if (messageType === 'carousel' && (!carouselCards || carouselCards.length === 0)) {
+    throw new SendMessageError('bad_request', 'carousel_cards required for carousel', 400);
+  }
+
+  if (messageType === 'quick_replies' && (!quickReplies || quickReplies.length === 0)) {
+    throw new SendMessageError('bad_request', 'quick_replies required', 400);
+  }
+
+  if (messageType === 'template' && !params.templateName) {
     throw new SendMessageError(
       'bad_request',
       'template_name is required for template messages',
@@ -205,6 +252,8 @@ export async function sendMessageToConversation(
     templateMessageParams,
     interactivePayload,
     replyToMessageId,
+    carouselCards,
+    quickReplies,
   } = params;
 
   if (!conversationId) {
@@ -221,6 +270,8 @@ export async function sendMessageToConversation(
     mediaUrl,
     templateName,
     interactivePayload,
+    carouselCards,
+    quickReplies,
   });
 
   const isMediaKind = (MEDIA_KINDS as readonly string[]).includes(messageType);
@@ -241,22 +292,29 @@ export async function sendMessageToConversation(
   const channel = (conversation as any).channel ?? 'whatsapp';
 
   if (channel !== 'whatsapp') {
-    const supported = messageType === 'text' || messageType === 'image';
+    const isIgFb = channel === 'instagram' || channel === 'facebook';
+    const supported = messageType === 'text' || messageType === 'image' || (isIgFb && (messageType === 'carousel' || messageType === 'quick_replies'));
     if (!supported) {
-      throw new SendMessageError('unsupported_channel_message', `Channel ${channel} currently supports text and image messages in this foundation.`, 501);
+      throw new SendMessageError('unsupported_channel_message', `Channel ${channel} supports text, image${isIgFb ? ', carousel, quick_replies' : ''} messages.`, 501);
     }
     const recipientId = (conversation as any).channel_external_id || (channel === 'instagram' ? (contact as any)?.ig_user_id : (contact as any)?.fb_user_id);
     if (!recipientId) {
       throw new SendMessageError('bad_request', `Missing ${channel} recipient id`, 400);
     }
-    const { sendMetaChannelMessage } = await import('@/lib/channels/meta-send');
-    const metaResult = await sendMetaChannelMessage({
+    
+    const { getChannelAdapter } = await import('@/lib/channels/registry');
+    const adapter = getChannelAdapter(channel);
+    const metaResult = await adapter.send({
       accountId,
-      channel: channel as 'instagram' | 'facebook',
-      recipientId,
-      type: messageType === 'image' ? 'image' : 'text',
+      conversationId,
+      toExternalId: recipientId,
+      type: messageType,
       text: contentText,
-      mediaUrl: mediaUrl,
+      mediaUrl,
+      filename,
+      carouselCards,
+      quickReplies,
+      replyToExternalId: null,
     });
     const { data: messageRecord, error: msgError } = await db
       .from('messages')

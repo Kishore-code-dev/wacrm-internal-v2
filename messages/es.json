@@ -28,6 +28,7 @@
     "pipelines": "Pipelines",
     "broadcasts": "Difusiones",
     "contentStudio": "Content Studio",
+    "testClient": "Simulador de Cliente",
     "automations": "Automatizaciones",
     "flows": "Flujos",
     "aiAgents": "Agentes de IA",

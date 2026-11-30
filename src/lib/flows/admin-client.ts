@@ -1,13 +1,10 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { dummySupabaseFetch, isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
+import { getMySQLClient } from '@/lib/db/mysql';
 
-let _adminClient: SupabaseClient | null = null
+let _adminClient: ReturnType<typeof getMySQLClient> | null = null;
 
-export function supabaseAdmin(): SupabaseClient {
+export function supabaseAdmin() {
   if (!_adminClient) {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://dummy.supabase.co'
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || 'dummy-service-role-key-for-local-testing'
-    _adminClient = createClient(url, key, isDummySupabaseEnv() ? { global: { fetch: dummySupabaseFetch as any } } : undefined)
+    _adminClient = getMySQLClient();
   }
-  return _adminClient
+  return _adminClient;
 }

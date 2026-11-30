@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   KeyboardEvent,
+  Fragment,
 } from "react";
 import {
   Send,
@@ -112,9 +113,28 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
+  channel: 'whatsapp' | 'instagram' | 'facebook';
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
+  onSendCarousel: (cards: Array<{
+    title: string;
+    subtitle?: string;
+    imageUrl?: string;
+    buttons: Array<{
+      type: 'web_url' | 'postback' | 'phone_number';
+      title: string;
+      url?: string;
+      payload?: string;
+      phoneNumber?: string;
+    }>;
+  }>, replyToId?: string) => void;
+  onSendQuickReplies: (replies: Array<{
+    content_type: 'text' | 'user_phone_number' | 'user_email';
+    title: string;
+    payload: string;
+    image_url?: string;
+  }>, replyToId?: string) => void;
   onOpenTemplates: () => void;
   replyTo?: ReplyDraft | null;
   onClearReply?: () => void;
@@ -169,6 +189,26 @@ export function MessageComposer({
     useState<InteractiveMessagePayload>(blankButtonsPayload);
   const [savingQuickReply, setSavingQuickReply] = useState(false);
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
+  const [carouselOpen, setCarouselOpen] = useState(false);
+  const [quickRepliesOpen, setQuickRepliesOpen] = useState(false);
+  const [carouselCards, setCarouselCards] = useState<Array<{
+    title: string;
+    subtitle?: string;
+    imageUrl?: string;
+    buttons: Array<{
+      type: 'web_url' | 'postback' | 'phone_number';
+      title: string;
+      url?: string;
+      payload?: string;
+      phoneNumber?: string;
+    }>;
+  }>([{ title: '', subtitle: '', imageUrl: '', buttons: [{ type: 'web_url', title: 'View', url: '' }] }]);
+  const [quickReplies, setQuickReplies] = useState<Array<{
+    content_type: 'text' | 'user_phone_number' | 'user_email',
+    title: string,
+    payload: string,
+    image_url?: string,
+  }>>([{ content_type: 'text', title: '', payload: '' }]);
 
   // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
   // attachment; `busy` covers the upload/transcode window.
@@ -333,6 +373,36 @@ export function MessageComposer({
     setInteractiveOpen(false);
     onClearReply?.();
   }, [interactivePayload, onSendInteractive, replyTo?.id, onClearReply]);
+
+  const sendCarousel = useCallback(() => {
+    // Validate at least one card has title
+    const validCards = carouselCards.filter(c => c.title.trim());
+    if (validCards.length === 0) {
+      toast.error(t("carouselEmptyError"));
+      return;
+    }
+    // Validate each card has at least one button
+    for (const card of validCards) {
+      if (card.buttons.length === 0 || card.buttons.some(b => !b.title.trim())) {
+        toast.error(t("carouselButtonError"));
+        return;
+      }
+    }
+    onSendCarousel(validCards, replyTo?.id);
+    setCarouselOpen(false);
+    onClearReply?.();
+  }, [carouselCards, onSendCarousel, replyTo?.id, onClearReply, t]);
+
+  const sendQuickReplies = useCallback(() => {
+    const validReplies = quickReplies.filter(r => r.title.trim() && r.payload.trim());
+    if (validReplies.length === 0) {
+      toast.error(t("quickRepliesEmptyError"));
+      return;
+    }
+    onSendQuickReplies(validReplies, replyTo?.id);
+    setQuickRepliesOpen(false);
+    onClearReply?.();
+  }, [quickReplies, onSendQuickReplies, replyTo?.id, onClearReply, t]);
 
   // Persist the current builder payload as a reusable interactive snippet.
   const saveAsQuickReply = useCallback(async () => {
@@ -551,6 +621,178 @@ export function MessageComposer({
   }, []);
 
   // ---- Render --------------------------------------------------------
+
+  // Carousel cards for IG/FB (extracted to avoid JSX parsing issues)
+  const carouselCardsJSX = carouselCards.map((card, idx) => {
+    return (
+      <div key={idx} className="border rounded-lg p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h4 className="font-medium">{t("card")} {idx + 1}</h4>
+          {carouselCards.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setCarouselCards(c => c.filter((_, i) => i !== idx))}
+              className="text-red-500 hover:text-red-700 text-sm"
+            >
+              {t("remove")}
+            </button>
+          )}
+        </div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium">{t("title")}</label>
+          <input
+            type="text"
+            value={card.title}
+            onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, title: e.target.value } : c))}
+            className="w-full border rounded px-3 py-2"
+            placeholder={t("titlePlaceholder")}
+          />
+          <label className="block text-sm font-medium">{t("subtitle")}</label>
+          <input
+            type="text"
+            value={card.subtitle || ''}
+            onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, subtitle: e.target.value } : c))}
+            className="w-full border rounded px-3 py-2"
+            placeholder={t("subtitlePlaceholder")}
+          />
+          <label className="block text-sm font-medium">{t("imageUrl")}</label>
+          <input
+            type="text"
+            value={card.imageUrl || ''}
+            onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, imageUrl: e.target.value } : c))}
+            className="w-full border rounded px-3 py-2"
+            placeholder={t("imageUrlPlaceholder")}
+          />
+          <label className="block text-sm font-medium">{t("buttons")}</label>
+          <div className="space-y-2">
+            {card.buttons.map((btn, bidx) => (
+              <div key={bidx} className="flex gap-2">
+                <select
+                  value={btn.type}
+                  onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, buttons: c.buttons.map((b, j) => j === bidx ? { ...b, type: e.target.value } : b) } : c))}
+                  className="border rounded px-2 py-1 w-32"
+                >
+                  <option value="web_url">{t("buttonType.webUrl")}</option>
+                  <option value="postback">{t("buttonType.postback")}</option>
+                  <option value="phone_number">{t("buttonType.phoneNumber")}</option>
+                </select>
+                <input
+                  type="text"
+                  value={btn.title}
+                  onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, buttons: c.buttons.map((b, j) => j === bidx ? { ...b, title: e.target.value } : b) } : c))}
+                  className="flex-1 border rounded px-3 py-2"
+                  placeholder={t("buttonTitle")}
+                />
+                {(btn.type === 'web_url') && (
+                  <input
+                    type="text"
+                    value={btn.url || ''}
+                    onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, buttons: c.buttons.map((b, j) => j === bidx ? { ...b, url: e.target.value } : b) } : c))}
+                    className="flex-1 border rounded px-3 py-2"
+                    placeholder={t("urlPlaceholder")}
+                  />
+                )}
+                {(btn.type === 'postback') && (
+                  <input
+                    type="text"
+                    value={btn.payload || ''}
+                    onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, buttons: c.buttons.map((b, j) => j === bidx ? { ...b, payload: e.target.value } : b) } : c))}
+                    className="flex-1 border rounded px-3 py-2"
+                    placeholder={t("payloadPlaceholder")}
+                  />
+                )}
+                {(btn.type === 'phone_number') && (
+                  <input
+                    type="text"
+                    value={btn.phoneNumber || ''}
+                    onChange={e => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, buttons: c.buttons.map((b, j) => j === bidx ? { ...b, phoneNumber: e.target.value } : b) } : c))}
+                    className="flex-1 border rounded px-3 py-2"
+                    placeholder={t("phoneNumberPlaceholder")}
+                  />
+                )}
+                {card.buttons.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setCarouselCards(c => c.map((c, i) => i === idx ? { ...c, buttons: c.buttons.filter((_, j) => j !== bidx) } : c))}
+                    className="text-red-500 hover:text-red-700 text-sm"
+                  >
+                    {t("remove")}
+                  </button>
+                )}
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setCarouselCards(c => [...c, { title: '', subtitle: '', imageUrl: '', buttons: [{ type: 'web_url', title: 'View', url: '' }] }])}
+              className="text-primary hover:text-primary/80 text-sm"
+            >
+              {t("addButton")}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  });
+
+  const quickRepliesJSX = quickReplies.map((reply, idx) => {
+    return (
+      <div key={idx} className="border rounded-lg p-4 space-y-2">
+        <div className="flex items-center justify-between">
+          <h4 className="font-medium">{t("reply")} {idx + 1}</h4>
+          {quickReplies.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setQuickReplies(c => c.filter((_, i) => i !== idx))}
+              className="text-red-500 hover:text-red-700 text-sm"
+            >
+              {t("remove")}
+            </button>
+          )}
+        </div>
+        <div className="space-y-2">
+          <label className="block text-sm font-medium">{t("contentType")}</label>
+          <select
+            value={reply.content_type}
+            onChange={e => setQuickReplies(c => c.map((r, i) => i === idx ? { ...r, content_type: e.target.value as any } : r))}
+            className="border rounded px-3 py-2 w-48"
+          >
+            <option value="text">{t("quickReplyType.text")}</option>
+            <option value="user_phone_number">{t("quickReplyType.phone")}</option>
+            <option value="user_email">{t("quickReplyType.email")}</option>
+          </select>
+          <label className="block text-sm font-medium">{t("title")}</label>
+          <input
+            type="text"
+            value={reply.title}
+            onChange={e => setQuickReplies(c => c.map((r, i) => i === idx ? { ...r, title: e.target.value } : r))}
+            className="w-full border rounded px-3 py-2"
+            placeholder={t("titlePlaceholder")}
+            maxLength={20}
+          />
+          <label className="block text-sm font-medium">{t("payload")}</label>
+          <input
+            type="text"
+            value={reply.payload}
+            onChange={e => setQuickReplies(c => c.map((r, i) => i === idx ? { ...r, payload: e.target.value } : r))}
+            className="w-full border rounded px-3 py-2"
+            placeholder={t("payloadPlaceholder")}
+          />
+          {reply.content_type === 'text' && (
+            <Fragment>
+              <label className="block text-sm font-medium">{t("imageUrl")}</label>
+              <input
+                type="text"
+                value={reply.image_url || ''}
+                onChange={e => setQuickReplies(c => c.map((r, i) => i === idx ? { ...r, image_url: e.target.value } : r))}
+                className="w-full border rounded px-3 py-2"
+                placeholder={t("imageUrlPlaceholder")}
+              />
+            </Fragment>
+          )}
+        </div>
+      </div>
+    )
+  });
 
   return (
     <div className="border-t border-border bg-card p-3">
@@ -825,6 +1067,56 @@ export function MessageComposer({
             </Button>
           </DialogFooter>
         </DialogContent>
+      </Dialog>
+
+      {/* Carousel builder dialog (IG/FB). */}
+      <Dialog open={carouselOpen} onOpenChange={setCarouselOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("carousel")}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[70vh] overflow-y-auto space-y-4">
+            {carouselCardsJSX}
+            <button
+              type="button"
+              onClick={() => setCarouselCards(c => [...c, { title: '', subtitle: '', imageUrl: '', buttons: [{ type: 'web_url', title: 'View', url: '' }] }])}
+              className="text-primary hover:text-primary/80 text-sm"
+            >
+              {t("addCard")}
+            </button>
+          </div>
+        </DialogContent>
+          <DialogFooter>
+            <Button onClick={() => { onSendCarousel(carouselCards, replyTo?.id); setCarouselOpen(false); onClearReply?.(); }}>
+              <Send className="mr-1 h-4 w-4" />
+              {t("send")}
+            </Button>
+          </DialogFooter>
+      </Dialog>
+
+      {/* Quick Replies builder dialog (IG/FB). */}
+      <Dialog open={quickRepliesOpen} onOpenChange={setQuickRepliesOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t("quickRepliesStructured")}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[70vh] overflow-y-auto space-y-4">
+            {quickRepliesJSX}
+            <button
+              type="button"
+              onClick={() => setQuickReplies(c => [...c, { content_type: 'text', title: '', payload: '' }])}
+              className="text-primary hover:text-primary/80 text-sm"
+            >
+              {t("addReply")}
+            </button>
+          </div>
+        </DialogContent>
+        <DialogFooter>
+          <Button onClick={() => { onSendQuickReplies(quickReplies, replyTo?.id); setQuickRepliesOpen(false); onClearReply?.(); }}>
+            <Send className="mr-1 h-4 w-4" />
+            {t("send")}
+          </Button>
+        </DialogFooter>
       </Dialog>
 
       {/* Quick-reply picker. */}

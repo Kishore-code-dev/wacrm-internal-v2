@@ -83,6 +83,36 @@ const nextConfig: NextConfig = {
   },
   // Stop `next dev` from overwriting the repo's hand-written AGENTS.md.
   agentRules: false,
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      // Don't bundle Node.js built-ins and mysql2 for the client
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        net: false,
+        tls: false,
+        crypto: false,
+        stream: false,
+        path: false,
+        os: false,
+        zlib: false,
+        http: false,
+        https: false,
+        url: false,
+        querystring: false,
+        child_process: false,
+        perf_hooks: false,
+        diagnostics_channel: false,
+      };
+      // Exclude mysql2 from client bundle
+      config.externals = config.externals || [];
+      config.externals.push({
+        'mysql2': 'commonjs mysql2',
+        'mysql2/promise': 'commonjs mysql2/promise',
+      });
+    }
+    return config;
+  },
 
   /**
    * Cross-origin dev access (Next.js 16).
