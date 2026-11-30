@@ -99,13 +99,23 @@ export async function providerHttpError(
  * Collapse consecutive same-role turns into one (joined with blank
  * lines). Anthropic requires strictly alternating roles; merging is
  * also harmless for OpenAI and keeps the transcript compact.
+ * Handles both string and multimodal (array) content.
  */
 export function mergeConsecutive(messages: ChatMessage[]): ChatMessage[] {
   const out: ChatMessage[] = []
   for (const m of messages) {
     const last = out[out.length - 1]
     if (last && last.role === m.role) {
-      last.content = `${last.content}\n\n${m.content}`
+      // Merge content - handle both string and array
+      if (typeof last.content === 'string' && typeof m.content === 'string') {
+        last.content = `${last.content}\n\n${m.content}`
+      } else if (Array.isArray(last.content) && Array.isArray(m.content)) {
+        last.content = [...last.content, ...m.content]
+      } else if (typeof last.content === 'string' && Array.isArray(m.content)) {
+        last.content = [{ type: 'text', text: last.content }, ...m.content]
+      } else if (Array.isArray(last.content) && typeof m.content === 'string') {
+        last.content = [...last.content, { type: 'text', text: m.content }]
+      }
     } else {
       out.push({ role: m.role, content: m.content })
     }

@@ -1,4 +1,4 @@
-import { AiError, type ProviderResult } from '../types'
+import { AiError, type ProviderResult, type ChatMessage, type ContentPart } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
   mergeConsecutive,
@@ -23,7 +23,19 @@ interface OpenAiResponse {
 }
 
 /**
+ * Convert ChatMessage to OpenAI format (supports multimodal).
+ */
+function toOpenAiMessage(msg: ChatMessage) {
+  if (typeof msg.content === 'string') {
+    return { role: msg.role, content: msg.content }
+  }
+  // Multimodal: array of text + image parts
+  return { role: msg.role, content: msg.content }
+}
+
+/**
  * Call OpenAI's Chat Completions endpoint with the caller's own key.
+ * Supports multimodal (text + images) for vision models.
  * Returns the raw assistant text + token usage (handoff parsing happens
  * in `generateReply`).
  */
@@ -42,7 +54,7 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
         model,
         messages: [
           { role: 'system', content: systemPrompt },
-          ...mergeConsecutive(messages),
+          ...messages.map(toOpenAiMessage),
         ],
         max_completion_tokens: MAX_OUTPUT_TOKENS,
       }),

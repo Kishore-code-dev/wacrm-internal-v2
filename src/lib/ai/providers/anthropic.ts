@@ -1,4 +1,4 @@
-import { AiError, type ChatMessage, type ProviderResult } from '../types'
+import { AiError, type ChatMessage, type ProviderResult, type ContentPart } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
   mergeConsecutive,
@@ -17,6 +17,33 @@ const ANTHROPIC_VERSION = '2023-06-01'
 interface AnthropicResponse {
   content?: { type?: string; text?: string }[]
   usage?: { input_tokens?: number; output_tokens?: number }
+}
+
+/**
+ * Convert ChatMessage to Anthropic format (supports multimodal).
+ */
+function toAnthropicMessage(msg: ChatMessage) {
+  if (typeof msg.content === 'string') {
+    return { role: msg.role, content: msg.content }
+  }
+  // Multimodal: array of text + image parts
+  return {
+    role: msg.role,
+    content: msg.content.map((part) => {
+      if (part.type === 'text') {
+        return { type: 'text', text: part.text }
+      }
+      // Anthropic expects base64 or URL for images
+      return {
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: 'image/jpeg',
+          data: part.image_url?.url?.replace(/^data:image\/[^;]+;base64,/, '') || '',
+        },
+      }
+    }),
+  }
 }
 
 /**
@@ -39,6 +66,7 @@ function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
 
 /**
  * Call Anthropic's Messages endpoint with the caller's own key.
+ * Supports multimodal (text + images) for vision models.
  * Returns the raw assistant text + token usage (handoff parsing happens
  * in `generateReply`).
  */
@@ -58,7 +86,7 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
         model,
         system: systemPrompt,
         max_tokens: MAX_OUTPUT_TOKENS,
-        messages: normalizeForAnthropic(messages),
+        messages: normalizeForAnthropic(messages).map(toAnthropicMessage),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

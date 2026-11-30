@@ -44,10 +44,20 @@ export interface AiConfig {
   maxOutputTokens: number
 }
 
-/** A single conversation turn in the shape both providers accept. */
+/** Multimodal content part - text or image */
+export interface ContentPart {
+  type: 'text' | 'image_url'
+  text?: string
+  image_url?: {
+    url: string
+    detail?: 'low' | 'high' | 'auto'
+  }
+}
+
+/** A single conversation turn supporting text + images (multimodal). */
 export interface ChatMessage {
   role: 'user' | 'assistant'
-  content: string
+  content: string | ContentPart[]
 }
 
 /**
