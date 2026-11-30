@@ -1,18 +1,36 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadEffectiveAiConfig } from '@/lib/ai/config'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
 // Keep the tested transcript bounded, mirroring the live context window.
 const MAX_TURNS = 20
+
+function buildLocalPlaygroundReply(userText: string, systemPrompt?: string | null): string {
+  const q = userText.toLowerCase()
+  if (q.includes('channel') || q.includes('whatsapp') || q.includes('instagram') || q.includes('facebook')) {
+    return 'We connect WhatsApp Business, Instagram DMs, Facebook Messenger, and an embeddable Web Widget in a single omnichannel inbox with unified contacts, pipelines, and automated flows.'
+  }
+  if (q.includes('price') || q.includes('pricing') || q.includes('plan') || q.includes('cost')) {
+    return 'Pricing scales cleanly by workspace seats and active channels, with direct Meta Cloud API connectivity and bring-your-own AI keys so there is zero per-message markup. Would you like me to open a deal or schedule a 15-minute walkthrough?'
+  }
+  if (q.includes('demo') || q.includes('human') || q.includes('agent') || q.includes('book')) {
+    return 'I would be glad to arrange a live walkthrough for your team. Share your preferred day and time window and I will confirm a slot with a product specialist.'
+  }
+  const roleHint = systemPrompt?.trim()
+    ? 'Configured assistant ready.'
+    : 'Local workspace assistant ready.'
+  return `${roleHint} Regarding "${userText.trim().slice(0, 120)}": our team handles WhatsApp, Instagram, and Facebook inquiries from one shared pipeline and can automate follow-ups or hand off to an agent anytime.`
+}
 
 /**
  * POST /api/ai/playground  (agent+)
@@ -56,7 +74,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const config = await loadAiConfig(supabase, accountId, {
+    const config = await loadEffectiveAiConfig(supabase, accountId, {
       requireActive: false,
     }).catch((err) => {
       console.error('[ai/playground] loadAiConfig error:', err)
@@ -66,6 +84,20 @@ export async function POST(request: Request) {
       })
     })
     if (!config) {
+      if (isDummySupabaseEnv()) {
+        const { data: row } = await supabase
+          .from('ai_configs')
+          .select('system_prompt')
+          .eq('account_id', accountId)
+          .maybeSingle()
+        return NextResponse.json({
+          reply: buildLocalPlaygroundReply(
+            latestUserMessage(messages),
+            row?.system_prompt as string | null | undefined,
+          ),
+          handoff: false,
+        })
+      }
       return NextResponse.json(
         {
           error: t('ai.noAgentConfigured'),
@@ -87,8 +119,18 @@ export async function POST(request: Request) {
       knowledge,
     })
 
-    const { text, handoff } = await generateReply({ config, systemPrompt, messages })
-    return NextResponse.json({ reply: text, handoff })
+    try {
+      const { text, handoff } = await generateReply({ config, systemPrompt, messages })
+      return NextResponse.json({ reply: text, handoff })
+    } catch (aiErr) {
+      if (isDummySupabaseEnv()) {
+        return NextResponse.json({
+          reply: buildLocalPlaygroundReply(latestUserMessage(messages), config.systemPrompt),
+          handoff: false,
+        })
+      }
+      throw aiErr
+    }
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(

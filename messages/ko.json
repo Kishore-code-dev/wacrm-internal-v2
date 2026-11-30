@@ -22,6 +22,7 @@
     "dashboard": "대시보드",
     "inbox": "인박스",
     "channels": "채널",
+    "widget": "웹사이트 위젯",
     "notifications": "알림",
     "contacts": "연락처",
     "leads": "리드",
@@ -49,11 +50,17 @@
   "Header": {
     "dashboard": "대시보드",
     "inbox": "인박스",
+    "channels": "채널",
+    "widget": "웹사이트 위젯",
     "notifications": "알림",
     "contacts": "연락처",
+    "leads": "리드",
     "pipelines": "파이프라인",
     "broadcasts": "브로드캐스트",
+    "contentStudio": "콘텐츠 스튜디오",
     "automations": "자동화",
+    "flows": "플로우",
+    "aiAgents": "AI 에이전트",
     "settings": "설정",
     "openMenu": "메뉴 열기",
     "openAccountMenu": "계정 메뉴 열기",
@@ -1601,6 +1608,7 @@
       "edited": "수정됨",
       "runs": "실행",
       "delete": "삭제",
+      "deleteConfirm": "\"{name}\"을(를) 삭제할까요? 되돌릴 수 없습니다.",
       "pause": "일시 중지",
       "activate": "활성화",
       "fixIssues": "활성화하기 전에 아래 문제를 해결하세요",
@@ -2052,6 +2060,10 @@
         "dark": "다크"
       },
       "themes": {
+        "crimson": {
+          "name": "크림슨",
+          "tagline": "선명한 에디토리얼 크림슨 — 높은 대비와 집중감을 제공합니다."
+        },
         "violet": {
           "name": "바이올렛",
           "tagline": "자신감에 경쾌함을 더한 기본 테마입니다."

@@ -1,7 +1,6 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
 
 import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
@@ -20,10 +19,7 @@ export function ModeToggle({ className }: { className?: string }) {
   const t = useTranslations("ModeToggle");
   const tAppearance = useTranslations("Settings.appearance");
   const { mode, toggleMode } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const effectiveMode = mounted ? mode : "dark";
-  const goingTo = effectiveMode === "dark" ? "light" : "dark";
+  const goingTo = mode === "dark" ? "light" : "dark";
   const switchLabel = t("switchMode", { mode: tAppearance(`modes.${goingTo}`) });
 
   return (
@@ -32,12 +28,13 @@ export function ModeToggle({ className }: { className?: string }) {
       onClick={toggleMode}
       aria-label={switchLabel}
       title={switchLabel}
+      suppressHydrationWarning
       className={cn(
         "flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
         className,
       )}
     >
-      {effectiveMode === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+      {mode === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
     </button>
   );
 }

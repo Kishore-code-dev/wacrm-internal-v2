@@ -22,6 +22,7 @@
     "dashboard": "Dashboard",
     "inbox": "Inbox",
     "channels": "Channels",
+    "widget": "Website Widget",
     "notifications": "Notifications",
     "contacts": "Contacts",
     "leads": "Leads",
@@ -50,11 +51,17 @@
   "Header": {
     "dashboard": "Dashboard",
     "inbox": "Inbox",
+    "channels": "Channels",
+    "widget": "Website Widget",
     "notifications": "Notifications",
     "contacts": "Contacts",
+    "leads": "Leads",
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
+    "contentStudio": "Content Studio",
     "automations": "Automations",
+    "flows": "Flows",
+    "aiAgents": "AI Agents",
     "settings": "Settings",
     "openMenu": "Open menu",
     "openAccountMenu": "Open account menu",
@@ -1688,6 +1695,7 @@
       "edited": "Edited",
       "runs": "Runs",
       "delete": "Delete",
+      "deleteConfirm": "Delete \"{name}\"? This cannot be undone.",
       "pause": "Pause",
       "activate": "Activate",
       "fixIssues": "Fix the issues below before activating",
@@ -2139,6 +2147,10 @@
         "dark": "dark"
       },
       "themes": {
+        "crimson": {
+          "name": "Crimson",
+          "tagline": "Sharp editorial crimson — crisp focus and high contrast."
+        },
         "violet": {
           "name": "Violet",
           "tagline": "The default — confident, slightly playful."

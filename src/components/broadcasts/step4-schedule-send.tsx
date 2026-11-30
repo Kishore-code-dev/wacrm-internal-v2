@@ -88,6 +88,11 @@ export function Step4ScheduleSend({
           placeholder={t('scheduleSend.broadcastNamePlaceholder')}
           className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
         />
+        {!name.trim() && (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Enter a campaign name above to enable Save Draft or Send Now.
+          </p>
+        )}
       </div>
 
       {/* Summary Card */}

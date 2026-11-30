@@ -1,4 +1,4 @@
-﻿export type MetaEventKind = 'message' | 'postback' | 'reaction' | 'read' | 'delivery' | 'echo' | 'unknown';
+export type MetaEventKind = 'message' | 'postback' | 'reaction' | 'read' | 'delivery' | 'echo' | 'unknown';
 
 export interface NormalizedMetaInbound {
   kind: MetaEventKind;
@@ -17,7 +17,47 @@ export interface NormalizedMetaInbound {
   raw: unknown;
 }
 
-function normalizeMessagingEvent(channel: 'instagram' | 'facebook', externalId: string | undefined, ev: any): NormalizedMetaInbound | null {
+interface RawMetaEvent {
+  sender?: { id?: unknown };
+  recipient?: { id?: unknown };
+  timestamp?: unknown;
+  delivery?: { mids?: unknown[]; watermark?: unknown };
+  read?: { watermark?: unknown };
+  reaction?: { mid?: unknown; action?: unknown; emoji?: unknown; reaction?: unknown };
+  postback?: { title?: unknown; payload?: unknown; mid?: unknown };
+  message?: {
+    is_echo?: unknown;
+    text?: unknown;
+    mid?: unknown;
+    attachments?: Array<{ type?: unknown; payload?: { url?: unknown } }>;
+  };
+}
+
+interface RawMetaChange {
+  value?: {
+    from?: { id?: unknown };
+    sender?: { id?: unknown };
+    to?: { id?: unknown };
+    timestamp?: unknown;
+    message?: unknown;
+    text?: unknown;
+    mid?: unknown;
+  };
+}
+
+interface RawMetaPayload {
+  entry?: Array<{
+    id?: unknown;
+    messaging?: RawMetaEvent[];
+    changes?: RawMetaChange[];
+  }>;
+}
+
+function normalizeMessagingEvent(
+  channel: 'instagram' | 'facebook',
+  externalId: string | undefined,
+  ev: RawMetaEvent,
+): NormalizedMetaInbound | null {
   const senderId = ev?.sender?.id ? String(ev.sender.id) : '';
   const recipientId = ev?.recipient?.id ? String(ev.recipient.id) : undefined;
   const timestamp = typeof ev?.timestamp === 'number' ? ev.timestamp : undefined;
@@ -25,7 +65,12 @@ function normalizeMessagingEvent(channel: 'instagram' | 'facebook', externalId: 
 
   if (ev?.delivery) {
     return {
-      kind: 'delivery', channel, externalId, senderId, recipientId, timestamp,
+      kind: 'delivery',
+      channel,
+      externalId,
+      senderId,
+      recipientId,
+      timestamp,
       mid: Array.isArray(ev.delivery.mids) ? String(ev.delivery.mids[0] ?? '') || null : null,
       deliveryMids: Array.isArray(ev.delivery.mids) ? ev.delivery.mids.map(String) : [],
       readWatermark: typeof ev.delivery.watermark === 'number' ? ev.delivery.watermark : null,
@@ -34,23 +79,45 @@ function normalizeMessagingEvent(channel: 'instagram' | 'facebook', externalId: 
   }
   if (ev?.read) {
     return {
-      kind: 'read', channel, externalId, senderId, recipientId, timestamp,
+      kind: 'read',
+      channel,
+      externalId,
+      senderId,
+      recipientId,
+      timestamp,
       readWatermark: typeof ev.read.watermark === 'number' ? ev.read.watermark : null,
       raw: ev,
     };
   }
   if (ev?.reaction) {
+    const reactEmoji = ev.reaction.emoji ?? ev.reaction.reaction ?? null;
     return {
-      kind: 'reaction', channel, externalId, senderId, recipientId, timestamp,
+      kind: 'reaction',
+      channel,
+      externalId,
+      senderId,
+      recipientId,
+      timestamp,
       mid: ev.reaction.mid ? String(ev.reaction.mid) : null,
-      reaction: ev.reaction.action === 'unreact' ? null : (ev.reaction.emoji ?? ev.reaction.reaction ?? null),
+      reaction:
+        ev.reaction.action === 'unreact'
+          ? null
+          : reactEmoji != null
+            ? String(reactEmoji)
+            : null,
       raw: ev,
     };
   }
   if (ev?.postback) {
+    const pbText = ev.postback.title ?? ev.postback.payload ?? null;
     return {
-      kind: 'postback', channel, externalId, senderId, recipientId, timestamp,
-      text: ev.postback.title ?? ev.postback.payload ?? null,
+      kind: 'postback',
+      channel,
+      externalId,
+      senderId,
+      recipientId,
+      timestamp,
+      text: pbText != null ? String(pbText) : null,
       mid: ev.postback.mid ? String(ev.postback.mid) : null,
       contentType: 'text',
       raw: ev,
@@ -60,7 +127,8 @@ function normalizeMessagingEvent(channel: 'instagram' | 'facebook', externalId: 
   const msg = ev?.message;
   if (msg) {
     const attachment = Array.isArray(msg.attachments) ? msg.attachments[0] : null;
-    const contentType = attachment?.type === 'image' ? 'image' : attachment ? 'document' : 'text';
+    const contentType =
+      attachment?.type === 'image' ? 'image' : attachment ? 'document' : 'text';
     const kind: MetaEventKind = msg.is_echo ? 'echo' : 'message';
     return {
       kind,
@@ -69,10 +137,10 @@ function normalizeMessagingEvent(channel: 'instagram' | 'facebook', externalId: 
       senderId,
       recipientId,
       timestamp,
-      text: msg.text ?? null,
+      text: typeof msg.text === 'string' ? msg.text : msg.text != null ? String(msg.text) : null,
       mid: msg.mid ? String(msg.mid) : null,
       contentType,
-      mediaUrl: attachment?.payload?.url ?? null,
+      mediaUrl: typeof attachment?.payload?.url === 'string' ? attachment.payload.url : null,
       raw: ev,
     };
   }
@@ -80,9 +148,13 @@ function normalizeMessagingEvent(channel: 'instagram' | 'facebook', externalId: 
   return { kind: 'unknown', channel, externalId, senderId, recipientId, timestamp, raw: ev };
 }
 
-export function normalizeMetaWebhookPayload(channel: 'instagram' | 'facebook', payload: any): NormalizedMetaInbound[] {
+export function normalizeMetaWebhookPayload(
+  channel: 'instagram' | 'facebook',
+  payload: unknown,
+): NormalizedMetaInbound[] {
   const out: NormalizedMetaInbound[] = [];
-  const entries = Array.isArray(payload?.entry) ? payload.entry : [];
+  const typedPayload = (payload && typeof payload === 'object' ? payload : {}) as RawMetaPayload;
+  const entries = Array.isArray(typedPayload.entry) ? typedPayload.entry : [];
   for (const entry of entries) {
     const externalId = entry?.id ? String(entry.id) : undefined;
     const messaging = Array.isArray(entry?.messaging) ? entry.messaging : [];
@@ -90,12 +162,16 @@ export function normalizeMetaWebhookPayload(channel: 'instagram' | 'facebook', p
       const normalized = normalizeMessagingEvent(channel, externalId, ev);
       if (normalized) out.push(normalized);
     }
-    // Some IG payloads use entry.changes; treat basic message-like changes best-effort.
     const changes = Array.isArray(entry?.changes) ? entry.changes : [];
     for (const change of changes) {
       const value = change?.value;
-      const senderId = value?.from?.id ? String(value.from.id) : value?.sender?.id ? String(value.sender.id) : null;
+      const senderId = value?.from?.id
+        ? String(value.from.id)
+        : value?.sender?.id
+          ? String(value.sender.id)
+          : null;
       if (!senderId) continue;
+      const changeText = value?.message ?? value?.text ?? null;
       out.push({
         kind: 'message',
         channel,
@@ -103,7 +179,7 @@ export function normalizeMetaWebhookPayload(channel: 'instagram' | 'facebook', p
         senderId,
         recipientId: value?.to?.id ? String(value.to.id) : undefined,
         timestamp: typeof value?.timestamp === 'number' ? value.timestamp : undefined,
-        text: value?.message ?? value?.text ?? null,
+        text: changeText != null ? String(changeText) : null,
         mid: value?.mid ? String(value.mid) : null,
         contentType: 'text',
         raw: change,

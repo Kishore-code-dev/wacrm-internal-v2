@@ -15,6 +15,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -139,7 +140,10 @@ export async function POST(request: Request) {
       )
     }
 
-    const accessToken = decrypt(config.access_token)
+    const isLocalSimulated =
+      isDummySupabaseEnv() || config.access_token === 'dummy-encrypted-token'
+
+    const accessToken = isLocalSimulated ? '' : decrypt(config.access_token)
 
     // Load the template row once so sendTemplateMessage can build
     // header + button components on each iteration. Loading inside
@@ -177,6 +181,16 @@ export async function POST(request: Request) {
           error: t('broadcast.invalidPhoneFormat'),
         })
         failedCount++
+        continue
+      }
+
+      if (isLocalSimulated) {
+        results.push({
+          phone: recipient.phone,
+          status: 'sent',
+          whatsapp_message_id: `wamid.local.bcast.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`,
+        })
+        sentCount++
         continue
       }
 

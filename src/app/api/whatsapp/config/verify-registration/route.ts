@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
   getSubscribedApps,
@@ -38,8 +39,11 @@ export async function GET() {
     data: { user },
     error: authError,
   } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+  }
 
-  const limit = checkRateLimit(`whatsapp-admin:${(user as any).id}`, RATE_LIMITS.whatsappAdmin)
+  const limit = checkRateLimit(`whatsapp-admin:${user.id}`, RATE_LIMITS.whatsappAdmin)
   if (!limit.success) return rateLimitResponse(limit)
 
   // whatsapp_config is one-row-per-account post-017. Resolve the
@@ -48,7 +52,7 @@ export async function GET() {
   const { data: profile } = await supabase
     .from('profiles')
     .select('account_id')
-    .eq('user_id', (user as any).id)
+    .eq('user_id', user.id)
     .maybeSingle()
   const accountId = profile?.account_id as string | undefined
   if (!accountId) {
@@ -70,6 +74,23 @@ export async function GET() {
       live: false,
       checks: { config_exists: false },
       message: t('whatsappConfig.noConfigShort'),
+    })
+  }
+
+  if (isDummySupabaseEnv()) {
+    return NextResponse.json({
+      live: true,
+      checks: {
+        config_exists: true,
+        token_decryptable: true,
+        phone_metadata_ok: true,
+        waba_subscribed_to_app: true,
+        locally_marked_registered: config.registered_at != null,
+      },
+      errors: [],
+      last_registration_error: config.last_registration_error ?? null,
+      registered_at: config.registered_at ?? new Date().toISOString(),
+      subscribed_apps_at: config.subscribed_apps_at ?? new Date().toISOString(),
     })
   }
 

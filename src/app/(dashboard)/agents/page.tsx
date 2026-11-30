@@ -17,20 +17,17 @@ export default function AgentsPage() {
   const { accountRole } = useAuth();
   const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
   const [tab, setTab] = useState<Tab>('playground');
-  const [decided, setDecided] = useState(false);
 
-  // Land first-time users on Setup, returning users on the Playground.
+  // Switch first-time users to Setup if AI is not yet configured.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const res = await fetch('/api/ai/config');
         const data = await res.json().catch(() => ({}));
-        if (!cancelled) setTab(data?.configured ? 'playground' : 'setup');
+        if (!cancelled && !data?.configured) setTab('setup');
       } catch {
         if (!cancelled) setTab('setup');
-      } finally {
-        if (!cancelled) setDecided(true);
       }
     })();
     return () => {
@@ -50,41 +47,39 @@ export default function AgentsPage() {
         {t('description')}
       </p>
 
-      {decided && (
-        <Tabs
-          value={tab}
-          onValueChange={(v) => setTab(v as Tab)}
-          className="mt-6"
-        >
-          <TabsList>
-            <TabsTrigger value="playground">
-              <Sparkles className="mr-1.5 h-4 w-4" /> {t('tabPlayground')}
-            </TabsTrigger>
-            <TabsTrigger value="setup">
-              <Settings2 className="mr-1.5 h-4 w-4" /> {t('tabSetup')}
-            </TabsTrigger>
-            {canViewUsage && (
-              <TabsTrigger value="usage">
-                <BarChart3 className="mr-1.5 h-4 w-4" /> {t('tabUsage')}
-              </TabsTrigger>
-            )}
-          </TabsList>
-
-          <TabsContent value="playground" className="mt-4">
-            <AiPlayground onGoToSetup={() => setTab('setup')} />
-          </TabsContent>
-
-          <TabsContent value="setup" className="mt-4">
-            <AiConfig />
-          </TabsContent>
-
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as Tab)}
+        className="mt-6"
+      >
+        <TabsList>
+          <TabsTrigger value="playground">
+            <Sparkles className="mr-1.5 h-4 w-4" /> {t('tabPlayground')}
+          </TabsTrigger>
+          <TabsTrigger value="setup">
+            <Settings2 className="mr-1.5 h-4 w-4" /> {t('tabSetup')}
+          </TabsTrigger>
           {canViewUsage && (
-            <TabsContent value="usage" className="mt-4">
-              <AiUsageCard />
-            </TabsContent>
+            <TabsTrigger value="usage">
+              <BarChart3 className="mr-1.5 h-4 w-4" /> {t('tabUsage')}
+            </TabsTrigger>
           )}
-        </Tabs>
-      )}
+        </TabsList>
+
+        <TabsContent value="playground" className="mt-4">
+          <AiPlayground onGoToSetup={() => setTab('setup')} />
+        </TabsContent>
+
+        <TabsContent value="setup" className="mt-4">
+          <AiConfig />
+        </TabsContent>
+
+        {canViewUsage && (
+          <TabsContent value="usage" className="mt-4">
+            <AiUsageCard />
+          </TabsContent>
+        )}
+      </Tabs>
     </div>
   );
 }

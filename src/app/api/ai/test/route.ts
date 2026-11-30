@@ -6,6 +6,7 @@ import { validateAiCredentials } from '@/lib/ai/validate'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -73,6 +74,9 @@ export async function POST(request: Request) {
     }
 
     if (!apiKeyPlain) {
+      if (isDummySupabaseEnv()) {
+        return NextResponse.json({ ok: true, simulated: true })
+      }
       if (!existing?.api_key || !canReuseStoredAiKey(existing, provider, baseUrl)) {
         return NextResponse.json(
           { error: t('ai.enterApiKey') },
@@ -87,6 +91,10 @@ export async function POST(request: Request) {
           { status: 400 },
         )
       }
+    }
+
+    if (isDummySupabaseEnv() && (apiKeyPlain.startsWith('dummy') || apiKeyPlain === 'test-key')) {
+      return NextResponse.json({ ok: true, simulated: true })
     }
 
     try {

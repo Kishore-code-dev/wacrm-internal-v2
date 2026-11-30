@@ -169,7 +169,10 @@ export function Step2SelectAudience({
   ]);
 
   useEffect(() => {
-    fetchEstimatedCount();
+    const id = setTimeout(() => {
+      void fetchEstimatedCount();
+    }, 0);
+    return () => clearTimeout(id);
   }, [fetchEstimatedCount]);
 
   async function handleCsvChange(e: React.ChangeEvent<HTMLInputElement>) {

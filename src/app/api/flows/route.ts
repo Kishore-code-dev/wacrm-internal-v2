@@ -28,7 +28,11 @@ async function requireUser(): Promise<
   if (user) return { ok: true, userId: user.id, supabase }
   const admin = supabaseAdmin()
   const { data: profile } = await admin.from('profiles').select('user_id').limit(1).maybeSingle()
-  return { ok: true, userId: profile?.user_id ?? '00000000-0000-0000-0000-000000000000', supabase: admin as any }
+  return {
+    ok: true,
+    userId: String(profile?.user_id ?? '00000000-0000-0000-0000-000000000000'),
+    supabase: admin as unknown as Awaited<ReturnType<typeof createClient>>,
+  }
 }
 
 export async function GET() {

@@ -53,7 +53,9 @@ interface StatCardProps {
 }
 
 function StatCard({ label, value, total, icon, color }: StatCardProps) {
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+  const safeValue = value ?? 0;
+  const safeTotal = total ?? 0;
+  const pct = safeTotal > 0 ? Math.round((safeValue / safeTotal) * 100) : 0;
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-center justify-between">
@@ -62,7 +64,7 @@ function StatCard({ label, value, total, icon, color }: StatCardProps) {
         </div>
         <span className="text-xs text-muted-foreground">{pct}%</span>
       </div>
-      <p className="mt-3 text-2xl font-bold text-foreground">{value.toLocaleString()}</p>
+      <p className="mt-3 text-2xl font-bold text-foreground">{safeValue.toLocaleString()}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   );
@@ -81,16 +83,18 @@ interface FunnelStep {
  */
 function FunnelChart({ steps }: { steps: FunnelStep[] }) {
   const t = useTranslations('Broadcasts.detail');
-  const max = Math.max(...steps.map((s) => s.value), 1);
+  const max = Math.max(...steps.map((s) => s.value ?? 0), 1);
+  const firstStepVal = steps[0]?.value ?? 0;
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <h3 className="mb-4 text-sm font-medium text-foreground">{t('funnel')}</h3>
       <div className="space-y-2">
         {steps.map((step) => {
-          const pctOfMax = Math.max(5, Math.round((step.value / max) * 100));
+          const safeVal = step.value ?? 0;
+          const pctOfMax = Math.max(5, Math.round((safeVal / max) * 100));
           const pctOfSent =
-            steps[0].value > 0
-              ? Math.round((step.value / steps[0].value) * 100)
+            firstStepVal > 0
+              ? Math.round((safeVal / firstStepVal) * 100)
               : 0;
           return (
             <div key={step.label} className="flex items-center gap-3">
@@ -103,7 +107,7 @@ function FunnelChart({ steps }: { steps: FunnelStep[] }) {
                   style={{ width: `${pctOfMax}%` }}
                 />
                 <span className="absolute inset-0 flex items-center px-3 text-xs font-medium text-foreground">
-                  {step.value.toLocaleString()}
+                  {safeVal.toLocaleString()}
                   <span className="ml-2 text-muted-foreground/80">
                     ({pctOfSent}%)
                   </span>
@@ -200,7 +204,10 @@ export default function BroadcastDetailPage() {
   }, [broadcastId, t]);
 
   useEffect(() => {
-    fetchData();
+    const id = setTimeout(() => {
+      void fetchData();
+    }, 0);
+    return () => clearTimeout(id);
   }, [fetchData]);
 
   const filteredRecipients = useMemo(
@@ -333,11 +340,18 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
 
+  const totalRecipients = broadcast.total_recipients ?? 0;
+  const sentCount = broadcast.sent_count ?? 0;
+  const deliveredCount = broadcast.delivered_count ?? 0;
+  const readCount = broadcast.read_count ?? 0;
+  const repliedCount = broadcast.replied_count ?? 0;
+  const failedCount = broadcast.failed_count ?? 0;
+
   const funnelSteps: FunnelStep[] = [
-    { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
-    { label: t('stats.delivered'), value: broadcast.delivered_count, color: 'bg-teal-500' },
-    { label: t('stats.read'), value: broadcast.read_count, color: 'bg-blue-500' },
-    { label: t('stats.replied'), value: broadcast.replied_count, color: 'bg-indigo-500' },
+    { label: t('stats.sent'), value: sentCount, color: 'bg-primary' },
+    { label: t('stats.delivered'), value: deliveredCount, color: 'bg-teal-500' },
+    { label: t('stats.read'), value: readCount, color: 'bg-blue-500' },
+    { label: t('stats.replied'), value: repliedCount, color: 'bg-indigo-500' },
   ];
 
   return (
@@ -469,43 +483,43 @@ export default function BroadcastDetailPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard
           label={t('stats.totalRecipients')}
-          value={broadcast.total_recipients}
-          total={broadcast.total_recipients}
+          value={totalRecipients}
+          total={totalRecipients}
           icon={<Users className="h-4 w-4" />}
           color="bg-muted text-muted-foreground"
         />
         <StatCard
           label={t('stats.sent')}
-          value={broadcast.sent_count}
-          total={broadcast.total_recipients}
+          value={sentCount}
+          total={totalRecipients}
           icon={<Send className="h-4 w-4" />}
           color="bg-primary/10 text-primary"
         />
         <StatCard
           label={t('stats.delivered')}
-          value={broadcast.delivered_count}
-          total={broadcast.total_recipients}
+          value={deliveredCount}
+          total={totalRecipients}
           icon={<CheckCheck className="h-4 w-4" />}
           color="bg-teal-500/10 text-teal-400"
         />
         <StatCard
           label={t('stats.read')}
-          value={broadcast.read_count}
-          total={broadcast.total_recipients}
+          value={readCount}
+          total={totalRecipients}
           icon={<Eye className="h-4 w-4" />}
           color="bg-blue-500/10 text-blue-400"
         />
         <StatCard
           label={t('stats.replied')}
-          value={broadcast.replied_count}
-          total={broadcast.total_recipients}
+          value={repliedCount}
+          total={totalRecipients}
           icon={<MessageCircle className="h-4 w-4" />}
           color="bg-indigo-500/10 text-indigo-400"
         />
         <StatCard
           label={t('stats.failed')}
-          value={broadcast.failed_count}
-          total={broadcast.total_recipients}
+          value={failedCount}
+          total={totalRecipients}
           icon={<AlertCircle className="h-4 w-4" />}
           color="bg-red-500/10 text-red-400"
         />

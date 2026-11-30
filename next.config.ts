@@ -25,7 +25,6 @@ const SECURITY_HEADERS = [
     value: "max-age=63072000; includeSubDomains; preload",
   },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     // Microphone is allowed for same-origin (`self`) so the inbox
@@ -56,7 +55,6 @@ const SECURITY_HEADERS = [
       // Supabase REST + realtime (WSS). All Meta API calls happen
       // server-side, so graph.facebook.com does not belong here.
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-      "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
     ].join("; "),
@@ -73,13 +71,17 @@ const nextConfig: NextConfig = {
       "@app-messages": `./messages/${APP_LOCALE}.json`,
     },
   },
-  // Emit a self-contained server bundle (.next/standalone) so the
-  // Docker image can run without node_modules or the Next CLI.
-  // Harmless outside Docker: `next start` keeps working as before.
+  // Emit a self-contained server bundle (.next/standalone) in production
+  // so Docker can run without node_modules or the Next CLI.
   output: "standalone",
   experimental: {
-    turbopackPluginRuntimeStrategy: "workerThreads",
-    cpus: 4,
+    optimizePackageImports: [
+      "recharts",
+      "@xyflow/react",
+      "@base-ui/react",
+      "date-fns",
+      "lucide-react",
+    ],
   },
   // Stop `next dev` from overwriting the repo's hand-written AGENTS.md.
   agentRules: false,
@@ -130,6 +132,7 @@ const nextConfig: NextConfig = {
    * has no effect on a production build.
    */
   allowedDevOrigins: [
+    "*.run.app",
     "*.ngrok-free.app",
     "*.ngrok.app",
     "*.ngrok.io",

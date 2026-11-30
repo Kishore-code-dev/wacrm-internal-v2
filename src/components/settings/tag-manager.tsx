@@ -59,11 +59,14 @@ export function TagManager() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user || !accountId) {
-      setLoading(false);
-      return;
-    }
-    fetchTags(accountId);
+    const id = setTimeout(() => {
+      if (!user || !accountId) {
+        setLoading(false);
+        return;
+      }
+      void fetchTags(accountId);
+    }, 0);
+    return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user?.id, accountId]);
 

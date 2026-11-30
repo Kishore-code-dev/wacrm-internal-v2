@@ -321,15 +321,22 @@ export function Step3Personalize({
                     </label>
                     <Select
                       value={mapping.type}
-                      onValueChange={(val) =>
+                      onValueChange={(val) => {
+                        if (!val) return;
                         updateVariable(key, {
                           type: val as VariableType,
                           value: '',
-                        })
-                      }
+                        });
+                      }}
                     >
                       <SelectTrigger className="w-full border-border bg-muted text-foreground">
-                        <SelectValue />
+                        <SelectValue>
+                          {mapping.type === 'static'
+                            ? t('personalize.typeStatic')
+                            : mapping.type === 'field'
+                              ? t('personalize.typeContact')
+                              : t('personalize.typeCustom')}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent className="border-border bg-popover">
                         <SelectItem value="static">{t('personalize.typeStatic')}</SelectItem>
@@ -357,12 +364,22 @@ export function Step3Personalize({
                     ) : mapping.type === 'field' ? (
                       <Select
                         value={mapping.value || undefined}
-                        onValueChange={(val) =>
-                          updateVariable(key, { value: val || '' })
-                        }
+                        onValueChange={(val) => {
+                          if (val === null) return;
+                          updateVariable(key, { value: val || '' });
+                        }}
                       >
                         <SelectTrigger className="w-full border-border bg-muted text-foreground">
-                          <SelectValue placeholder={t('personalize.selectContactField')} />
+                          <SelectValue placeholder={t('personalize.selectContactField')}>
+                            {mapping.value
+                              ? (() => {
+                                  const matched = contactFields.find((f) => f.value === mapping.value);
+                                  return matched
+                                    ? t(`personalize.fieldMap.${matched.labelKey}`)
+                                    : mapping.value;
+                                })()
+                              : undefined}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-border bg-popover">
                           {contactFields.map((field) => (
@@ -375,9 +392,10 @@ export function Step3Personalize({
                     ) : (
                       <Select
                         value={mapping.value || undefined}
-                        onValueChange={(val) =>
-                          updateVariable(key, { value: val || '' })
-                        }
+                        onValueChange={(val) => {
+                          if (val === null) return;
+                          updateVariable(key, { value: val || '' });
+                        }}
                       >
                         <SelectTrigger className="w-full border-border bg-muted text-foreground">
                           <SelectValue
@@ -388,7 +406,12 @@ export function Step3Personalize({
                                   ? t('personalize.noCustomFields')
                                   : t('personalize.selectCustomField')
                             }
-                          />
+                          >
+                            {mapping.value
+                              ? customFields.find((f) => f.id === mapping.value)?.field_name ??
+                                mapping.value
+                              : undefined}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-border bg-popover">
                           {customFields.map((f) => (

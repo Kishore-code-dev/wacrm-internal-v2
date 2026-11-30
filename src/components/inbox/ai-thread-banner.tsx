@@ -1,12 +1,21 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Sparkles, Hand, Undo2, Loader2 } from "lucide-react";
+import { Sparkles, Hand, Undo2, Loader2, Target, ArrowDownLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchAiAccountStatus } from "@/lib/ai/account-status-cache";
+
+interface LeadAnalysisView {
+  intent: string;
+  score: number;
+  urgency: string;
+  summary: string;
+  recommendedAction: string;
+  suggestedReply: string;
+}
 
 interface AiThreadBannerProps {
   conversationId: string;
@@ -20,22 +29,15 @@ interface AiThreadBannerProps {
   /** The acting agent — "Take over" assigns the thread to them. */
   currentUserId?: string | null;
   /** Called after a successful toggle so the parent can patch its local
-   *  conversation state (the realtime UPDATE also arrives, but this keeps
-   *  the banner instant). */
+   *  conversation state. */
   onChange?: (patch: {
     ai_autoreply_disabled: boolean;
     assigned_agent_id?: string | null;
   }) => void;
+  /** Drops an AI-suggested reply directly into the chat composer. */
+  onApplySuggestedReply?: (replyText: string) => void;
 }
 
-/**
- * Inbox banner that surfaces + controls the AI auto-reply bot per
- * conversation:
- *   - bot active here → "AI is replying automatically" + [Take over]
- *   - bot paused here → the handoff note (if any) + [Resume AI]
- * Renders nothing when the account has no auto-reply configured, or when
- * the bot is active but a human already owns the thread (nothing to do).
- */
 export function AiThreadBanner({
   conversationId,
   disabled,
@@ -43,16 +45,22 @@ export function AiThreadBanner({
   assignedAgentId,
   currentUserId,
   onChange,
+  onApplySuggestedReply,
 }: AiThreadBannerProps) {
   const t = useTranslations("Inbox.aiBanner");
   const { accountId } = useAuth();
   const [autoReplyOn, setAutoReplyOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  // Optimistic local mirror of the pause flag so the banner flips
-  // instantly on click; re-seeds whenever the thread (or its server
-  // state via realtime) changes.
+  const [analyzingLead, setAnalyzingLead] = useState(false);
+  const [leadAnalysis, setLeadAnalysis] = useState<LeadAnalysisView | null>(null);
+
   const [paused, setPaused] = useState(disabled);
-  useEffect(() => setPaused(disabled), [conversationId, disabled]);
+  useEffect(() => {
+    queueMicrotask(() => {
+      setPaused(disabled);
+      setLeadAnalysis(null);
+    });
+  }, [conversationId, disabled]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -64,33 +72,29 @@ export function AiThreadBanner({
   }, [accountId]);
 
   const toggle = useCallback(
-    async (paused: boolean) => {
+    async (nextPaused: boolean) => {
       setBusy(true);
       try {
         const res = await fetch(`/api/ai/autoreply/${conversationId}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          // "Take over" also assigns the thread to the acting agent.
-          body: JSON.stringify({ paused, assign_to_me: paused }),
+          body: JSON.stringify({ paused: nextPaused, assign_to_me: nextPaused }),
         });
         if (!res.ok) {
           const j = await res.json().catch(() => ({}));
           toast.error(j?.error ?? t("updateError"));
           return;
         }
-        setPaused(paused);
+        setPaused(nextPaused);
         onChange?.({
-          ai_autoreply_disabled: paused,
-          // Take over assigns to the acting agent; resume releases only
-          // the caller's own assignment. The realtime UPDATE reconciles
-          // the exact value either way.
-          ...(paused
+          ai_autoreply_disabled: nextPaused,
+          ...(nextPaused
             ? currentUserId
               ? { assigned_agent_id: currentUserId }
               : {}
             : { assigned_agent_id: null }),
         });
-        toast.success(paused ? t("tookOver") : t("resumed"));
+        toast.success(nextPaused ? t("tookOver") : t("resumed"));
       } catch {
         toast.error(t("networkError"));
       } finally {
@@ -100,44 +104,102 @@ export function AiThreadBanner({
     [conversationId, currentUserId, onChange, t],
   );
 
-  // Account has no auto-reply → nothing to show. (Still loading → nothing.)
-  if (!autoReplyOn) return null;
+  const analyzeLead = useCallback(async () => {
+    if (analyzingLead) return;
+    setAnalyzingLead(true);
+    try {
+      const res = await fetch("/api/leads/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: conversationId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json?.error || "Lead analysis failed");
+        return;
+      }
+      if (json.analysis) {
+        setLeadAnalysis(json.analysis as LeadAnalysisView);
+        toast.success(
+          `Lead scored ${json.analysis.score}/100 (${json.analysis.intent})`
+        );
+      }
+    } catch {
+      toast.error(t("networkError"));
+    } finally {
+      setAnalyzingLead(false);
+    }
+  }, [analyzingLead, conversationId, t]);
 
-  // Paused here (a human took over, or the model handed off).
-  if (paused) {
-    return (
-      <Banner tone="muted">
-        <div className="min-w-0 flex-1">
-          <p className="font-medium text-foreground">{t("pausedTitle")}</p>
-          {handoffSummary && (
-            <p className="truncate text-muted-foreground" title={handoffSummary}>
-              {handoffSummary}
-            </p>
-          )}
-        </div>
-        <BannerButton onClick={() => toggle(false)} busy={busy} icon={Undo2}>
-          {t("resume")}
-        </BannerButton>
-      </Banner>
-    );
-  }
+  const showAutoReplyBanner = Boolean(autoReplyOn) && (paused || !assignedAgentId);
 
-  // Active, but a human already owns it → the bot won't fire; no banner.
-  if (assignedAgentId) return null;
-
-  // Active on this thread.
   return (
-    <Banner tone="primary">
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
-        <span className="truncate font-medium text-foreground">
-          {t("activeText")}
-        </span>
+    <div className="flex flex-col">
+      {showAutoReplyBanner && (
+        paused ? (
+          <Banner tone="muted">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-foreground">{t("pausedTitle")}</p>
+              {handoffSummary && (
+                <p className="truncate text-muted-foreground" title={handoffSummary}>
+                  {handoffSummary}
+                </p>
+              )}
+            </div>
+            <BannerButton onClick={() => toggle(false)} busy={busy} icon={Undo2}>
+              {t("resume")}
+            </BannerButton>
+          </Banner>
+        ) : (
+          <Banner tone="primary">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+              <span className="truncate font-medium text-foreground">
+                {t("activeText")}
+              </span>
+            </div>
+            <BannerButton onClick={() => toggle(true)} busy={busy} icon={Hand}>
+              {t("takeOver")}
+            </BannerButton>
+          </Banner>
+        )
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs sm:px-4">
+        {leadAnalysis ? (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums">
+              <Target className="h-3 w-3" />
+              {leadAnalysis.score}/100 · {leadAnalysis.intent} · {leadAnalysis.urgency}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-white/80" title={leadAnalysis.summary}>
+              {leadAnalysis.summary}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 text-white/70">
+            <Target className="h-3.5 w-3.5 text-emerald-300" />
+            <span>AI Lead Intelligence ready for this conversation</span>
+          </div>
+        )}
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {leadAnalysis?.suggestedReply && onApplySuggestedReply && (
+            <button
+              type="button"
+              onClick={() => onApplySuggestedReply(leadAnalysis.suggestedReply)}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/30"
+            >
+              <ArrowDownLeft className="h-3 w-3" />
+              Use suggested reply
+            </button>
+          )}
+          <BannerButton onClick={analyzeLead} busy={analyzingLead} icon={Target}>
+            {leadAnalysis ? "Re-analyze Lead" : "Analyze Lead"}
+          </BannerButton>
+        </div>
       </div>
-      <BannerButton onClick={() => toggle(true)} busy={busy} icon={Hand}>
-        {t("takeOver")}
-      </BannerButton>
-    </Banner>
+    </div>
   );
 }
 

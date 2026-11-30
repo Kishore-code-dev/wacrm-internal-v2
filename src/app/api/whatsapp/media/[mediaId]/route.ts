@@ -29,7 +29,11 @@ export async function GET(
       error: authError,
     } = await supabase.auth.getUser()
 
-    const limit = checkRateLimit(`whatsapp-media:${(user as any).id}`, RATE_LIMITS.whatsappMedia)
+    if (authError || !user) {
+      return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
+    }
+
+    const limit = checkRateLimit(`whatsapp-media:${user.id}`, RATE_LIMITS.whatsappMedia)
     if (!limit.success) return rateLimitResponse(limit)
 
     // Resolve the caller's account_id — whatsapp_config is one-per-
@@ -39,7 +43,7 @@ export async function GET(
     const { data: profile } = await supabase
       .from('profiles')
       .select('account_id')
-      .eq('user_id', (user as any).id)
+      .eq('user_id', user.id)
       .maybeSingle()
     const accountId = profile?.account_id as string | undefined
     if (!accountId) {

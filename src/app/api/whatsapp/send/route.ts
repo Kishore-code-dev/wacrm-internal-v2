@@ -52,6 +52,7 @@ export async function POST(request: Request) {
       // yet (Contact detail → Send template) — we find-or-create one below.
       conversation_id: conversationIdInput,
       contact_id,
+      channel: requestedChannelRaw,
       message_type,
       content_text,
       media_url,
@@ -63,6 +64,11 @@ export async function POST(request: Request) {
       interactive_payload,
       reply_to_message_id,
     } = body
+
+    const requestedChannel: 'whatsapp' | 'instagram' | 'facebook' =
+      requestedChannelRaw === 'instagram' || requestedChannelRaw === 'facebook'
+        ? requestedChannelRaw
+        : 'whatsapp'
 
     if ((!conversationIdInput && !contact_id) || !message_type) {
       return NextResponse.json(
@@ -118,7 +124,7 @@ export async function POST(request: Request) {
       // caller can't open a conversation against someone else's contact.
       const { data: contactRow, error: contactErr } = await supabase
         .from('contacts')
-        .select('id')
+        .select('id, phone, ig_user_id, fb_user_id')
         .eq('id', contact_id)
         .eq('account_id', accountId)
         .maybeSingle()
@@ -130,11 +136,20 @@ export async function POST(request: Request) {
         )
       }
 
+      const externalIdHint =
+        requestedChannel === 'instagram'
+          ? (contactRow.ig_user_id as string | null) ?? (contactRow.phone as string | null)
+          : requestedChannel === 'facebook'
+            ? (contactRow.fb_user_id as string | null) ?? (contactRow.phone as string | null)
+            : (contactRow.phone as string | null)
+
       const resolved = await findOrCreateConversation(
         supabase,
         accountId,
         userId,
-        contact_id
+        contact_id,
+        requestedChannel,
+        externalIdHint,
       )
       if (!resolved) {
         return NextResponse.json(
@@ -174,6 +189,7 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
+        conversation_id: conversationId,
         message_id: result.messageId,
         whatsapp_message_id: result.whatsappMessageId,
       })
@@ -208,6 +224,8 @@ async function findOrCreateConversation(
   accountId: string,
   userId: string,
   contactId: string,
+  channel: 'whatsapp' | 'instagram' | 'facebook' = 'whatsapp',
+  channelExternalId?: string | null,
 ): Promise<string | null> {
   const findExisting = async () => {
     const { data } = await supabase
@@ -215,6 +233,8 @@ async function findOrCreateConversation(
       .select('id')
       .eq('account_id', accountId)
       .eq('contact_id', contactId)
+      .eq('channel', channel)
+      .limit(1)
       .maybeSingle()
     return data?.id ?? null
   }
@@ -228,6 +248,8 @@ async function findOrCreateConversation(
       account_id: accountId,
       user_id: userId,
       contact_id: contactId,
+      channel,
+      ...(channelExternalId ? { channel_external_id: channelExternalId } : {}),
     })
     .select('id')
     .single()

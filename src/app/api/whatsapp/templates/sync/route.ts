@@ -9,6 +9,7 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -166,6 +167,22 @@ export async function POST() {
         },
         { status: 400 },
       )
+    }
+
+    if (isDummySupabaseEnv()) {
+      const { count } = await supabase
+        .from('message_templates')
+        .select('id', { count: 'exact', head: true })
+        .eq('account_id', accountId)
+
+      return NextResponse.json({
+        success: true,
+        total: count ?? 0,
+        inserted: 0,
+        updated: 0,
+        errors: [],
+        truncated: false,
+      })
     }
 
     const accessToken = decrypt(config.access_token)

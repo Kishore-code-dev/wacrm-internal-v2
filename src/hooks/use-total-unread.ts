@@ -20,11 +20,8 @@ export function useTotalUnread(): number {
   const unreadIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (isDummySupabaseEnv()) {
-      setTotal(0);
-      return;
-    }
     const supabase = createClient();
+    const isDummy = isDummySupabaseEnv();
     let cancelled = false;
 
     // Initial load. RLS scopes this to the signed-in user automatically —
@@ -44,10 +41,17 @@ export function useTotalUnread(): number {
         return;
       }
       if (cancelled) return;
-      const unreadIds = unreadIdsRef.current;
+      const unreadIds = new Set<string>();
       for (const row of rows) unreadIds.add(row.id);
+      unreadIdsRef.current = unreadIds;
       setTotal(unreadIds.size);
     })();
+
+    if (isDummy) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     const channel = supabase
       .channel("total-unread-realtime")

@@ -1,0 +1,717 @@
+"use client";
+
+import { Suspense, useState, useCallback, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { createClient } from "@/lib/supabase/client";
+import {
+  CONVERSATION_SELECT,
+  normalizeConversation,
+} from "@/lib/inbox/conversations";
+import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
+import { useRealtime } from "@/hooks/use-realtime";
+import { useAuth } from "@/hooks/use-auth";
+import { ConversationList } from "@/components/inbox/conversation-list";
+import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
+import { MessageThread } from "@/components/inbox/message-thread";
+import { ContactSidebar } from "@/components/inbox/contact-sidebar";
+import type { InitialInboxData } from "@/lib/inbox/load-inbox";
+import { WifiOff } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  applyMessageUpdate,
+  applyRealtimeInsert,
+  mergeFetchedPage,
+  prependOlderMessages,
+} from "@/lib/inbox/optimistic-messages";
+import {
+  buildInboxThreadUrl,
+  resolveDeepLinkTarget,
+} from "@/lib/inbox/inbox-selection";
+
+const CONTACT_PANEL_STORAGE_KEY = "wacrm:inbox:contact-panel-open";
+const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 64rem)";
+
+interface InboxClientProps {
+  initialData?: InitialInboxData;
+}
+
+export function InboxClient({ initialData }: InboxClientProps) {
+  return (
+    <Suspense fallback={null}>
+      <InboxClientInner initialData={initialData} />
+    </Suspense>
+  );
+}
+
+function InboxClientInner({ initialData }: InboxClientProps) {
+  const t = useTranslations("Inbox.page");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { accountId } = useAuth();
+  const deepLinkConvId =
+    searchParams.get("c") || searchParams.get("conversationId");
+  const deepLinkContactId = searchParams.get("contactId");
+
+  const initialMatchedConv = initialData
+    ? resolveDeepLinkTarget({
+        conversations: initialData.conversations,
+        convId: initialData.initialConvId,
+        contactId: initialData.initialContactId,
+      })
+    : null;
+
+  const [conversations, setConversations] = useState<Conversation[]>(
+    initialData?.conversations ?? []
+  );
+  const [activeConversation, setActiveConversation] =
+    useState<Conversation | null>(initialMatchedConv);
+  const [activeContact, setActiveContact] = useState<Contact | null>(
+    initialMatchedConv?.contact ?? null
+  );
+  const [messages, setMessages] = useState<Message[]>(
+    initialMatchedConv &&
+      initialData?.initialPreloadConvId === initialMatchedConv.id
+      ? initialData.initialMessages
+      : []
+  );
+  const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
+    initialData ? initialData.whatsappConnected : null
+  );
+  const [resyncToken, setResyncToken] = useState(0);
+
+  const [contactPanelOpen, setContactPanelOpen] = useState(true);
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
+        if (stored !== null) setContactPanelOpen(stored === "true");
+      } catch {
+        // Ignore storage errors
+      }
+    });
+  }, []);
+
+  const [panelFits, setPanelFits] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia(CONTACT_PANEL_MEDIA_QUERY);
+    const apply = () => setPanelFits(mq.matches);
+    apply();
+    mq.addEventListener?.("change", apply);
+    return () => mq.removeEventListener?.("change", apply);
+  }, []);
+
+  const handleToggleContactPanel = useCallback(() => {
+    setContactPanelOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(CONTACT_PANEL_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const autoSelectedForDeepLinkRef = useRef<string | null>(
+    initialMatchedConv ? initialMatchedConv.id : null
+  );
+  const autoSelectedDesktopRef = useRef<boolean>(Boolean(initialMatchedConv));
+  const hydratingConvIdsRef = useRef<Set<string>>(new Set());
+  const openingContactIdRef = useRef<string | null>(null);
+  const skipInitialWaCheckRef = useRef(Boolean(initialData));
+
+  const knownConvIdsRef = useRef<Set<string>>(
+    new Set((initialData?.conversations ?? []).map((c) => c.id))
+  );
+  useEffect(() => {
+    const next = new Set<string>();
+    for (const c of conversations) next.add(c.id);
+    knownConvIdsRef.current = next;
+  }, [conversations]);
+
+  const hydrateConversation = useCallback(async (convId: string) => {
+    if (hydratingConvIdsRef.current.has(convId)) return;
+    hydratingConvIdsRef.current.add(convId);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("conversations")
+        .select(CONVERSATION_SELECT)
+        .eq("id", convId)
+        .maybeSingle();
+      if (error) {
+        console.error("Failed to hydrate conversation:", {
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+          code: error.code,
+        });
+        return;
+      }
+      if (!data) return;
+      const fetched = normalizeConversation(data);
+      setConversations((prev) => {
+        const existing = prev.find((c) => c.id === fetched.id);
+        if (existing) {
+          return prev.map((c) =>
+            c.id === fetched.id
+              ? { ...c, contact: c.contact ?? fetched.contact }
+              : c
+          );
+        }
+        return [fetched, ...prev];
+      });
+    } finally {
+      hydratingConvIdsRef.current.delete(convId);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!accountId) return;
+    if (skipInitialWaCheckRef.current) {
+      skipInitialWaCheckRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    const checkConnection = async () => {
+      try {
+        const supabase = createClient();
+        const { data } = await supabase
+          .from("whatsapp_config")
+          .select("status")
+          .eq("account_id", accountId)
+          .maybeSingle();
+
+        if (!cancelled) {
+          setWhatsappConnected(data?.status === "connected");
+        }
+      } catch (err) {
+        console.error("Failed to check WhatsApp connection:", err);
+      }
+    };
+
+    void checkConnection();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
+
+  const handleMessageEvent = useCallback(
+    (event: { eventType: string; new: Message; old: Partial<Message> }) => {
+      const newMsg = event.new;
+
+      if (event.eventType === "INSERT") {
+        if (
+          activeConversation &&
+          newMsg.conversation_id === activeConversation.id
+        ) {
+          setMessages((prev) => applyRealtimeInsert(prev, newMsg));
+        }
+
+        if (knownConvIdsRef.current.has(newMsg.conversation_id)) {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === newMsg.conversation_id
+                ? {
+                    ...c,
+                    last_message_text: newMsg.content_text ?? "",
+                    last_message_at: newMsg.created_at,
+                    unread_count:
+                      activeConversation?.id === newMsg.conversation_id
+                        ? 0
+                        : c.unread_count + 1,
+                  }
+                : c
+            )
+          );
+        } else {
+          void hydrateConversation(newMsg.conversation_id);
+        }
+      }
+
+      if (event.eventType === "UPDATE") {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === newMsg.id ? { ...m, ...newMsg } : m))
+        );
+      }
+    },
+    [activeConversation, hydrateConversation]
+  );
+
+  const handleConversationEvent = useCallback(
+    (event: {
+      eventType: string;
+      new: Conversation;
+      old: Partial<Conversation>;
+    }) => {
+      const conv = event.new;
+
+      if (event.eventType === "INSERT") {
+        if (!knownConvIdsRef.current.has(conv.id)) {
+          setConversations((prev) => {
+            if (prev.some((c) => c.id === conv.id)) return prev;
+            return [conv, ...prev];
+          });
+          void hydrateConversation(conv.id);
+        }
+      }
+
+      if (event.eventType === "UPDATE") {
+        if (knownConvIdsRef.current.has(conv.id)) {
+          const isActive = activeConversation?.id === conv.id;
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === conv.id
+                ? {
+                    ...c,
+                    ...conv,
+                    unread_count: isActive ? 0 : conv.unread_count,
+                  }
+                : c
+            )
+          );
+        } else {
+          void hydrateConversation(conv.id);
+        }
+
+        if (activeConversation && conv.id === activeConversation.id) {
+          setActiveConversation((prev) =>
+            prev ? { ...prev, ...conv } : prev
+          );
+        }
+      }
+    },
+    [activeConversation, hydrateConversation]
+  );
+
+  const { isConnected } = useRealtime({
+    channelName: "inbox-realtime",
+    onMessageEvent: handleMessageEvent,
+    onConversationEvent: handleConversationEvent,
+    enabled: true,
+  });
+
+  const wasConnectedRef = useRef(false);
+  const initialConnectDoneRef = useRef(false);
+  useEffect(() => {
+    if (isConnected && !wasConnectedRef.current) {
+      if (initialConnectDoneRef.current) {
+        setResyncToken((n) => n + 1);
+      } else {
+        initialConnectDoneRef.current = true;
+      }
+    }
+    wasConnectedRef.current = isConnected;
+  }, [isConnected]);
+
+  useEffect(() => {
+    if (isConnected) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setResyncToken((n) => n + 1);
+      }
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [isConnected]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        setResyncToken((n) => n + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  const handleManualRefresh = useCallback(() => {
+    setResyncToken((n) => n + 1);
+  }, []);
+
+  const activateConversation = useCallback(
+    (conv: Conversation, options?: { syncUrl?: boolean }) => {
+      setActiveConversation(conv);
+      setActiveContact(conv.contact ?? null);
+      const preloaded =
+        initialData?.initialPreloadConvId === conv.id
+          ? initialData.initialMessages
+          : [];
+      setMessages(preloaded);
+      if (conv.unread_count > 0) {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conv.id ? { ...c, unread_count: 0 } : c
+          )
+        );
+      }
+      autoSelectedForDeepLinkRef.current = conv.id;
+      autoSelectedDesktopRef.current = true;
+      if (options?.syncUrl && deepLinkConvId !== conv.id) {
+        router.replace(buildInboxThreadUrl(conv.id), { scroll: false });
+      }
+    },
+    [deepLinkConvId, initialData, router]
+  );
+
+  // Immediately open the top conversation on desktop when SSR loaded the list
+  // without an explicit ?c= / ?contactId= target (no 4-second wait for poll).
+  useEffect(() => {
+    if (
+      activeConversation ||
+      deepLinkConvId ||
+      deepLinkContactId ||
+      autoSelectedDesktopRef.current ||
+      conversations.length === 0 ||
+      typeof window === "undefined" ||
+      window.innerWidth < 1024
+    ) {
+      return;
+    }
+    const first = conversations[0];
+    queueMicrotask(() => {
+      activateConversation(first, { syncUrl: false });
+    });
+  }, [
+    activeConversation,
+    activateConversation,
+    conversations,
+    deepLinkContactId,
+    deepLinkConvId,
+  ]);
+
+  // React to URL deep-link changes (?c=..., ?conversationId=..., or ?contactId=...)
+  // even when InboxClient stays mounted across client navigations.
+  useEffect(() => {
+    if (deepLinkConvId) {
+      if (activeConversation?.id === deepLinkConvId) return;
+      const match = resolveDeepLinkTarget({
+        conversations,
+        convId: deepLinkConvId,
+      });
+      if (match) {
+        queueMicrotask(() => {
+          activateConversation(match, { syncUrl: false });
+        });
+      } else {
+        void hydrateConversation(deepLinkConvId);
+      }
+      return;
+    }
+
+    if (deepLinkContactId) {
+      if (activeConversation?.contact_id === deepLinkContactId) {
+        router.replace(buildInboxThreadUrl(activeConversation.id), {
+          scroll: false,
+        });
+        return;
+      }
+      const match = resolveDeepLinkTarget({
+        conversations,
+        contactId: deepLinkContactId,
+      });
+      if (match) {
+        queueMicrotask(() => {
+          activateConversation(match, { syncUrl: true });
+        });
+        return;
+      }
+
+      if (openingContactIdRef.current === deepLinkContactId) return;
+      openingContactIdRef.current = deepLinkContactId;
+      let cancelled = false;
+
+      (async () => {
+        try {
+          const supabase = createClient();
+          const { data: existingConv } = await supabase
+            .from("conversations")
+            .select(CONVERSATION_SELECT)
+            .eq("contact_id", deepLinkContactId)
+            .order("last_message_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (cancelled) return;
+          if (existingConv) {
+            const normalized = normalizeConversation(existingConv);
+            setConversations((prev) =>
+              prev.some((c) => c.id === normalized.id)
+                ? prev
+                : [normalized, ...prev]
+            );
+            activateConversation(normalized, { syncUrl: true });
+            return;
+          }
+
+          const { data: contactRow } = await supabase
+            .from("contacts")
+            .select("*")
+            .eq("id", deepLinkContactId)
+            .maybeSingle();
+          if (cancelled || !contactRow) return;
+
+          const extId =
+            contactRow.phone_normalized ||
+            contactRow.phone ||
+            contactRow.id;
+          const now = new Date().toISOString();
+          const { data: createdConv } = await supabase
+            .from("conversations")
+            .insert({
+              account_id: contactRow.account_id || accountId || undefined,
+              user_id: contactRow.user_id || undefined,
+              contact_id: contactRow.id,
+              channel: contactRow.primary_channel || "whatsapp",
+              channel_external_id: extId,
+              status: "open",
+              unread_count: 0,
+              last_message_at: now,
+            })
+            .select(CONVERSATION_SELECT)
+            .single();
+
+          if (cancelled || !createdConv) return;
+          const normalized = normalizeConversation(createdConv);
+          setConversations((prev) =>
+            prev.some((c) => c.id === normalized.id)
+              ? prev
+              : [normalized, ...prev]
+          );
+          activateConversation(normalized, { syncUrl: true });
+        } catch (err) {
+          console.error("Failed to open contact conversation:", err);
+        } finally {
+          if (openingContactIdRef.current === deepLinkContactId) {
+            openingContactIdRef.current = null;
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [
+    accountId,
+    activateConversation,
+    activeConversation?.contact_id,
+    activeConversation?.id,
+    conversations,
+    deepLinkContactId,
+    deepLinkConvId,
+    hydrateConversation,
+    router,
+  ]);
+
+  const handleConversationsLoaded = useCallback(
+    (loaded: Conversation[]) => {
+      setConversations(loaded);
+      if (
+        deepLinkConvId &&
+        autoSelectedForDeepLinkRef.current !== deepLinkConvId &&
+        loaded.length > 0
+      ) {
+        autoSelectedForDeepLinkRef.current = deepLinkConvId;
+        autoSelectedDesktopRef.current = true;
+        if (activeConversation?.id === deepLinkConvId) return;
+        const match = resolveDeepLinkTarget({
+          conversations: loaded,
+          convId: deepLinkConvId,
+        });
+        if (match) {
+          activateConversation(match, { syncUrl: false });
+        }
+        return;
+      }
+
+      if (
+        !deepLinkConvId &&
+        !deepLinkContactId &&
+        !autoSelectedDesktopRef.current &&
+        !activeConversation &&
+        loaded.length > 0 &&
+        typeof window !== "undefined" &&
+        window.innerWidth >= 1024
+      ) {
+        activateConversation(loaded[0], { syncUrl: false });
+      }
+    },
+    [
+      deepLinkConvId,
+      deepLinkContactId,
+      activeConversation,
+      activateConversation,
+    ]
+  );
+
+  const handleSelectConversation = useCallback(
+    (conv: Conversation) => {
+      if (activeConversation?.id === conv.id) {
+        if (deepLinkConvId !== conv.id) {
+          router.replace(buildInboxThreadUrl(conv.id), { scroll: false });
+        }
+        return;
+      }
+      activateConversation(conv, { syncUrl: true });
+    },
+    [activeConversation?.id, activateConversation, deepLinkConvId, router]
+  );
+
+  const handleCloseConversation = useCallback(() => {
+    setActiveConversation(null);
+    setActiveContact(null);
+    setMessages([]);
+    autoSelectedForDeepLinkRef.current = null;
+    autoSelectedDesktopRef.current = true;
+    router.replace("/inbox", { scroll: false });
+  }, [router]);
+
+  const handleMessagesLoaded = useCallback(
+    (loaded: Message[], conversationId: string) => {
+      setMessages((prev) => mergeFetchedPage(prev, loaded, conversationId));
+    },
+    []
+  );
+
+  const handleOlderMessagesLoaded = useCallback((older: Message[]) => {
+    setMessages((prev) => prependOlderMessages(prev, older));
+  }, []);
+
+  const handleNewMessage = useCallback((msg: Message) => {
+    setMessages((prev) => {
+      if (prev.some((m) => m.id === msg.id)) return prev;
+      return [...prev, msg];
+    });
+    const preview = msg.content_text ?? `[${msg.content_type}]`;
+    setConversations((prev) => {
+      const updated = prev.map((c) =>
+        c.id === msg.conversation_id
+          ? {
+              ...c,
+              last_message_text: preview,
+              last_message_at: msg.created_at,
+              unread_count: 0,
+            }
+          : c
+      );
+      return updated.slice().sort(
+        (a, b) =>
+          new Date(b.last_message_at || 0).getTime() -
+          new Date(a.last_message_at || 0).getTime()
+      );
+    });
+    setActiveConversation((prev) =>
+      prev && prev.id === msg.conversation_id
+        ? { ...prev, last_message_text: preview, last_message_at: msg.created_at, unread_count: 0 }
+        : prev
+    );
+  }, []);
+
+  const handleUpdateMessage = useCallback(
+    (id: string, updates: Partial<Message>) => {
+      setMessages((prev) => applyMessageUpdate(prev, id, updates));
+    },
+    []
+  );
+
+  const handleStatusChange = useCallback(
+    (conversationId: string, status: ConversationStatus) => {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conversationId ? { ...c, status } : c))
+      );
+      if (activeConversation?.id === conversationId) {
+        setActiveConversation((prev) => (prev ? { ...prev, status } : prev));
+      }
+    },
+    [activeConversation]
+  );
+
+  const handleAssignChange = useCallback(
+    (conversationId: string, assignedAgentId: string | null) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId
+            ? { ...c, assigned_agent_id: assignedAgentId ?? undefined }
+            : c
+        )
+      );
+      if (activeConversation?.id === conversationId) {
+        setActiveConversation((prev) =>
+          prev
+            ? { ...prev, assigned_agent_id: assignedAgentId ?? undefined }
+            : prev
+        );
+      }
+    },
+    [activeConversation]
+  );
+
+  const hasActiveConv = !!activeConversation;
+
+  return (
+    <div className="-m-4 flex h-[calc(100%+2rem)] flex-col overflow-hidden sm:-m-6 sm:h-[calc(100%+3rem)]">
+      {whatsappConnected === false && (
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
+          <WifiOff className="h-4 w-4 text-amber-400" />
+          <p className="text-xs text-amber-400">
+            {t("whatsappNotConnected")}
+          </p>
+        </div>
+      )}
+
+      <div className="flex flex-1 overflow-hidden">
+        <div
+          className={cn(
+            "flex h-full min-w-0 flex-1 lg:flex-none",
+            hasActiveConv ? "hidden lg:flex" : "flex"
+          )}
+        >
+          <ConversationList
+            activeConversationId={activeConversation?.id ?? null}
+            onSelect={handleSelectConversation}
+            conversations={conversations}
+            onConversationsLoaded={handleConversationsLoaded}
+            resyncToken={resyncToken}
+            initialFilter={parseInboxFilter(searchParams.get("filter"))}
+            initialTags={initialData?.tags}
+            initialLoaded={Boolean(initialData)}
+          />
+        </div>
+
+        <div
+          className={cn(
+            "flex h-full min-w-0 flex-1 lg:flex",
+            hasActiveConv ? "flex" : "hidden lg:flex"
+          )}
+        >
+          <MessageThread
+            conversation={activeConversation}
+            contact={activeContact}
+            messages={messages}
+            onMessagesLoaded={handleMessagesLoaded}
+            onOlderMessagesLoaded={handleOlderMessagesLoaded}
+            onNewMessage={handleNewMessage}
+            onUpdateMessage={handleUpdateMessage}
+            onStatusChange={handleStatusChange}
+            onAssignChange={handleAssignChange}
+            onBack={handleCloseConversation}
+            resyncToken={resyncToken}
+            onRefresh={handleManualRefresh}
+            contactPanelOpen={contactPanelOpen}
+            onToggleContactPanel={handleToggleContactPanel}
+          />
+        </div>
+
+        {contactPanelOpen && panelFits && (
+          <div className="hidden lg:block">
+            <ContactSidebar contact={activeContact} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

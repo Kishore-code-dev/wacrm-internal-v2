@@ -13,6 +13,7 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import type { AiProvider } from './types'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -171,7 +172,7 @@ export async function dispatchInboundToAiReply(
       accountId,
       conversationId,
       mode: 'auto_reply',
-      provider: (providerUsed ?? config.provider) as any,
+      provider: (providerUsed ?? config.provider) as AiProvider,
       model: modelUsed ?? config.model,
       usage,
       taskType: 'reply',
