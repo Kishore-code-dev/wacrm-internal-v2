@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'nvidia' && provider !== 'openai_compatible') {
       return bad(t('ai.providerInvalid'))
     }
     const model = typeof body.model === 'string' ? body.model.trim() : ''
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
 
     // Cost optimization fields (migration 062)
     const cheapProviderRaw = typeof body.cheap_provider === 'string' ? body.cheap_provider : null
-    const cheapProvider = cheapProviderRaw === 'openai' || cheapProviderRaw === 'anthropic' || cheapProviderRaw === 'openai_compatible' ? cheapProviderRaw : null
+    const cheapProvider = cheapProviderRaw === 'openai' || cheapProviderRaw === 'anthropic' || cheapProviderRaw === 'nvidia' || cheapProviderRaw === 'openai_compatible' ? cheapProviderRaw : null
     const cheapModel = typeof body.cheap_model === 'string' && body.cheap_model.trim() ? body.cheap_model.trim() : null
     const cheapBaseUrl = typeof body.cheap_base_url === 'string' && body.cheap_base_url.trim() ? body.cheap_base_url.trim() : null
     const rawCheapKey = typeof body.cheap_api_key === 'string' ? body.cheap_api_key.trim() : ''

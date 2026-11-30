@@ -65,6 +65,7 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult 
       result = await generateOpenAi(providerArgs)
       break
     case 'openai_compatible':
+    case 'nvidia':
       result = await generateOpenAiCompatible(providerArgs)
       break
     case 'anthropic':

@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const { supabase, accountId } = await requireRole('admin');
     const body = await request.json().catch(() => ({}));
     const patch: any = {};
-    if ('cheap_provider' in body) patch.cheap_provider = ['openai','anthropic','openai_compatible'].includes(body.cheap_provider) ? body.cheap_provider : null;
+    if ('cheap_provider' in body) patch.cheap_provider = ['openai','anthropic','nvidia','openai_compatible'].includes(body.cheap_provider) ? body.cheap_provider : null;
     if ('cheap_model' in body) patch.cheap_model = typeof body.cheap_model === 'string' && body.cheap_model.trim() ? body.cheap_model.trim() : null;
     if ('cheap_base_url' in body) patch.cheap_base_url = typeof body.cheap_base_url === 'string' && body.cheap_base_url.trim() ? body.cheap_base_url.trim() : null;
     if ('cheap_api_key' in body) {

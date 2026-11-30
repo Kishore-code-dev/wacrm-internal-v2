@@ -3,7 +3,7 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import type { AiConfig } from './types'
 
 interface AiConfigRow {
-  provider: 'openai' | 'anthropic' | 'openai_compatible'
+  provider: 'openai' | 'anthropic' | 'openai_compatible' | 'nvidia'
   model: string
   base_url: string | null
   api_key: string
@@ -13,7 +13,7 @@ interface AiConfigRow {
   auto_reply_max_per_conversation: number
   handoff_agent_id: string | null
   embeddings_api_key: string | null
-  cheap_provider: 'openai' | 'anthropic' | 'openai_compatible' | null
+  cheap_provider: 'openai' | 'anthropic' | 'openai_compatible' | 'nvidia' | null
   cheap_model: string | null
   cheap_base_url: string | null
   cheap_api_key: string | null
