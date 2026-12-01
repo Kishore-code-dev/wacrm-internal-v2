@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.HttpLogging;
+using WACRM.Api.Compatibility;
 using WACRM.Api.Infrastructure;
 using WACRM.Api.Middleware;
 using WACRM.Application.Common;
@@ -52,9 +53,6 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "wacrm
 
 app.MapHealthChecks("/health");
 
-// Compatibility shell - preserve existing frontend contract shape during migration.
-app.MapGet("/api/auth/me", () => Results.Json(new { error = "Not authenticated" }, statusCode: StatusCodes.Status401Unauthorized))
-   .WithName("AuthMeCompat")
-   .WithTags("Compatibility");
+app.MapCompatibilityEndpoints();
 
 app.Run();
