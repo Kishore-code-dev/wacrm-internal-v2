@@ -1,0 +1,6 @@
+@WACRM.Api_HostAddress = http://localhost:5284
+
+GET {{WACRM.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

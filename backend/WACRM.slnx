@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WACRM.Api/WACRM.Api.csproj" />
+    <Project Path="src/WACRM.Application/WACRM.Application.csproj" />
+    <Project Path="src/WACRM.Contracts/WACRM.Contracts.csproj" />
+    <Project Path="src/WACRM.Domain/WACRM.Domain.csproj" />
+    <Project Path="src/WACRM.Infrastructure/WACRM.Infrastructure.csproj" />
+    <Project Path="src/WACRM.Integrations/WACRM.Integrations.csproj" />
+    <Project Path="src/WACRM.Persistence/WACRM.Persistence.csproj" />
+    <Project Path="src/WACRM.Workers/WACRM.Workers.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WACRM.ArchitectureTests/WACRM.ArchitectureTests.csproj" />
+    <Project Path="tests/WACRM.IntegrationTests/WACRM.IntegrationTests.csproj" />
+    <Project Path="tests/WACRM.SecurityTests/WACRM.SecurityTests.csproj" />
+    <Project Path="tests/WACRM.UnitTests/WACRM.UnitTests.csproj" />
+  </Folder>
+</Solution>

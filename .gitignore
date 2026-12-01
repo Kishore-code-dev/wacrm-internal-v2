@@ -45,3 +45,11 @@ next-env.d.ts
 
 # supabase
 supabase/.temp/
+
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+backend/**/appsettings.Development.json

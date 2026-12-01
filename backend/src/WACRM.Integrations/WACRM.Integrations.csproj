@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\WACRM.Application\WACRM.Application.csproj" />
+    <ProjectReference Include="..\WACRM.Domain\WACRM.Domain.csproj" />
+    <ProjectReference Include="..\WACRM.Contracts\WACRM.Contracts.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
