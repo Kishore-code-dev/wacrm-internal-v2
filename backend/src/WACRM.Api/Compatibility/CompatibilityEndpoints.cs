@@ -36,6 +36,22 @@ public static class CompatibilityEndpoints
         content.MapGet("/assets", () => Results.Problem("Content assets endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
             .WithName("ContentAssetsCompat");
 
+        var contacts = app.MapGroup("/api/v1/contacts").WithTags("Compatibility.Contacts");
+        contacts.MapGet("/", () => Results.Problem("Contacts endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("ContactsListCompat");
+
+        var conversations = app.MapGroup("/api/v1/conversations").WithTags("Compatibility.Conversations");
+        conversations.MapGet("/", () => Results.Problem("Conversations endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("ConversationsListCompat");
+
+        var automations = app.MapGroup("/api/automations").WithTags("Compatibility.Automations");
+        automations.MapGet("/", () => Results.Problem("Automations endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("AutomationsListCompat");
+
+        var flows = app.MapGroup("/api/flows").WithTags("Compatibility.Flows");
+        flows.MapGet("/", () => Results.Problem("Flows endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("FlowsListCompat");
+
         return app;
     }
 }
