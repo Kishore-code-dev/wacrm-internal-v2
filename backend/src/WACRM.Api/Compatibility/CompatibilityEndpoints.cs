@@ -52,6 +52,20 @@ public static class CompatibilityEndpoints
         flows.MapGet("/", () => Results.Problem("Flows endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
             .WithName("FlowsListCompat");
 
+        var broadcasts = app.MapGroup("/api/whatsapp/broadcast").WithTags("Compatibility.Broadcasts");
+        broadcasts.MapPost("/", () => Results.Problem("Broadcast endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("BroadcastCreateCompat");
+
+        var webhooks = app.MapGroup("/api/whatsapp/webhook").WithTags("Compatibility.Webhooks");
+        webhooks.MapGet("/", () => Results.Problem("WhatsApp webhook verification not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("WhatsAppWebhookVerifyCompat");
+        webhooks.MapPost("/", () => Results.Problem("WhatsApp webhook processing not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("WhatsAppWebhookReceiveCompat");
+
+        var templates = app.MapGroup("/api/whatsapp/templates").WithTags("Compatibility.Templates");
+        templates.MapGet("/sync", () => Results.Problem("Template sync endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("WhatsAppTemplatesSyncCompat");
+
         return app;
     }
 }
