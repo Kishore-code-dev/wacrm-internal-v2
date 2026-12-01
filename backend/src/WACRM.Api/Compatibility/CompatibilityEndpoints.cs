@@ -66,6 +66,22 @@ public static class CompatibilityEndpoints
         templates.MapGet("/sync", () => Results.Problem("Template sync endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
             .WithName("WhatsAppTemplatesSyncCompat");
 
+        var v1 = app.MapGroup("/api/v1").WithTags("Compatibility.V1");
+        v1.MapGet("/messages", () => Results.Problem("Messages endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("V1MessagesCompat");
+        v1.MapGet("/broadcasts", () => Results.Problem("Broadcasts endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("V1BroadcastsCompat");
+        v1.MapGet("/me", () => Results.Problem("V1 me endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("V1MeCompat");
+
+        var contentPublish = app.MapGroup("/api/content/publish").WithTags("Compatibility.Content");
+        contentPublish.MapPost("/", () => Results.Problem("Content publish endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("ContentPublishCompat");
+
+        var aiTest = app.MapGroup("/api/ai/test").WithTags("Compatibility.AI");
+        aiTest.MapPost("/", () => Results.Problem("AI test endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("AiTestCompat");
+
         return app;
     }
 }
