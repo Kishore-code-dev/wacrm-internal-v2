@@ -14,12 +14,15 @@ public static class DependencyInjection
             throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required.");
         }
 
-        var serverVersion = ServerVersion.AutoDetect(connectionString);
+        var configuredVersion = configuration["Database:MySqlVersion"];
+        var serverVersion = ServerVersion.Parse(string.IsNullOrWhiteSpace(configuredVersion) ? "8.0.44-mysql" : configuredVersion);
+
         services.AddDbContext<WacrmDbContext>(options =>
         {
             options.UseMySql(connectionString, serverVersion, mySql =>
             {
                 mySql.MigrationsAssembly(typeof(WacrmDbContext).Assembly.FullName);
+                mySql.EnableRetryOnFailure();
             });
         });
 
