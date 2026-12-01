@@ -63,6 +63,7 @@ export async function POST(request: Request) {
       template_message_params,
       interactive_payload,
       reply_to_message_id,
+      is_internal,
     } = body
 
     const requestedChannel: 'whatsapp' | 'instagram' | 'facebook' =
@@ -185,6 +186,7 @@ export async function POST(request: Request) {
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
         senderId: userId,
+        isInternal: Boolean(is_internal),
       })
 
       return NextResponse.json({

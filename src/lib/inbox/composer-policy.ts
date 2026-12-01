@@ -1,4 +1,4 @@
-import type { ChannelType, Conversation, Message } from '@/types';
+import type { ChannelType, ContentType, Conversation, Message } from '@/types';
 
 export interface ComposerSessionState {
   expired: boolean;
@@ -9,6 +9,23 @@ export interface ComposerSessionState {
   remainingLabel: string;
   /** True only when a WhatsApp thread has a customer message older than 24h. */
   needsTemplateOnly: boolean;
+}
+
+export interface ChannelComposerCapabilities {
+  channel: ChannelType;
+  isWidget: boolean;
+  channelLabel: string;
+  supportedContentTypes: ReadonlyArray<ContentType>;
+  supportsTemplates: boolean;
+  supportsInteractive: boolean;
+  supportsImage: boolean;
+  supportsVideo: boolean;
+  supportsDocument: boolean;
+  supportsAudio: boolean;
+  supportsInternalNotes: boolean;
+  policyNote: string;
+  isDisconnected: boolean;
+  disconnectedReason: string | null;
 }
 
 export function isWidgetConversation(
@@ -40,11 +57,98 @@ export function getChannelDisplayLabel(
   }
 }
 
+export function getChannelCapabilities(
+  channel?: ChannelType | null,
+  isWidget = false,
+  connectionStatus?: 'connected' | 'disconnected' | 'error' | null,
+): ChannelComposerCapabilities {
+  const resolvedChannel: ChannelType = channel ?? 'whatsapp';
+  const channelLabel = getChannelDisplayLabel(resolvedChannel, isWidget);
+  const isDisconnected = !isWidget && (connectionStatus === 'disconnected' || connectionStatus === 'error');
+  const disconnectedReason = isDisconnected
+    ? `${channelLabel} account is ${connectionStatus}. Reconnect in Channels to send external replies, or log an Internal Note.`
+    : null;
+
+  if (isWidget) {
+    return {
+      channel: resolvedChannel,
+      isWidget: true,
+      channelLabel,
+      supportedContentTypes: ['text', 'image', 'video', 'document'],
+      supportsTemplates: false,
+      supportsInteractive: false,
+      supportsImage: true,
+      supportsVideo: true,
+      supportsDocument: true,
+      supportsAudio: false,
+      supportsInternalNotes: true,
+      policyNote: 'Website Widget supports live text, image, video, and document replies. Templates are WhatsApp-only.',
+      isDisconnected: false,
+      disconnectedReason: null,
+    };
+  }
+
+  if (resolvedChannel === 'instagram') {
+    return {
+      channel: 'instagram',
+      isWidget: false,
+      channelLabel,
+      supportedContentTypes: ['text', 'image', 'video'],
+      supportsTemplates: false,
+      supportsInteractive: false,
+      supportsImage: true,
+      supportsVideo: true,
+      supportsDocument: false,
+      supportsAudio: false,
+      supportsInternalNotes: true,
+      policyNote: 'Instagram DM supports text, images, and videos within Meta messaging policy windows. Documents and WA templates are unsupported.',
+      isDisconnected,
+      disconnectedReason,
+    };
+  }
+
+  if (resolvedChannel === 'facebook') {
+    return {
+      channel: 'facebook',
+      isWidget: false,
+      channelLabel,
+      supportedContentTypes: ['text', 'image', 'video', 'document', 'audio'],
+      supportsTemplates: false,
+      supportsInteractive: false,
+      supportsImage: true,
+      supportsVideo: true,
+      supportsDocument: true,
+      supportsAudio: true,
+      supportsInternalNotes: true,
+      policyNote: 'Facebook Messenger supports text, image, video, audio, and document attachments under Page messaging policies.',
+      isDisconnected,
+      disconnectedReason,
+    };
+  }
+
+  return {
+    channel: 'whatsapp',
+    isWidget: false,
+    channelLabel,
+    supportedContentTypes: ['text', 'template', 'interactive', 'image', 'video', 'document', 'audio'],
+    supportsTemplates: true,
+    supportsInteractive: true,
+    supportsImage: true,
+    supportsVideo: true,
+    supportsDocument: true,
+    supportsAudio: true,
+    supportsInternalNotes: true,
+    policyNote: 'WhatsApp Cloud API allows freeform text & media within 24h of customer reply; approved templates are required after 24h.',
+    isDisconnected,
+    disconnectedReason,
+  };
+}
+
 export function evaluateComposerSession(args: {
   channel?: ChannelType | null;
   channelExternalId?: string | null;
   channelMetadata?: Record<string, unknown> | null;
-  messages: ReadonlyArray<Pick<Message, 'sender_type' | 'created_at'>>;
+  messages: ReadonlyArray<Pick<Message, 'sender_type' | 'created_at' | 'is_internal'>>;
   now?: Date;
   labels?: {
     expired?: string;
@@ -62,8 +166,6 @@ export function evaluateComposerSession(args: {
   const channelLabel = getChannelDisplayLabel(channel, isWidget);
   const labels = args.labels ?? {};
 
-  // Non-WhatsApp channels (Instagram DM, Facebook Messenger, Website Widget)
-  // never lock behind WhatsApp's 24-hour customer care template window.
   if (isWidget || channel !== 'whatsapp') {
     return {
       expired: false,
@@ -76,17 +178,15 @@ export function evaluateComposerSession(args: {
     };
   }
 
-  // WhatsApp thread: find the most recent inbound customer message.
   let lastCustomerMsg: Pick<Message, 'sender_type' | 'created_at'> | undefined;
   for (let i = args.messages.length - 1; i >= 0; i--) {
-    if (args.messages[i].sender_type === 'customer') {
-      lastCustomerMsg = args.messages[i];
+    const m = args.messages[i];
+    if (!m.is_internal && m.sender_type === 'customer') {
+      lastCustomerMsg = m;
       break;
     }
   }
 
-  // If the thread is empty or only contains outbound agent/bot messages so far,
-  // keep the chat box unlocked instead of locking the agent out.
   if (!lastCustomerMsg) {
     return {
       expired: false,

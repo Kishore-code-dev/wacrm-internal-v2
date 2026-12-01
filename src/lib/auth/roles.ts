@@ -107,3 +107,24 @@ export function canDeleteAccount(role: AccountRole): boolean {
 export function canTransferOwnership(role: AccountRole): boolean {
   return role === "owner";
 }
+
+/** Owner / admin: approve or reject campaigns, AI recommendations, and budget shifts. */
+export function canApproveWorkflows(role: AccountRole): boolean {
+  return hasMinRole(role, "admin");
+}
+
+/** Owner / admin: access Platform Admin governance, plans, quotas, and global audit logs. */
+export function canAccessPlatformAdmin(role: AccountRole): boolean {
+  return hasMinRole(role, "admin");
+}
+
+/** Owner / admin: view full cross-team reports and employee productivity metrics. */
+export function canViewTeamReports(role: AccountRole): boolean {
+  return hasMinRole(role, "admin");
+}
+
+/** Owner / admin / agent: create and update leads, tasks, deals, and segments. */
+export function canOperateCrm(role: AccountRole): boolean {
+  return hasMinRole(role, "agent");
+}
+

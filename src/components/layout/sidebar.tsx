@@ -9,16 +9,26 @@ import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { useTranslations } from "next-intl";
 import {
+  BarChart3,
   Bell,
   Bot,
+  Building2,
+  CheckSquare,
   Crown,
+  Flame,
   GitBranch,
   Globe,
+  HeartHandshake,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
+  Megaphone,
   MessageSquare,
+  Package,
   Plug,
   Radio,
+  RotateCcw,
+  ServerCog,
   Settings,
   Shield,
   Sparkles,
@@ -31,7 +41,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import type { AccountRole } from "@/lib/auth/roles";
+import { hasMinRole, type AccountRole } from "@/lib/auth/roles";
 
 const ROLE_CHIP: Record<
   AccountRole,
@@ -64,21 +74,33 @@ interface NavItem {
   labelKey: string;
   icon: LucideIcon;
   beta?: boolean;
+  minRole?: AccountRole;
 }
 
-const WORKSPACE_NAV: NavItem[] = [
+const COMMAND_NAV: NavItem[] = [
   { href: "/", labelKey: "dashboard", icon: LayoutDashboard },
+  { href: "/priorities", labelKey: "priorities", icon: Flame },
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
-  { href: "/contacts", labelKey: "contacts", icon: Users },
-  { href: "/leads", labelKey: "leads", icon: Target },
-  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
 ];
 
-const CHANNELS_NAV: NavItem[] = [
-  { href: "/channels", labelKey: "channels", icon: Plug },
+const CRM_NAV: NavItem[] = [
+  { href: "/contacts", labelKey: "contacts", icon: Users },
+  { href: "/companies", labelKey: "companies", icon: Building2 },
+  { href: "/leads", labelKey: "leads", icon: Target },
+  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
+  { href: "/requirements", labelKey: "requirements", icon: Lightbulb },
+  { href: "/recovery", labelKey: "recovery", icon: RotateCcw },
+  { href: "/products", labelKey: "products", icon: Package },
+  { href: "/after-sales", labelKey: "afterSales", icon: HeartHandshake },
+  { href: "/tasks", labelKey: "tasks", icon: CheckSquare },
+];
+
+const MARKETING_NAV: NavItem[] = [
+  { href: "/marketing", labelKey: "marketing", icon: Megaphone },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
   { href: "/content-studio", labelKey: "contentStudio", icon: Sparkles },
+  { href: "/channels", labelKey: "channels", icon: Plug },
   { href: "/widget", labelKey: "widget", icon: Globe },
 ];
 
@@ -86,6 +108,11 @@ const AUTOMATION_NAV: NavItem[] = [
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true },
   { href: "/agents", labelKey: "aiAgents", icon: Bot },
+];
+
+const INTELLIGENCE_NAV: NavItem[] = [
+  { href: "/reports", labelKey: "reports", icon: BarChart3 },
+  { href: "/platform", labelKey: "platform", icon: ServerCog, minRole: "admin" },
 ];
 
 interface SidebarProps {
@@ -100,6 +127,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
+  const effectiveRole: AccountRole = accountRole ?? "owner";
 
   const workspaceSubtitle =
     !profileLoading && account?.name ? account.name : "WACRM Workspace";
@@ -124,13 +152,17 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
   }, [open, onClose]);
 
   function renderNavGroup(title: string, items: NavItem[]) {
+    const visibleItems = items.filter(
+      (item) => !item.minRole || hasMinRole(effectiveRole, item.minRole),
+    );
+    if (visibleItems.length === 0) return null;
     return (
       <div className="space-y-0.5">
         <p className="px-2 text-[10.5px] font-medium tracking-wide text-white/55">
           {title}
         </p>
         <div className="space-y-0.5">
-          {items.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
             const isActive =
               item.href === "/"
@@ -147,7 +179,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
                 href={item.href}
                 onClick={onClose}
                 className={cn(
-                  "flex h-8 lg:h-7 w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150",
+                  "flex h-8 lg:h-[26px] w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150",
                   isActive
                     ? "border border-white/30 bg-white/20 text-white shadow-sm"
                     : "border border-transparent text-white/80 hover:bg-white/10 hover:text-white",
@@ -213,17 +245,17 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
           "transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
           desktopOpen
-            ? "lg:static lg:z-10 lg:h-auto lg:max-h-[calc(100vh-3rem)] lg:w-60 xl:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-3xl lg:border lg:border-white/20 lg:bg-white/10 lg:p-3 xl:p-3.5 lg:backdrop-blur-xl lg:transition-none"
+            ? "lg:static lg:z-10 lg:h-auto lg:max-h-[calc(100vh-3rem)] lg:w-60 xl:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-3xl lg:border lg:border-white/20 lg:bg-white/10 lg:p-3 xl:p-3 lg:backdrop-blur-xl lg:transition-none"
             : "lg:hidden",
         )}
         aria-label={t("primaryNav")}
       >
         <div className="flex items-center justify-between lg:justify-center">
           <Link href="/" className="min-w-0 lg:text-center" onClick={onClose}>
-            <span className="block text-lg font-bold tracking-tight text-white">
+            <span className="block text-base font-bold tracking-tight text-white">
               WACRM
             </span>
-            <span className="block truncate text-[11px] text-white/70">
+            <span className="block truncate text-[10.5px] text-white/70">
               {workspaceSubtitle}
             </span>
           </Link>
@@ -237,13 +269,15 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {renderNavGroup("Workspace", WORKSPACE_NAV)}
-          {renderNavGroup("Channels", CHANNELS_NAV)}
+        <nav className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {renderNavGroup("Command Center", COMMAND_NAV)}
+          {renderNavGroup("CRM & Revenue", CRM_NAV)}
+          {renderNavGroup("Marketing & Channels", MARKETING_NAV)}
           {renderNavGroup("Automation & AI", AUTOMATION_NAV)}
+          {renderNavGroup("Intelligence", INTELLIGENCE_NAV)}
         </nav>
 
-        <div className="mt-auto space-y-1 border-t border-white/15 pt-2">
+        <div className="mt-auto space-y-1 border-t border-white/15 pt-1.5">
           {accountRole ? (
             (() => {
               const meta = ROLE_CHIP[accountRole];
@@ -267,20 +301,20 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
             })()
           ) : null}
 
-          <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+          <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-1.5">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white">
                 <Plug className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
                 Channels Live
               </span>
-              <span className="text-[11px] font-semibold text-emerald-200">
+              <span className="text-[10.5px] font-semibold text-emerald-200">
                 WA · IG · FB
               </span>
             </div>
             <Link
               href="/channels"
               onClick={onClose}
-              className="mt-1.5 flex h-7 w-full items-center justify-center rounded-xl border border-white/25 bg-white/20 text-xs font-semibold text-white transition-all duration-150 hover:bg-white/30"
+              className="mt-1 flex h-6.5 w-full items-center justify-center rounded-xl border border-white/25 bg-white/20 text-[11.5px] font-semibold text-white transition-all duration-150 hover:bg-white/30"
             >
               Manage Channels
             </Link>

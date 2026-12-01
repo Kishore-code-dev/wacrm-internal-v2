@@ -8,10 +8,11 @@ import {
   normalizeConversations,
 } from "@/lib/inbox/conversations";
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
-import { getChannelDisplayLabel, isWidgetConversation } from "@/lib/inbox/composer-policy";
+import { isWidgetConversation } from "@/lib/inbox/composer-policy";
+import { ChannelBadge } from "@/components/inbox/channel-badge";
 import { cn } from "@/lib/utils";
 import type { ChannelType, Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X } from "lucide-react";
+import { Search, ChevronDown, X, AlertCircle, RefreshCw, UserCheck, Target } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
@@ -30,12 +31,8 @@ interface ConversationListProps {
   onSelect: (conversation: Conversation) => void;
   conversations: Conversation[];
   onConversationsLoaded: (conversations: Conversation[]) => void;
-  /**
-   * Increment to force the fetch effect below to refire. The parent
-   * bumps this on realtime reconnect / tab visibility → visible so the
-   * list catches up on any events sent while the WS was disconnected
-   * or the tab was throttled. Optional so existing callers keep working.
-   */
+  leadContactIds?: ReadonlySet<string>;
+  assigneeNames?: ReadonlyMap<string, string>;
   resyncToken?: number;
   initialFilter?: InboxFilter;
   initialTags?: Tag[];
@@ -48,34 +45,46 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
   closed: "bg-muted-foreground",
 };
 
+const PRIORITY_TONE: Record<string, string> = {
+  urgent: "border-red-500/35 bg-red-500/15 text-red-300",
+  high: "border-amber-500/35 bg-amber-500/15 text-amber-300",
+};
 
 export function ConversationList({
   activeConversationId,
   onSelect,
   conversations,
   onConversationsLoaded,
+  leadContactIds,
+  assigneeNames,
   resyncToken = 0,
   initialFilter = "all",
   initialTags,
   initialLoaded = false,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
-  
-  const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
-    { label: t("filterAll"), value: "all" },
-    { label: t("filterUnread"), value: "unread" },
-    { label: t("filterWaiting"), value: "waiting" },
-    { label: t("filterUnassigned"), value: "unassigned" },
-    { label: t("filterExpiring"), value: "expiring" },
-    { label: t("filterOpen"), value: "open" },
-    { label: t("filterPending"), value: "pending" },
-    { label: t("filterClosed"), value: "closed" },
-  ], [t]);
+
+  const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(
+    () => [
+      { label: t("filterAll"), value: "all" },
+      { label: t("filterUnread"), value: "unread" },
+      { label: t("filterWaiting"), value: "waiting" },
+      { label: "Assigned", value: "assigned" },
+      { label: t("filterUnassigned"), value: "unassigned" },
+      { label: t("filterExpiring"), value: "expiring" },
+      { label: t("filterOpen"), value: "open" },
+      { label: t("filterPending"), value: "pending" },
+      { label: t("filterClosed"), value: "closed" },
+    ],
+    [t],
+  );
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
   const [selectedChannel, setSelectedChannel] = useState<ChannelType | "widget" | "all">("all");
   const [now, setNow] = useState(() => Date.now());
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -95,7 +104,7 @@ export function ConversationList({
   const skipInitialTagsRef = useRef(Boolean(initialTags));
 
   useEffect(() => {
-    if (skipInitialFetchRef.current && resyncToken === 0) {
+    if (skipInitialFetchRef.current && resyncToken === 0 && retryCount === 0) {
       skipInitialFetchRef.current = false;
       return;
     }
@@ -106,6 +115,7 @@ export function ConversationList({
 
     (async () => {
       try {
+        setFetchError(null);
         const { data, error } = await supabase
           .from("conversations")
           .select(CONVERSATION_SELECT)
@@ -114,18 +124,15 @@ export function ConversationList({
         if (cancelled) return;
 
         if (error) {
-          console.error("Failed to fetch conversations:", {
-            message: error.message,
-            details: error.details,
-            hint: error.hint,
-            code: error.code,
-          });
+          setFetchError(error.message || "Failed to load conversations");
           return;
         }
 
         onConversationsLoadedRef.current(normalizeConversations(data ?? []));
       } catch (err) {
-        console.error("Failed to fetch conversations:", err);
+        if (!cancelled) {
+          setFetchError(err instanceof Error ? err.message : "Network error loading inbox");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -134,7 +141,7 @@ export function ConversationList({
     return () => {
       cancelled = true;
     };
-  }, [resyncToken]);
+  }, [resyncToken, retryCount]);
 
   useEffect(() => {
     if (skipInitialTagsRef.current) {
@@ -156,9 +163,6 @@ export function ConversationList({
     };
   }, []);
 
-  // Company options are derived from the loaded conversations — there's no
-  // separate companies table, and only companies with a live conversation
-  // are worth offering as an inbox filter.
   const companies = useMemo(() => {
     const set = new Set<string>();
     for (const c of conversations) {
@@ -182,20 +186,19 @@ export function ConversationList({
         result = result.filter((c) => isWidgetConversation(c));
       } else if (selectedChannel === "whatsapp") {
         result = result.filter(
-          (c) => (c.channel ?? "whatsapp") === "whatsapp" && !isWidgetConversation(c)
+          (c) => (c.channel ?? "whatsapp") === "whatsapp" && !isWidgetConversation(c),
         );
       } else {
         result = result.filter((c) => c.channel === selectedChannel);
       }
     }
 
-    // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
       result = result.filter((c) =>
         matchesContactFilters(c, {
           tagIds: selectedTagIds,
           company: selectedCompany,
-        })
+        }),
       );
     }
 
@@ -204,8 +207,9 @@ export function ConversationList({
       result = result.filter((c) => {
         const name = c.contact?.name?.toLowerCase() ?? "";
         const phone = c.contact?.phone?.toLowerCase() ?? "";
+        const email = c.contact?.email?.toLowerCase() ?? "";
         const lastMsg = c.last_message_text?.toLowerCase() ?? "";
-        return name.includes(q) || phone.includes(q) || lastMsg.includes(q);
+        return name.includes(q) || phone.includes(q) || email.includes(q) || lastMsg.includes(q);
       });
     }
 
@@ -214,7 +218,7 @@ export function ConversationList({
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
-      prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id],
     );
   }, []);
 
@@ -229,24 +233,21 @@ export function ConversationList({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setSearch(e.target.value);
     },
-    []
+    [],
   );
 
   const handleSelect = useCallback(
     (conv: Conversation) => {
       onSelect(conv);
     },
-    [onSelect]
+    [onSelect],
   );
 
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
   return (
-    // w-full on mobile so the list occupies the whole viewport when it's
-    // the single pane showing; fixed 320px on desktop where it shares the
-    // row with the thread + contact sidebar.
-    <div className="flex h-full w-full flex-col border-r border-white/15 bg-white/[0.04] lg:w-64 xl:w-72 2xl:w-80">
-      {/* Search + Filter */}
+    <div className="flex h-full w-full flex-col border-r border-white/15 bg-white/[0.04] lg:w-72 xl:w-80">
+      {/* Search + Filters */}
       <div className="space-y-2 border-b border-white/15 p-3">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -260,23 +261,18 @@ export function ConversationList({
 
         <div className="flex flex-wrap items-center gap-1">
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
-                {activeFilter?.label ?? t("filterAll")}
-                <ChevronDown className="h-3 w-3" />
+            <DropdownMenuTrigger className="inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+              {activeFilter?.label ?? t("filterAll")}
+              <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="border-border bg-popover"
-            >
+            <DropdownMenuContent align="start" className="border-border bg-popover">
               {FILTER_OPTIONS.map((opt) => (
                 <DropdownMenuItem
                   key={opt.value}
                   onClick={() => setFilter(opt.value)}
                   className={cn(
                     "text-sm",
-                    filter === opt.value
-                      ? "text-primary"
-                      : "text-popover-foreground"
+                    filter === opt.value ? "text-primary" : "text-popover-foreground",
                   )}
                 >
                   {opt.label}
@@ -286,12 +282,16 @@ export function ConversationList({
           </DropdownMenu>
 
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
+            <DropdownMenuTrigger className="inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
               {selectedChannel === "all"
                 ? "All channels"
                 : selectedChannel === "widget"
                   ? "Website Widget"
-                  : selectedChannel}
+                  : selectedChannel === "whatsapp"
+                    ? "WhatsApp"
+                    : selectedChannel === "instagram"
+                      ? "Instagram"
+                      : "Facebook"}
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
@@ -299,13 +299,20 @@ export function ConversationList({
                 <DropdownMenuItem
                   key={ch}
                   onClick={() => setSelectedChannel(ch)}
-                  className={cn("text-sm", selectedChannel === ch ? "text-primary" : "text-popover-foreground")}
+                  className={cn(
+                    "text-sm",
+                    selectedChannel === ch ? "text-primary" : "text-popover-foreground",
+                  )}
                 >
                   {ch === "all"
                     ? "All channels"
                     : ch === "widget"
                       ? "Website Widget"
-                      : ch}
+                      : ch === "whatsapp"
+                        ? "WhatsApp"
+                        : ch === "instagram"
+                          ? "Instagram DM"
+                          : "Facebook Messenger"}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -315,10 +322,10 @@ export function ConversationList({
             <DropdownMenu>
               <DropdownMenuTrigger
                 className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs hover:bg-muted",
                   selectedTagIds.length > 0
                     ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {t("tags")}
@@ -329,23 +336,20 @@ export function ConversationList({
                 )}
                 <ChevronDown className="h-3 w-3" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="max-h-64 w-56 border-border bg-popover"
-              >
-                {tags.map((t) => (
+              <DropdownMenuContent align="start" className="max-h-64 w-56 border-border bg-popover">
+                {tags.map((tg) => (
                   <DropdownMenuCheckboxItem
-                    key={t.id}
-                    checked={selectedTagIds.includes(t.id)}
-                    onCheckedChange={() => toggleTag(t.id)}
+                    key={tg.id}
+                    checked={selectedTagIds.includes(tg.id)}
+                    onCheckedChange={() => toggleTag(tg.id)}
                     className="text-sm text-popover-foreground"
                   >
                     <span className="flex items-center gap-2">
                       <span
                         className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: t.color }}
+                        style={{ backgroundColor: tg.color }}
                       />
-                      <span className="truncate">{t.name}</span>
+                      <span className="truncate">{tg.name}</span>
                     </span>
                   </DropdownMenuCheckboxItem>
                 ))}
@@ -357,26 +361,21 @@ export function ConversationList({
             <DropdownMenu>
               <DropdownMenuTrigger
                 className={cn(
-                  "inline-flex max-w-40 items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "inline-flex h-7 max-w-40 items-center justify-center gap-1 rounded-md px-2 text-xs hover:bg-muted",
                   selectedCompany
                     ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <span className="truncate">{selectedCompany ?? t("company")}</span>
                 <ChevronDown className="h-3 w-3 shrink-0" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="max-h-64 w-56 border-border bg-popover"
-              >
+              <DropdownMenuContent align="start" className="max-h-64 w-56 border-border bg-popover">
                 <DropdownMenuItem
                   onClick={() => setSelectedCompany(null)}
                   className={cn(
                     "text-sm",
-                    selectedCompany === null
-                      ? "text-primary"
-                      : "text-popover-foreground"
+                    selectedCompany === null ? "text-primary" : "text-popover-foreground",
                   )}
                 >
                   {t("allCompanies")}
@@ -387,9 +386,7 @@ export function ConversationList({
                     onClick={() => setSelectedCompany(co)}
                     className={cn(
                       "text-sm",
-                      selectedCompany === co
-                        ? "text-primary"
-                        : "text-popover-foreground"
+                      selectedCompany === co ? "text-primary" : "text-popover-foreground",
                     )}
                   >
                     <span className="truncate">{co}</span>
@@ -438,12 +435,26 @@ export function ConversationList({
         )}
       </div>
 
-      {/* Conversation Items.
-          `min-h-0` is load-bearing: a flex child defaults to
-          min-height:auto, so without it this ScrollArea grows to fit
-          every conversation instead of shrinking to the remaining
-          space — the list then overflows and gets clipped by the
-          parent's overflow-hidden with no scrollbar (issue #229). */}
+      {fetchError && (
+        <div className="flex items-center justify-between gap-2 border-b border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <span className="flex items-center gap-1.5 truncate">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{fetchError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setRetryCount((c) => c + 1);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-red-400/30 px-2 py-0.5 text-[11px] font-medium hover:bg-red-500/20"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Retry
+          </button>
+        </div>
+      )}
+
       <ScrollArea className="min-h-0 flex-1">
         {loading ? (
           <div className="space-y-2 p-3">
@@ -468,6 +479,10 @@ export function ConversationList({
                 key={conv.id}
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
+                hasLead={Boolean(conv.contact_id && leadContactIds?.has(conv.contact_id))}
+                assigneeName={
+                  conv.assigned_agent_id ? assigneeNames?.get(conv.assigned_agent_id) ?? "Assigned" : null
+                }
                 onSelect={handleSelect}
                 t={t}
               />
@@ -482,6 +497,8 @@ export function ConversationList({
 interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
+  hasLead: boolean;
+  assigneeName: string | null;
   onSelect: (conversation: Conversation) => void;
   t: ReturnType<typeof useTranslations>;
 }
@@ -489,6 +506,8 @@ interface ConversationItemProps {
 function ConversationItem({
   conversation,
   isActive,
+  hasLead,
+  assigneeName,
   onSelect,
   t,
 }: ConversationItemProps) {
@@ -496,6 +515,7 @@ function ConversationItem({
   const contact = conversation.contact;
   const displayName = contact?.name || contact?.phone || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
+  const isWidget = isWidgetConversation(conversation);
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
@@ -508,17 +528,20 @@ function ConversationItem({
       })
     : "";
 
+  const priority = conversation.priority ?? "normal";
+
   return (
     <button
       onClick={handleClick}
       className={cn(
-        "flex w-full items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50",
-        isActive && "border-l-2 border-primary bg-muted/70"
+        "flex w-full items-start gap-3 border-b border-white/[0.05] px-3 py-3 text-left transition-colors hover:bg-muted/50",
+        isActive && "border-l-2 border-l-primary bg-muted/70",
       )}
     >
       {/* Avatar */}
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
         {contact?.avatar_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={contact.avatar_url}
             alt={displayName}
@@ -533,59 +556,56 @@ function ConversationItem({
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm font-medium text-foreground">
-              {displayName}
-            </span>
-            {(isWidgetConversation(conversation) ||
-              (conversation.channel && conversation.channel !== "whatsapp")) && (() => {
-              const isWidget = isWidgetConversation(conversation);
-              const fullLabel = getChannelDisplayLabel(conversation.channel, isWidget);
-              const shortLabel = isWidget
-                ? "Web"
-                : conversation.channel === "instagram"
-                  ? "IG"
-                  : conversation.channel === "facebook"
-                    ? "FB"
-                    : "WA";
-              const badgeTone = isWidget
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                : conversation.channel === "instagram"
-                  ? "border-pink-500/30 bg-pink-500/10 text-pink-400"
-                  : "border-sky-500/30 bg-sky-500/10 text-sky-400";
-              return (
-                <span
-                  title={fullLabel}
-                  className={cn(
-                    "shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                    badgeTone,
-                  )}
-                >
-                  {shortLabel}
-                </span>
-              );
-            })()}
+            <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
+            <ChannelBadge channel={conversation.channel} isWidget={isWidget} compact />
           </div>
-          <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
+          <span className="shrink-0 tabular-nums text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>
+
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
             {conversation.last_message_text || t("noMessagesYet")}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
             {conversation.unread_count > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 tabular-nums text-[10px] font-bold text-primary-foreground">
                 {conversation.unread_count}
               </span>
             )}
             <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                STATUS_COLORS[conversation.status]
-              )}
+              className={cn("h-2 w-2 rounded-full", STATUS_COLORS[conversation.status])}
               title={conversation.status}
             />
           </div>
         </div>
+
+        {/* Concise metadata row: priority, assignee, lead linkage */}
+        {(priority === "urgent" || priority === "high" || assigneeName || hasLead) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            {(priority === "urgent" || priority === "high") && (
+              <span
+                className={cn(
+                  "inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+                  PRIORITY_TONE[priority],
+                )}
+              >
+                {priority}
+              </span>
+            )}
+            {assigneeName && (
+              <span className="inline-flex max-w-24 items-center gap-0.5 truncate rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/70">
+                <UserCheck className="h-2.5 w-2.5 shrink-0 text-primary" />
+                <span className="truncate">{assigneeName}</span>
+              </span>
+            )}
+            {hasLead && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                <Target className="h-2.5 w-2.5" />
+                Lead
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </button>
   );

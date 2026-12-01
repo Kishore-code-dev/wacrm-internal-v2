@@ -92,6 +92,7 @@
 
 :root,
 html[data-mode="dark"] {
+  color-scheme: dark;
   --background: #090d16;
   --foreground: oklch(0.985 0 0);
   --card: rgba(255, 255, 255, 0.08);
@@ -125,6 +126,7 @@ html[data-mode="dark"] {
 }
 
 html[data-mode="light"] {
+  color-scheme: light;
   --background: oklch(0.99 0.002 260);
   --foreground: oklch(0.21 0.01 260);
   --card: oklch(1 0 0);

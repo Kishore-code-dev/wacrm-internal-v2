@@ -1,13 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { apiClient } from '@/lib/api/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate } from '@/types';
+import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate, CrmTask, Lead, AccountMember, CustomerRequirement, AfterSalesRecord } from '@/types';
 import {
   TemplatePicker,
   type TemplateSendValues,
@@ -41,6 +43,13 @@ import {
   DollarSign,
   LayoutTemplate,
   MessageSquare,
+  Sparkles,
+  Target,
+  Archive,
+  CheckCircle2,
+  ExternalLink,
+  Clock,
+  GitMerge,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
@@ -104,6 +113,34 @@ export function ContactDetailView({
   const [deals, setDeals] = useState<Deal[]>([]);
   const [loadingDeals, setLoadingDeals] = useState(false);
 
+  // Tasks & Leads tabs + AI Copilot
+  const [tasks, setTasks] = useState<CrmTask[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [creatingTask, setCreatingTask] = useState(false);
+
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [loadingLeads, setLoadingLeads] = useState(false);
+  const [creatingLead, setCreatingLead] = useState(false);
+
+  const [members, setMembers] = useState<AccountMember[]>([]);
+  const [ownerUserId, setOwnerUserId] = useState('');
+
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotAction, setCopilotAction] = useState<string | null>(null);
+  const [copilotText, setCopilotText] = useState<string | null>(null);
+  const [copilotError, setCopilotError] = useState<string | null>(null);
+
+  const [timelineEvents, setTimelineEvents] = useState<
+    Array<{ id: string; kind: string; channel: string; title: string; body: string; timestamp: string; href?: string }>
+  >([]);
+  const [loadingTimeline, setLoadingTimeline] = useState(false);
+  const [allContactsForMerge, setAllContactsForMerge] = useState<Contact[]>([]);
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [mergingManual, setMergingManual] = useState(false);
+  const [contactRequirements, setContactRequirements] = useState<CustomerRequirement[]>([]);
+  const [contactAfterSales, setContactAfterSales] = useState<AfterSalesRecord[]>([]);
+
   const fetchContact = useCallback(async () => {
     if (!contactId) return;
     setLoading(true);
@@ -120,6 +157,7 @@ export function ContactDetailView({
       setEditPhone(data.phone);
       setEditEmail(data.email ?? '');
       setEditCompany(data.company ?? '');
+      setOwnerUserId(data.owner_user_id ?? '');
     }
     setLoading(false);
   }, [contactId, supabase]);
@@ -187,17 +225,100 @@ export function ContactDetailView({
     setLoadingDeals(false);
   }, [contactId, supabase]);
 
+  const fetchTasks = useCallback(async () => {
+    if (!contactId) return;
+    setLoadingTasks(true);
+    try {
+      const res = await fetch(`/api/tasks?contact_id=${encodeURIComponent(contactId)}`);
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setTasks((json.data as CrmTask[]) ?? []);
+      }
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, [contactId]);
+
+  const fetchLeads = useCallback(async () => {
+    if (!contactId) return;
+    setLoadingLeads(true);
+    try {
+      const res = await fetch(`/api/leads?contact_id=${encodeURIComponent(contactId)}`);
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setLeads((json.data as Lead[]) ?? []);
+      }
+    } finally {
+      setLoadingLeads(false);
+    }
+  }, [contactId]);
+
+  const fetchMembers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/account/members');
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setMembers((json.members as AccountMember[]) ?? []);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const fetchTimeline = useCallback(async () => {
+    if (!contactId) return;
+    setLoadingTimeline(true);
+    try {
+      const [tlRes, othersRes] = await Promise.all([
+        fetch(`/api/contacts/${encodeURIComponent(contactId)}/timeline`),
+        supabase
+          .from('contacts')
+          .select('id, name, phone, email, primary_channel')
+          .is('archived_at', null)
+          .neq('id', contactId)
+          .limit(30),
+      ]);
+      if (tlRes.ok) {
+        const json = await tlRes.json().catch(() => ({}));
+        setTimelineEvents(Array.isArray(json.events) ? json.events : []);
+      }
+      if (othersRes.data) {
+        setAllContactsForMerge(othersRes.data as Contact[]);
+      }
+    } finally {
+      setLoadingTimeline(false);
+    }
+  }, [contactId, supabase]);
+
+  const fetchIntentAndSupport = useCallback(async () => {
+    if (!contactId) return;
+    const [reqRes, asRes] = await Promise.all([
+      apiClient.get<{ data: CustomerRequirement[] }>(`/api/requirements?contact_id=${encodeURIComponent(contactId)}`).catch(() => ({ data: [] })),
+      apiClient.get<{ data: AfterSalesRecord[] }>(`/api/after-sales?contact_id=${encodeURIComponent(contactId)}`).catch(() => ({ data: [] })),
+    ]);
+    setContactRequirements(reqRes.data ?? []);
+    setContactAfterSales(asRes.data ?? []);
+  }, [contactId]);
+
   useEffect(() => {
     if (!open || !contactId) return;
     const id = setTimeout(() => {
+      setCopilotText(null);
+      setCopilotError(null);
+      setMergeTargetId('');
       void fetchContact();
       void fetchTags();
       void fetchNotes();
       void fetchCustomFields();
       void fetchDeals();
+      void fetchTasks();
+      void fetchLeads();
+      void fetchMembers();
+      void fetchTimeline();
+      void fetchIntentAndSupport();
     }, 0);
     return () => clearTimeout(id);
-  }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals]);
+  }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals, fetchTasks, fetchLeads, fetchMembers, fetchTimeline, fetchIntentAndSupport]);
 
   async function copyPhone() {
     if (!contact) return;
@@ -230,6 +351,7 @@ export function ContactDetailView({
         phone: editPhone.trim(),
         email: editEmail.trim() || null,
         company: editCompany.trim() || null,
+        owner_user_id: ownerUserId || null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', contactId);
@@ -242,6 +364,138 @@ export function ContactDetailView({
       onUpdated();
     }
     setSavingDetails(false);
+  }
+
+  async function toggleArchiveContact() {
+    if (!contactId || !contact) return;
+    const nextArchived = contact.archived_at ? null : new Date().toISOString();
+    const { error } = await supabase
+      .from('contacts')
+      .update({ archived_at: nextArchived, updated_at: new Date().toISOString() })
+      .eq('id', contactId);
+    if (error) {
+      toast.error('Failed to update archive state');
+      return;
+    }
+    toast.success(nextArchived ? 'Contact archived' : 'Contact restored');
+    void fetchContact();
+    onUpdated();
+  }
+
+  async function handleManualMerge() {
+    if (!contactId || !mergeTargetId) return;
+    setMergingManual(true);
+    try {
+      const res = await fetch('/api/contacts/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          primary_contact_id: contactId,
+          secondary_contact_id: mergeTargetId,
+          confirm_uncertain: false,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Safe merge blocked');
+        return;
+      }
+      toast.success('Merged contact profile and unified timeline');
+      setMergeTargetId('');
+      await Promise.all([fetchContact(), fetchTimeline(), fetchDeals(), fetchLeads()]);
+      onUpdated();
+    } finally {
+      setMergingManual(false);
+    }
+  }
+
+  async function handleRunCopilot(action: 'summarize' | 'next_action' | 'draft_followup') {
+    if (!contactId) return;
+    setCopilotLoading(true);
+    setCopilotAction(action);
+    setCopilotError(null);
+    try {
+      const res = await fetch('/api/ai/workforce/copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'contact', action, entityId: contactId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCopilotError(json.error || 'AI Copilot unavailable');
+        return;
+      }
+      setCopilotText(json.text || '');
+    } finally {
+      setCopilotLoading(false);
+    }
+  }
+
+  async function handleCreateTask() {
+    if (!contactId || !newTaskTitle.trim()) return;
+    setCreatingTask(true);
+    try {
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newTaskTitle.trim(),
+          contact_id: contactId,
+          priority: 'medium',
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Failed to create task');
+        return;
+      }
+      setNewTaskTitle('');
+      toast.success('Follow-up task added');
+      void fetchTasks();
+    } finally {
+      setCreatingTask(false);
+    }
+  }
+
+  async function handleCompleteTask(taskId: string) {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'complete' }),
+    });
+    if (res.ok) {
+      toast.success('Task completed');
+      void fetchTasks();
+    }
+  }
+
+  async function handleCreateLinkedLead() {
+    if (!contact) return;
+    setCreatingLead(true);
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: contact.name || contact.phone,
+          company: contact.company || undefined,
+          email: contact.email || undefined,
+          phone: contact.phone || undefined,
+          contact_id: contact.id,
+          source: contact.primary_channel || 'whatsapp',
+          stage: 'new',
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Failed to create lead');
+        return;
+      }
+      toast.success('Lead created for contact');
+      void fetchLeads();
+    } finally {
+      setCreatingLead(false);
+    }
   }
 
   async function toggleTag(tagId: string) {
@@ -449,6 +703,23 @@ export function ContactDetailView({
                       </span>
                     )}
                   </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                    {contact.phone && (
+                      <Badge variant="outline" className="text-[10px] border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                        WhatsApp · {contact.phone}
+                      </Badge>
+                    )}
+                    {(contact.ig_username || contact.ig_user_id) && (
+                      <Badge variant="outline" className="text-[10px] border-pink-500/30 bg-pink-500/10 text-pink-400">
+                        IG · {contact.ig_username ? `@${contact.ig_username.replace(/^@/, '')}` : contact.ig_user_id}
+                      </Badge>
+                    )}
+                    {(contact.fb_profile_name || contact.fb_user_id) && (
+                      <Badge variant="outline" className="text-[10px] border-blue-500/30 bg-blue-500/10 text-blue-400">
+                        FB · {contact.fb_profile_name || contact.fb_user_id}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -482,38 +753,145 @@ export function ContactDetailView({
 
             {/* Tabs */}
             <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0">
-              <TabsList className="bg-muted/50 border-b border-border mx-4 mt-3">
+              <TabsList className="bg-muted/50 border-b border-border mx-4 mt-3 flex-wrap h-auto gap-1 p-1">
+                <TabsTrigger
+                  value="timeline"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
+                >
+                  Timeline ({timelineEvents.length})
+                </TabsTrigger>
                 <TabsTrigger
                   value="details"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
                 >
                   {t('tabs.details')}
                 </TabsTrigger>
                 <TabsTrigger
+                  value="tasks"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
+                >
+                  Tasks ({tasks.filter((tk) => tk.status !== 'completed').length})
+                </TabsTrigger>
+                <TabsTrigger
+                  value="leads"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
+                >
+                  Leads ({leads.length})
+                </TabsTrigger>
+                <TabsTrigger
+                  value="deals"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
+                >
+                  {t('tabs.deals')}
+                </TabsTrigger>
+                <TabsTrigger
                   value="tags"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
                 >
                   {t('tabs.tags')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="notes"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
                 >
                   {t('tabs.notes')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="custom"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
                 >
                   {t('tabs.custom')}
                 </TabsTrigger>
                 <TabsTrigger
-                  value="deals"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  value="intent"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground text-xs"
                 >
-                  {t('tabs.deals')}
+                  Intent &amp; Support ({contactRequirements.length + contactAfterSales.length})
                 </TabsTrigger>
               </TabsList>
+
+              {/* Unified Cross-Channel Timeline Tab */}
+              <TabsContent value="timeline" className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+                {loadingTimeline ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="size-5 animate-spin text-primary" />
+                  </div>
+                ) : timelineEvents.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-8">
+                    No cross-channel messages, enquiries, comments, or CRM updates recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {timelineEvents.map((ev) => (
+                      <div key={ev.id} className="rounded-lg border border-border bg-muted/40 p-3 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Clock className="size-3 text-primary shrink-0" />
+                            <span className="text-xs font-semibold text-foreground truncate">{ev.title}</span>
+                            <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+                              {ev.channel}
+                            </Badge>
+                          </div>
+                          <span className="text-[10px] text-muted-foreground shrink-0">
+                            {new Date(ev.timestamp).toLocaleDateString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{ev.body}</p>
+                        {ev.href && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenChange(false);
+                              router.push(ev.href!);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                          >
+                            View source <ExternalLink className="size-3" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {allContactsForMerge.length > 0 && (
+                  <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <GitMerge className="size-3.5 text-primary" />
+                      Merge Duplicate Contact Into This Profile
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Only matching identifiers or verified duplicates are permitted; conflicting phone numbers are safely blocked.
+                    </p>
+                    <div className="flex gap-2">
+                      <select
+                        aria-label="Select contact to merge"
+                        value={mergeTargetId}
+                        onChange={(e) => setMergeTargetId(e.target.value)}
+                        className="h-8 flex-1 rounded-md border border-border bg-muted px-2 text-xs text-foreground outline-none"
+                      >
+                        <option value="">Choose contact...</option>
+                        {allContactsForMerge.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name || c.phone || c.email} ({c.primary_channel || 'whatsapp'})
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={!mergeTargetId || mergingManual}
+                        onClick={() => void handleManualMerge()}
+                        className="h-8 text-xs shrink-0"
+                      >
+                        {mergingManual && <Loader2 className="size-3 animate-spin mr-1" />}
+                        Merge
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </TabsContent>
 
               {/* Details Tab */}
               <TabsContent value="details" className="flex-1 overflow-y-auto px-4 py-3">
@@ -552,19 +930,219 @@ export function ContactDetailView({
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
-                  <Button
-                    onClick={saveDetails}
-                    disabled={savingDetails}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
-                    size="sm"
-                  >
-                    {savingDetails ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Save className="size-3.5" />
+                  <div className="space-y-1.5">
+                    <Label className="text-muted-foreground text-xs">Account Owner</Label>
+                    <select
+                      value={ownerUserId}
+                      onChange={(e) => setOwnerUserId(e.target.value)}
+                      className="h-8 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground outline-none"
+                    >
+                      <option value="">Unassigned</option>
+                      {members.map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.full_name || m.email || m.role}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={saveDetails}
+                      disabled={savingDetails}
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground flex-1"
+                      size="sm"
+                    >
+                      {savingDetails ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Save className="size-3.5" />
+                      )}
+                      {t('saveChangesBtn')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void toggleArchiveContact()}
+                      className="border-border text-muted-foreground hover:bg-muted"
+                    >
+                      <Archive className="size-3.5 mr-1" />
+                      {contact.archived_at ? 'Restore' : 'Archive'}
+                    </Button>
+                  </div>
+
+                  {/* AI Customer Copilot */}
+                  <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <Sparkles className="size-3.5 text-primary" />
+                        AI Customer Copilot
+                      </div>
+                      <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
+                        AI-Generated
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={copilotLoading}
+                        onClick={() => void handleRunCopilot('summarize')}
+                        className="h-7 text-xs border-border"
+                      >
+                        {copilotLoading && copilotAction === 'summarize' && <Loader2 className="size-3 animate-spin mr-1" />}
+                        Summarize
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={copilotLoading}
+                        onClick={() => void handleRunCopilot('next_action')}
+                        className="h-7 text-xs border-border"
+                      >
+                        {copilotLoading && copilotAction === 'next_action' && <Loader2 className="size-3 animate-spin mr-1" />}
+                        Next Action
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={copilotLoading}
+                        onClick={() => void handleRunCopilot('draft_followup')}
+                        className="h-7 text-xs border-border"
+                      >
+                        {copilotLoading && copilotAction === 'draft_followup' && <Loader2 className="size-3 animate-spin mr-1" />}
+                        Draft Follow-Up
+                      </Button>
+                    </div>
+                    {copilotError && (
+                      <p className="text-xs text-amber-400 rounded-md bg-amber-500/10 border border-amber-500/20 px-2.5 py-2">
+                        {copilotError}
+                      </p>
                     )}
-                    {t('saveChangesBtn')}
+                    {copilotText && (
+                      <div className="rounded-md bg-background/60 border border-border p-2.5 text-xs text-foreground whitespace-pre-wrap">
+                        {copilotText}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </TabsContent>
+
+              {/* Tasks Tab */}
+              <TabsContent value="tasks" className="flex-1 flex flex-col min-h-0 px-4 py-3 space-y-3">
+                <div className="flex gap-2">
+                  <Input
+                    value={newTaskTitle}
+                    onChange={(e) => setNewTaskTitle(e.target.value)}
+                    placeholder="Add follow-up task..."
+                    className="bg-muted border-border text-foreground h-8 text-sm"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => void handleCreateTask()}
+                    disabled={creatingTask || !newTaskTitle.trim()}
+                    className="h-8"
+                  >
+                    {creatingTask ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+                    Add
                   </Button>
+                </div>
+                <div className="flex-1 overflow-y-auto space-y-2">
+                  {loadingTasks ? (
+                    <div className="flex justify-center py-8">
+                      <Loader2 className="size-5 animate-spin text-primary" />
+                    </div>
+                  ) : tasks.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-8">
+                      No follow-up tasks linked to this contact yet.
+                    </p>
+                  ) : (
+                    tasks.map((tk) => (
+                      <div
+                        key={tk.id}
+                        className="flex items-start justify-between gap-2 rounded-lg border border-border bg-muted/50 p-3"
+                      >
+                        <div className="min-w-0">
+                          <p className={`text-sm font-medium ${tk.status === 'completed' ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+                            {tk.title}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5 capitalize">
+                            {tk.priority} · {tk.status}
+                            {tk.due_at ? ` · Due ${new Date(tk.due_at).toLocaleDateString(locale)}` : ''}
+                          </p>
+                        </div>
+                        {tk.status !== 'completed' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleCompleteTask(tk.id)}
+                            className="h-7 text-xs border-border shrink-0"
+                          >
+                            <CheckCircle2 className="size-3 mr-1 text-primary" />
+                            Done
+                          </Button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </TabsContent>
+
+              {/* Leads Tab */}
+              <TabsContent value="leads" className="flex-1 flex flex-col min-h-0 px-4 py-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    Qualification &amp; pipeline conversion records
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleCreateLinkedLead()}
+                    disabled={creatingLead}
+                    className="h-7 text-xs border-border"
+                  >
+                    {creatingLead ? <Loader2 className="size-3 animate-spin mr-1" /> : <Target className="size-3 mr-1" />}
+                    Create Lead
+                  </Button>
+                </div>
+                <div className="flex-1 overflow-y-auto space-y-2">
+                  {loadingLeads ? (
+                    <div className="flex justify-center py-8">
+                      <Loader2 className="size-5 animate-spin text-primary" />
+                    </div>
+                  ) : leads.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-8">
+                      No leads linked to this contact yet.
+                    </p>
+                  ) : (
+                    leads.map((ld) => (
+                      <div
+                        key={ld.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 p-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground truncate">{ld.name}</p>
+                          <p className="text-[11px] text-muted-foreground capitalize">
+                            Stage: {ld.stage} · Score {ld.score}/100 · {ld.source}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            onOpenChange(false);
+                            router.push(`/leads?leadId=${encodeURIComponent(ld.id)}`);
+                          }}
+                          className="h-7 text-xs text-primary"
+                        >
+                          Open <ExternalLink className="size-3 ml-1" />
+                        </Button>
+                      </div>
+                    ))
+                  )}
                 </div>
               </TabsContent>
 
@@ -774,6 +1352,61 @@ export function ContactDetailView({
                     ))}
                   </div>
                 )}
+              </TabsContent>
+
+              {/* Intent Memory & After-Sales Tab */}
+              <TabsContent value="intent" className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-foreground">Customer Intent Memory ({contactRequirements.length})</span>
+                    <Link href="/requirements" className="text-xs text-primary hover:underline">
+                      Open All →
+                    </Link>
+                  </div>
+                  {contactRequirements.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No saved customer requirements yet.</p>
+                  ) : (
+                    contactRequirements.map((req) => (
+                      <div key={req.id} className="rounded-lg border border-border bg-muted/50 p-3 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-medium text-foreground">{req.title}</span>
+                          <Badge variant="outline" className="text-[10px] capitalize">
+                            {req.status.replace(/_/g, ' ')}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {req.source_quote || Object.entries(req.requested_specs ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || req.product_category}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="space-y-2 border-t border-border/60 pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-foreground">After-Sales &amp; Warranties ({contactAfterSales.length})</span>
+                    <Link href="/after-sales" className="text-xs text-primary hover:underline">
+                      Open Support →
+                    </Link>
+                  </div>
+                  {contactAfterSales.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No after-sales records for this contact.</p>
+                  ) : (
+                    contactAfterSales.map((rec) => (
+                      <div key={rec.id} className="rounded-lg border border-border bg-muted/50 p-3 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-medium text-foreground">{rec.title}</span>
+                          <Badge variant="outline" className="text-[10px] capitalize">
+                            {rec.status.replace(/_/g, ' ')}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground capitalize">
+                          {rec.record_type.replace(/_/g, ' ')} · {rec.product?.name || rec.description || 'General'}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
               </TabsContent>
             </Tabs>
           </div>

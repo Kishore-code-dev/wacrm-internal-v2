@@ -1,12 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
+import { DealDetailDrawer } from "@/components/pipelines/deal-detail-drawer";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +27,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { GitBranch, Plus, ChevronDown, Settings } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { GitBranch, Plus, ChevronDown, Settings, Kanban, Table as TableIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
@@ -51,12 +63,22 @@ interface PipelinesClientProps {
 }
 
 export function PipelinesClient({ initialData }: PipelinesClientProps) {
+  return (
+    <Suspense fallback={null}>
+      <PipelinesClientInner initialData={initialData} />
+    </Suspense>
+  );
+}
+
+function PipelinesClientInner({ initialData }: PipelinesClientProps) {
   const t = useTranslations("Pipelines.page");
   const tGate = useTranslations("GatedButton");
+  const searchParams = useSearchParams();
+  const deepLinkDealId = searchParams.get("dealId");
   const supabase = createClient();
   const canEditSettings = useCan("edit-settings");
   const canCreateDeals = useCan("send-messages");
-  const { accountId } = useAuth();
+  const { accountId, defaultCurrency } = useAuth();
 
   const hasPreloaded = Boolean(initialData && initialData.pipelines.length > 0);
   const [pipelines, setPipelines] = useState<Pipeline[]>(
@@ -79,6 +101,9 @@ export function PipelinesClient({ initialData }: PipelinesClientProps) {
   const [dealFormOpen, setDealFormOpen] = useState(false);
   const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
   const [defaultStageId, setDefaultStageId] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const [inspectDeal, setInspectDeal] = useState<Deal | null>(null);
+  const [inspectOpen, setInspectOpen] = useState(false);
 
   const seedAttempted = useRef(false);
   const skipInitialPipelinesRef = useRef(hasPreloaded);
@@ -273,10 +298,26 @@ export function PipelinesClient({ initialData }: PipelinesClientProps) {
   );
 
   const handleEditDeal = useCallback((deal: Deal) => {
+    setInspectDeal(deal);
+    setInspectOpen(true);
+  }, []);
+
+  const handleOpenDealForm = useCallback((deal: Deal) => {
     setEditingDeal(deal);
     setDefaultStageId(deal.stage_id);
     setDealFormOpen(true);
   }, []);
+
+  useEffect(() => {
+    if (!deepLinkDealId || deals.length === 0) return;
+    const match = deals.find((d) => d.id === deepLinkDealId);
+    if (!match) return;
+    const id = setTimeout(() => {
+      setInspectDeal(match);
+      setInspectOpen(true);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [deepLinkDealId, deals]);
 
   async function handleCreatePipeline() {
     const name = newPipelineName.trim();
@@ -395,7 +436,29 @@ export function PipelinesClient({ initialData }: PipelinesClientProps) {
           </DropdownMenu>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "kanban" ? "default" : "ghost"}
+              onClick={() => setViewMode("kanban")}
+              className="h-7 px-2.5 text-xs"
+            >
+              <Kanban className="mr-1 h-3.5 w-3.5" />
+              Kanban
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "table" ? "default" : "ghost"}
+              onClick={() => setViewMode("table")}
+              className="h-7 px-2.5 text-xs"
+            >
+              <TableIcon className="mr-1 h-3.5 w-3.5" />
+              Table
+            </Button>
+          </div>
           <GatedButton
             variant="outline"
             canAct={canEditSettings}
@@ -441,13 +504,74 @@ export function PipelinesClient({ initialData }: PipelinesClientProps) {
       ) : (
         <>
           <PipelineAnalytics stages={stages} deals={deals} />
-          <PipelineBoard
-            stages={stages}
-            deals={deals}
-            onDealMoved={handleDealMoved}
-            onAddDeal={handleAddDeal}
-            onEditDeal={handleEditDeal}
-          />
+          {viewMode === "kanban" ? (
+            <PipelineBoard
+              stages={stages}
+              deals={deals}
+              onDealMoved={handleDealMoved}
+              onAddDeal={handleAddDeal}
+              onEditDeal={handleEditDeal}
+            />
+          ) : (
+            <div className="rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-sm overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-border hover:bg-transparent">
+                    <TableHead>Deal</TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead>Stage</TableHead>
+                    <TableHead>Value</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {deals.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-10 text-muted-foreground">
+                        No deals in this pipeline yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    deals.map((d) => {
+                      const st = stages.find((s) => s.id === d.stage_id);
+                      return (
+                        <TableRow
+                          key={d.id}
+                          className="border-border hover:bg-muted/40 cursor-pointer"
+                          onClick={() => handleEditDeal(d)}
+                        >
+                          <TableCell className="font-medium text-foreground">{d.title}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {d.contact?.name || d.contact?.phone || "-"}
+                          </TableCell>
+                          <TableCell>
+                            {st ? (
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                style={{ backgroundColor: `${st.color}20`, color: st.color }}
+                              >
+                                {st.name}
+                              </span>
+                            ) : (
+                              "-"
+                            )}
+                          </TableCell>
+                          <TableCell className="font-semibold text-primary">
+                            {formatCurrency(d.value ?? 0, d.currency || defaultCurrency)}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="capitalize text-[10px]">
+                              {d.status || "open"}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </>
       )}
 
@@ -515,6 +639,19 @@ export function PipelinesClient({ initialData }: PipelinesClientProps) {
         stages={stages}
         defaultStageId={defaultStageId}
         onSaved={refreshDeals}
+      />
+
+      <DealDetailDrawer
+        deal={
+          inspectDeal
+            ? deals.find((d) => d.id === inspectDeal.id) ?? inspectDeal
+            : null
+        }
+        open={inspectOpen}
+        onOpenChange={setInspectOpen}
+        stages={stages}
+        onEditFull={handleOpenDealForm}
+        onChanged={() => void refreshDeals()}
       />
     </div>
   );

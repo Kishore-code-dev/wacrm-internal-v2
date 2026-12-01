@@ -25,6 +25,28 @@ async function findConnection(event: NormalizedMetaInbound): Promise<ChannelConn
   return (data as ChannelConnRow | null) ?? null;
 }
 
+async function checkAndRecordReceipt(
+  db: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
+  event: NormalizedMetaInbound,
+): Promise<boolean> {
+  if (!event.eventKey) return true;
+  const { data: existing } = await db
+    .from('webhook_receipts')
+    .select('id')
+    .eq('channel', event.channel)
+    .eq('event_key', event.eventKey)
+    .limit(1);
+  if (existing && existing.length > 0) return false;
+  await db.from('webhook_receipts').insert({
+    account_id: accountId,
+    channel: event.channel,
+    event_key: event.eventKey,
+    payload_kind: event.kind,
+  });
+  return true;
+}
+
 async function ensureContact(
   db: ReturnType<typeof supabaseAdmin>,
   conn: ChannelConnRow,
@@ -33,27 +55,41 @@ async function ensureContact(
   const contactIdField = event.channel === 'instagram' ? 'ig_user_id' : 'fb_user_id';
   const { data: existingContacts } = await db
     .from('contacts')
-    .select('id, name, phone')
+    .select('id, name, phone, email')
     .eq('account_id', conn.account_id)
     .eq(contactIdField, event.senderId)
     .limit(1);
-  let contact = existingContacts?.[0] as { id: string; name: string | null; phone: string } | undefined;
+  let contact = existingContacts?.[0] as
+    | { id: string; name: string | null; phone: string; email?: string | null }
+    | undefined;
   let wasCreated = false;
   if (!contact) {
+    const cleanName =
+      event.senderName?.trim() || `${event.channel} user ${event.senderId.slice(-6)}`;
     const insert: Record<string, unknown> = {
       account_id: conn.account_id,
       user_id: conn.user_id,
-      phone: '',
-      name: `${event.channel} user ${event.senderId.slice(-6)}`,
+      phone: event.leadgenMeta?.phone ?? '',
+      email: event.leadgenMeta?.email ?? null,
+      company: event.leadgenMeta?.company ?? null,
+      name: cleanName,
       primary_channel: event.channel,
       [contactIdField]: event.senderId,
+      ...(event.channel === 'instagram' && event.senderName?.startsWith('@')
+        ? { ig_username: event.senderName.slice(1) }
+        : {}),
+      ...(event.channel === 'facebook' && event.senderName
+        ? { fb_profile_name: event.senderName }
+        : {}),
     };
     const { data: created } = await db
       .from('contacts')
       .insert(insert)
-      .select('id, name, phone')
+      .select('id, name, phone, email')
       .single();
-    contact = created as { id: string; name: string | null; phone: string } | undefined;
+    contact = created as
+      | { id: string; name: string | null; phone: string; email?: string | null }
+      | undefined;
     wasCreated = Boolean(contact);
   }
   return { contact, contactIdField, wasCreated };
@@ -70,13 +106,14 @@ async function ensureConversation(
     : new Date().toISOString();
   const { data: existingConvs } = await db
     .from('conversations')
-    .select('id, status')
+    .select('id, status, assigned_agent_id')
     .eq('account_id', conn.account_id)
     .eq('contact_id', contactId)
     .eq('channel', event.channel)
     .order('created_at', { ascending: true })
     .limit(1);
   let conversationId = existingConvs?.[0]?.id as string | undefined;
+  const assignedAgentId = (existingConvs?.[0]?.assigned_agent_id as string | null) ?? null;
   let isFirstInbound = false;
   if (!conversationId) {
     const { data: conv } = await db
@@ -88,6 +125,7 @@ async function ensureConversation(
         channel: event.channel,
         channel_external_id: event.senderId,
         status: 'open',
+        priority: 'normal',
         last_message_text: event.text ?? null,
         last_message_at: ts,
         last_inbound_at: ts,
@@ -98,13 +136,18 @@ async function ensureConversation(
     conversationId = conv?.id as string | undefined;
     isFirstInbound = Boolean(conversationId);
   }
-  return { conversationId, isFirstInbound };
+  return { conversationId, isFirstInbound, assignedAgentId };
 }
 
 export async function processNormalizedMetaInbound(event: NormalizedMetaInbound) {
   const db = supabaseAdmin();
   const conn = await findConnection(event);
   if (!conn) return { ok: false as const, reason: 'connection_not_found' };
+
+  const shouldProcess = await checkAndRecordReceipt(db, conn.account_id, event);
+  if (!shouldProcess) {
+    return { ok: true as const, deduped: true };
+  }
 
   if (event.kind === 'delivery' || event.kind === 'read') {
     const mids = event.deliveryMids ?? (event.mid ? [event.mid] : []);
@@ -142,11 +185,92 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
     return { ok: true as const, kind: 'reaction' };
   }
 
+  if (event.kind === 'comment' && event.commentMeta) {
+    const { contact } = await ensureContact(db, conn, event);
+    const { data: commentRow } = await db
+      .from('social_comments')
+      .insert({
+        account_id: conn.account_id,
+        channel: event.channel,
+        external_post_id: event.commentMeta.postId ?? null,
+        external_comment_id: event.commentMeta.commentId,
+        author_external_id: event.senderId,
+        author_name: event.senderName || contact?.name || `${event.channel} user`,
+        comment_text: event.text ?? '',
+        status: 'open',
+        contact_id: contact?.id ?? null,
+      })
+      .select('id')
+      .single();
+
+    return { ok: true as const, kind: 'comment', commentId: commentRow?.id };
+  }
+
+  if (event.kind === 'leadgen' && event.leadgenMeta) {
+    const meta = event.leadgenMeta;
+    const { contact } = await ensureContact(db, conn, event);
+    const { data: existingLead } = await db
+      .from('leads')
+      .select('id')
+      .eq('account_id', conn.account_id)
+      .eq('external_event_id', meta.leadgenId)
+      .limit(1);
+
+    if (existingLead && existingLead.length > 0) {
+      return { ok: true as const, deduped: true, kind: 'leadgen', leadId: existingLead[0].id };
+    }
+
+    const { data: createdLead } = await db
+      .from('leads')
+      .insert({
+        account_id: conn.account_id,
+        user_id: conn.user_id,
+        contact_id: contact?.id ?? null,
+        name: meta.fullName || contact?.name || 'Facebook Lead Ad',
+        company: meta.company ?? null,
+        email: meta.email ?? null,
+        phone: meta.phone ?? null,
+        source: 'facebook_lead_ad',
+        source_platform: 'facebook',
+        connected_account_id: conn.external_id,
+        external_event_id: meta.leadgenId,
+        enquiry_details: {
+          form_id: meta.formId ?? null,
+          ad_id: meta.adId ?? null,
+          fields: meta.rawFields ?? {},
+        },
+        stage: 'new',
+        score: meta.email && meta.phone ? 78 : 60,
+        score_reasons: ['Captured from Facebook Lead Ads webhook'],
+        qualification_summary: `Captured from Facebook Lead Ads form${meta.formId ? ` (${meta.formId})` : ''}.`,
+        tags: ['Facebook Lead Ad'],
+      })
+      .select('id')
+      .single();
+
+    await db.from('notifications').insert({
+      account_id: conn.account_id,
+      user_id: conn.user_id,
+      contact_id: contact?.id ?? null,
+      type: 'conversation_assigned',
+      title: 'New Facebook Lead Ad captured',
+      body: `${meta.fullName || 'New prospect'} submitted a Facebook Lead Ad form`,
+      read: false,
+    });
+
+    return { ok: true as const, kind: 'leadgen', leadId: createdLead?.id };
+  }
+
   if (event.kind === 'unknown') return { ok: true as const, ignored: true };
 
   const { contact, wasCreated } = await ensureContact(db, conn, event);
   if (!contact) return { ok: false as const, reason: 'contact_create_failed' };
-  const { conversationId, isFirstInbound } = await ensureConversation(db, conn, contact.id, event);
+  const { conversationId, isFirstInbound, assignedAgentId } = await ensureConversation(
+    db,
+    conn,
+    contact.id,
+    event,
+  );
   if (!conversationId) return { ok: false as const, reason: 'conversation_create_failed' };
 
   if (event.mid) {
@@ -177,6 +301,7 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
       media_url: event.mediaUrl ?? null,
       message_id: event.mid ?? null,
       status: isEcho ? 'sent' : 'delivered',
+      is_internal: false,
       created_at: ts,
     })
     .select('id')
@@ -209,6 +334,19 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
   if (!isEcho) {
     const inboundText = (event.text ?? '').trim();
 
+    if (assignedAgentId || conn.user_id) {
+      await db.from('notifications').insert({
+        account_id: conn.account_id,
+        user_id: assignedAgentId || conn.user_id,
+        contact_id: contact.id,
+        conversation_id: conversationId,
+        type: 'conversation_assigned',
+        title: `New ${event.channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} message`,
+        body: `${contact.name || 'Customer'}: ${preview.slice(0, 90)}`,
+        read: false,
+      });
+    }
+
     if (inboundText) {
       await analyzeConversationAndStoreLeadSignal({
         accountId: conn.account_id,
@@ -236,6 +374,7 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
         context: {
           message_text: inboundText,
           conversation_id: conversationId,
+          vars: { channel: event.channel },
         },
       }).catch((err) => console.error(`[${event.channel}] automation failed:`, err));
     }

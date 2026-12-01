@@ -1,19 +1,45 @@
-export type MetaEventKind = 'message' | 'postback' | 'reaction' | 'read' | 'delivery' | 'echo' | 'unknown';
+export type MetaEventKind =
+  | 'message'
+  | 'postback'
+  | 'reaction'
+  | 'read'
+  | 'delivery'
+  | 'echo'
+  | 'comment'
+  | 'leadgen'
+  | 'unknown';
 
 export interface NormalizedMetaInbound {
   kind: MetaEventKind;
   channel: 'instagram' | 'facebook';
+  eventKey?: string | null;
   externalId?: string;
   senderId: string;
+  senderName?: string | null;
   recipientId?: string;
   timestamp?: number;
   text?: string | null;
   mid?: string | null;
-  contentType?: 'text' | 'image' | 'document' | 'unknown';
+  contentType?: 'text' | 'image' | 'video' | 'audio' | 'document' | 'unknown';
   mediaUrl?: string | null;
   reaction?: string | null;
   deliveryMids?: string[];
   readWatermark?: number | null;
+  commentMeta?: {
+    commentId: string;
+    postId?: string | null;
+    parentId?: string | null;
+  };
+  leadgenMeta?: {
+    leadgenId: string;
+    formId?: string | null;
+    adId?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    fullName?: string | null;
+    company?: string | null;
+    rawFields?: Record<string, string>;
+  };
   raw: unknown;
 }
 
@@ -34,14 +60,25 @@ interface RawMetaEvent {
 }
 
 interface RawMetaChange {
+  field?: unknown;
   value?: {
-    from?: { id?: unknown };
-    sender?: { id?: unknown };
+    from?: { id?: unknown; name?: unknown; username?: unknown };
+    sender?: { id?: unknown; name?: unknown };
     to?: { id?: unknown };
     timestamp?: unknown;
+    created_time?: unknown;
     message?: unknown;
     text?: unknown;
     mid?: unknown;
+    item?: unknown;
+    comment_id?: unknown;
+    post_id?: unknown;
+    parent_id?: unknown;
+    media?: { id?: unknown };
+    leadgen_id?: unknown;
+    form_id?: unknown;
+    ad_id?: unknown;
+    field_data?: Array<{ name?: unknown; values?: unknown[] }>;
   };
 }
 
@@ -51,6 +88,14 @@ interface RawMetaPayload {
     messaging?: RawMetaEvent[];
     changes?: RawMetaChange[];
   }>;
+}
+
+function mapAttachmentType(rawType: unknown): 'image' | 'video' | 'audio' | 'document' {
+  const t = String(rawType ?? '').toLowerCase();
+  if (t === 'image') return 'image';
+  if (t === 'video') return 'video';
+  if (t === 'audio') return 'audio';
+  return 'document';
 }
 
 function normalizeMessagingEvent(
@@ -64,14 +109,16 @@ function normalizeMessagingEvent(
   if (!senderId) return null;
 
   if (ev?.delivery) {
+    const mid = Array.isArray(ev.delivery.mids) ? String(ev.delivery.mids[0] ?? '') || null : null;
     return {
       kind: 'delivery',
       channel,
+      eventKey: mid ? `delivery:${mid}` : null,
       externalId,
       senderId,
       recipientId,
       timestamp,
-      mid: Array.isArray(ev.delivery.mids) ? String(ev.delivery.mids[0] ?? '') || null : null,
+      mid,
       deliveryMids: Array.isArray(ev.delivery.mids) ? ev.delivery.mids.map(String) : [],
       readWatermark: typeof ev.delivery.watermark === 'number' ? ev.delivery.watermark : null,
       raw: ev,
@@ -81,6 +128,7 @@ function normalizeMessagingEvent(
     return {
       kind: 'read',
       channel,
+      eventKey: typeof ev.read.watermark === 'number' ? `read:${senderId}:${ev.read.watermark}` : null,
       externalId,
       senderId,
       recipientId,
@@ -91,14 +139,16 @@ function normalizeMessagingEvent(
   }
   if (ev?.reaction) {
     const reactEmoji = ev.reaction.emoji ?? ev.reaction.reaction ?? null;
+    const mid = ev.reaction.mid ? String(ev.reaction.mid) : null;
     return {
       kind: 'reaction',
       channel,
+      eventKey: mid ? `react:${mid}:${timestamp ?? ''}` : null,
       externalId,
       senderId,
       recipientId,
       timestamp,
-      mid: ev.reaction.mid ? String(ev.reaction.mid) : null,
+      mid,
       reaction:
         ev.reaction.action === 'unreact'
           ? null
@@ -110,15 +160,17 @@ function normalizeMessagingEvent(
   }
   if (ev?.postback) {
     const pbText = ev.postback.title ?? ev.postback.payload ?? null;
+    const mid = ev.postback.mid ? String(ev.postback.mid) : null;
     return {
       kind: 'postback',
       channel,
+      eventKey: mid ? `pb:${mid}` : `pb:${senderId}:${timestamp ?? ''}`,
       externalId,
       senderId,
       recipientId,
       timestamp,
       text: pbText != null ? String(pbText) : null,
-      mid: ev.postback.mid ? String(ev.postback.mid) : null,
+      mid,
       contentType: 'text',
       raw: ev,
     };
@@ -127,18 +179,19 @@ function normalizeMessagingEvent(
   const msg = ev?.message;
   if (msg) {
     const attachment = Array.isArray(msg.attachments) ? msg.attachments[0] : null;
-    const contentType =
-      attachment?.type === 'image' ? 'image' : attachment ? 'document' : 'text';
+    const contentType = attachment ? mapAttachmentType(attachment.type) : 'text';
     const kind: MetaEventKind = msg.is_echo ? 'echo' : 'message';
+    const mid = msg.mid ? String(msg.mid) : null;
     return {
       kind,
       channel,
+      eventKey: mid ? `msg:${mid}` : null,
       externalId,
       senderId,
       recipientId,
       timestamp,
       text: typeof msg.text === 'string' ? msg.text : msg.text != null ? String(msg.text) : null,
-      mid: msg.mid ? String(msg.mid) : null,
+      mid,
       contentType,
       mediaUrl: typeof attachment?.payload?.url === 'string' ? attachment.payload.url : null,
       raw: ev,
@@ -164,7 +217,80 @@ export function normalizeMetaWebhookPayload(
     }
     const changes = Array.isArray(entry?.changes) ? entry.changes : [];
     for (const change of changes) {
+      const field = String(change?.field ?? '').toLowerCase();
       const value = change?.value;
+      if (!value) continue;
+
+      if (field === 'leadgen' || value.leadgen_id) {
+        const leadgenId = String(value.leadgen_id ?? `lg_${Date.now()}`);
+        const rawFields: Record<string, string> = {};
+        if (Array.isArray(value.field_data)) {
+          for (const item of value.field_data) {
+            const key = String(item?.name ?? '').toLowerCase();
+            const firstVal = Array.isArray(item?.values) ? String(item.values[0] ?? '') : '';
+            if (key && firstVal) rawFields[key] = firstVal;
+          }
+        }
+        const fullName =
+          rawFields.full_name ||
+          [rawFields.first_name, rawFields.last_name].filter(Boolean).join(' ') ||
+          null;
+        out.push({
+          kind: 'leadgen',
+          channel,
+          eventKey: `leadgen:${leadgenId}`,
+          externalId,
+          senderId: value.from?.id ? String(value.from.id) : leadgenId,
+          senderName: fullName,
+          timestamp: typeof value.created_time === 'number' ? value.created_time * 1000 : undefined,
+          text: fullName ? `Facebook Lead Ad submission from ${fullName}` : 'Facebook Lead Ad submission',
+          leadgenMeta: {
+            leadgenId,
+            formId: value.form_id ? String(value.form_id) : null,
+            adId: value.ad_id ? String(value.ad_id) : null,
+            email: rawFields.email || null,
+            phone: rawFields.phone_number || rawFields.phone || null,
+            fullName,
+            company: rawFields.company_name || rawFields.company || null,
+            rawFields,
+          },
+          raw: change,
+        });
+        continue;
+      }
+
+      if (field === 'comments' || value.comment_id || value.item === 'comment') {
+        const commentId = String(value.comment_id ?? value.mid ?? `cmt_${Date.now()}`);
+        const senderId = value.from?.id ? String(value.from.id) : `commenter_${commentId}`;
+        const senderName =
+          (value.from?.username ? `@${String(value.from.username)}` : null) ??
+          (value.from?.name ? String(value.from.name) : null);
+        const commentText = value.text ?? value.message ?? '';
+        out.push({
+          kind: 'comment',
+          channel,
+          eventKey: `comment:${commentId}`,
+          externalId,
+          senderId,
+          senderName,
+          timestamp: typeof value.created_time === 'number' ? value.created_time * 1000 : undefined,
+          text: String(commentText),
+          mid: commentId,
+          contentType: 'text',
+          commentMeta: {
+            commentId,
+            postId: value.post_id
+              ? String(value.post_id)
+              : value.media?.id
+                ? String(value.media.id)
+                : null,
+            parentId: value.parent_id ? String(value.parent_id) : null,
+          },
+          raw: change,
+        });
+        continue;
+      }
+
       const senderId = value?.from?.id
         ? String(value.from.id)
         : value?.sender?.id
@@ -172,15 +298,18 @@ export function normalizeMetaWebhookPayload(
           : null;
       if (!senderId) continue;
       const changeText = value?.message ?? value?.text ?? null;
+      const mid = value?.mid ? String(value.mid) : null;
       out.push({
         kind: 'message',
         channel,
+        eventKey: mid ? `chg:${mid}` : null,
         externalId,
         senderId,
+        senderName: value?.from?.name ? String(value.from.name) : null,
         recipientId: value?.to?.id ? String(value.to.id) : undefined,
         timestamp: typeof value?.timestamp === 'number' ? value.timestamp : undefined,
         text: changeText != null ? String(changeText) : null,
-        mid: value?.mid ? String(value.mid) : null,
+        mid,
         contentType: 'text',
         raw: change,
       });

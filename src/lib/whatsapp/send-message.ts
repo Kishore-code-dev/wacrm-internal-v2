@@ -92,6 +92,7 @@ export interface SendMessageParams {
   interactivePayload?: InteractiveMessagePayload | null;
   replyToMessageId?: string | null;
   senderId?: string | null;
+  isInternal?: boolean;
 }
 
 export interface SendMessageResult {
@@ -206,6 +207,7 @@ export async function sendMessageToConversation(
     templateMessageParams,
     interactivePayload,
     replyToMessageId,
+    isInternal = false,
   } = params;
 
   if (!conversationId) {
@@ -258,6 +260,40 @@ export async function sendMessageToConversation(
       convRecord.channel_external_id.startsWith('website-widget-')) ||
     convRecord.channel_metadata?.source === 'website_widget';
 
+  if (isInternal) {
+    const trimmed = (contentText ?? '').trim();
+    if (!trimmed) {
+      throw new SendMessageError('bad_request', 'Internal note text is required', 400);
+    }
+    const nowIso = new Date().toISOString();
+    const { data: noteRow, error: noteErr } = await db
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        channel,
+        sender_type: 'agent',
+        sender_id: senderId ?? null,
+        content_type: 'text',
+        content_text: trimmed,
+        media_url: null,
+        message_id: null,
+        status: 'sent',
+        is_internal: true,
+        reply_to_message_id: replyToMessageId || null,
+        created_at: nowIso,
+      })
+      .select()
+      .single();
+    if (noteErr || !noteRow) {
+      throw new SendMessageError('db_error', `Failed to save internal note: ${noteErr?.message ?? 'unknown'}`, 500);
+    }
+    await db
+      .from('conversations')
+      .update({ updated_at: nowIso })
+      .eq('id', conversationId);
+    return { messageId: noteRow.id, whatsappMessageId: '' };
+  }
+
   if (isWidget) {
     if (messageType !== 'text' && !isMediaKind) {
       throw new SendMessageError(
@@ -306,11 +342,15 @@ export async function sendMessageToConversation(
   }
 
   if (channel !== 'whatsapp') {
-    const supported = messageType === 'text' || messageType === 'image';
-    if (!supported) {
+    const allowedByChannel: Record<string, ReadonlyArray<string>> = {
+      instagram: ['text', 'image', 'video'],
+      facebook: ['text', 'image', 'video', 'document', 'audio'],
+    };
+    const allowed = allowedByChannel[channel] ?? ['text', 'image'];
+    if (!allowed.includes(messageType)) {
       throw new SendMessageError(
         'unsupported_channel_message',
-        `Channel ${channel} supports text and image replies.`,
+        `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} supports ${allowed.join(', ')} replies.`,
         400,
       );
     }
@@ -327,7 +367,7 @@ export async function sendMessageToConversation(
         accountId,
         channel: channel as 'instagram' | 'facebook',
         recipientId,
-        type: messageType === 'image' ? 'image' : 'text',
+        type: messageType as 'text' | 'image' | 'video' | 'document' | 'audio',
         text: contentText,
         mediaUrl: mediaUrl,
       });
@@ -337,6 +377,7 @@ export async function sendMessageToConversation(
     }
 
     const nowIso = new Date().toISOString();
+    const persistedText = contentText ?? (mediaUrl ? `[${messageType}]` : null);
     const { data: messageRecord, error: msgError } = await db
       .from('messages')
       .insert({
@@ -344,11 +385,12 @@ export async function sendMessageToConversation(
         channel,
         sender_type: 'agent',
         sender_id: senderId ?? null,
-        content_type: messageType === 'image' ? 'image' : 'text',
-        content_text: contentText ?? null,
+        content_type: messageType,
+        content_text: persistedText,
         media_url: mediaUrl ?? null,
         message_id: metaResult.externalMessageId || null,
         status: 'sent',
+        is_internal: false,
         reply_to_message_id: replyToMessageId || null,
       })
       .select()
@@ -363,7 +405,7 @@ export async function sendMessageToConversation(
     await db
       .from('conversations')
       .update({
-        last_message_text: contentText ?? `[${messageType}]`,
+        last_message_text: persistedText ?? `[${messageType}]`,
         last_message_at: nowIso,
         last_reply_at: nowIso,
         unread_count: 0,

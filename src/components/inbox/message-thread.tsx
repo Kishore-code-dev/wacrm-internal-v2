@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { createRequestTracker } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
@@ -13,9 +14,11 @@ import type {
   MessageReaction,
   Contact,
   ConversationStatus,
+  ConversationPriority,
   MessageTemplate,
   Profile,
   InteractiveMessagePayload,
+  ChannelConnection,
 } from "@/types";
 import {
   MessageSquare,
@@ -28,6 +31,11 @@ import {
   PanelRightOpen,
   PanelRightClose,
   MessageSquarePlus,
+  Flag,
+  MoreHorizontal,
+  MailCheck,
+  Archive,
+  AlertCircle,
 } from "lucide-react";
 import { format, isToday, isYesterday } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
@@ -84,9 +92,11 @@ import {
 } from "@/lib/inbox/optimistic-messages";
 import {
   evaluateComposerSession,
+  getChannelCapabilities,
   getChannelDisplayLabel,
   isWidgetConversation,
 } from "@/lib/inbox/composer-policy";
+import { ChannelBadge } from "./channel-badge";
 
 const MESSAGE_PAGE_SIZE = 200;
 
@@ -109,6 +119,10 @@ interface MessageThreadProps {
     conversationId: string,
     assignedAgentId: string | null,
   ) => void;
+  onPriorityChange?: (conversationId: string, priority: ConversationPriority) => void;
+  onMarkUnread?: (conversationId: string) => void;
+  onArchiveConversation?: (conversationId: string) => void;
+  channelConnections?: ChannelConnection[];
   /**
    * On mobile, the thread is shown full-screen with the conversation list
    * hidden. This callback lets the page deselect the active conversation
@@ -141,6 +155,7 @@ interface MessageThreadProps {
    */
   contactPanelOpen?: boolean;
   onToggleContactPanel?: () => void;
+  externalDraft?: { text: string; key: number } | null;
 }
 
 function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslations>, locale: string): string {
@@ -195,11 +210,16 @@ export function MessageThread({
   onUpdateMessage,
   onStatusChange,
   onAssignChange,
+  onPriorityChange,
+  onMarkUnread,
+  onArchiveConversation,
+  channelConnections = [],
   onBack,
   resyncToken = 0,
   onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
+  externalDraft,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const locale = useLocale();
@@ -209,8 +229,13 @@ export function MessageThread({
   const { user } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+  const scrollPosMapRef = useRef<Map<string, number>>(new Map());
+  const prevConvIdRef = useRef<string | undefined>(undefined);
+  const messageTrackerRef = useRef(createRequestTracker());
   const [olderPages, setOlderPages] = useState<{
     conversationId: string;
     hasOlder: boolean;
@@ -310,19 +335,28 @@ export function MessageThread({
   const [simSending, setSimSending] = useState(false);
   const [suggestedDraft, setSuggestedDraft] = useState<{ text: string; key: number } | null>(null);
 
+  useEffect(() => {
+    if (!externalDraft?.text) return;
+    queueMicrotask(() => {
+      setSuggestedDraft({ text: externalDraft.text, key: externalDraft.key });
+    });
+  }, [externalDraft?.key, externalDraft?.text]);
+
+  const isWidget = isWidgetConversation(conversation);
   const channelLabel = useMemo(
     () =>
       conversation
-        ? getChannelDisplayLabel(
-            conversation.channel,
-            isWidgetConversation(conversation),
-          )
+        ? getChannelDisplayLabel(conversation.channel, isWidget)
         : "WhatsApp",
-    [conversation],
+    [conversation, isWidget],
   );
 
-  // Channel-aware 24h session rule: only real WhatsApp threads lock after 24h
-  // from the last customer message; IG, FB, and Website Widget stay open.
+  const channelCapabilities = useMemo(() => {
+    const ch = conversation?.channel ?? "whatsapp";
+    const matchingConn = channelConnections.find((c) => c.channel === ch);
+    return getChannelCapabilities(ch, isWidget, matchingConn?.status ?? null);
+  }, [conversation?.channel, isWidget, channelConnections]);
+
   const sessionInfo = useMemo(() => {
     const res = evaluateComposerSession({
       channel: conversation?.channel,
@@ -379,11 +413,19 @@ export function MessageThread({
   useEffect(() => {
     if (!conversationId) return;
 
+    // Save previous thread scroll offset before switching
+    if (prevConvIdRef.current && prevConvIdRef.current !== conversationId && scrollRef.current) {
+      scrollPosMapRef.current.set(prevConvIdRef.current, scrollRef.current.scrollTop);
+    }
+    prevConvIdRef.current = conversationId;
+
+    const tracker = messageTrackerRef.current;
+    const { token } = tracker.next();
     const supabase = createClient();
-    let cancelled = false;
 
     (async () => {
       setLoading(true);
+      setMessagesError(null);
 
       const { data, error } = await supabase
         .from("messages")
@@ -393,10 +435,11 @@ export function MessageThread({
         .order("id", { ascending: false })
         .limit(MESSAGE_PAGE_SIZE);
 
-      if (cancelled) return;
+      if (!tracker.isCurrent(token)) return;
 
       if (error) {
         console.error("Failed to fetch messages:", error);
+        setMessagesError(error.message || "Failed to load conversation messages");
       } else {
         const newestPage = ((data ?? []) as Message[]).slice().reverse();
         setOlderPages({
@@ -406,16 +449,12 @@ export function MessageThread({
         onMessagesLoadedRef.current(newestPage, conversationId);
       }
 
-      if (!cancelled) setLoading(false);
+      if (tracker.isCurrent(token)) setLoading(false);
     })();
 
     return () => {
-      cancelled = true;
+      tracker.cancel();
     };
-    // `resyncToken` is included so the parent can force a refetch when
-    // the realtime channel reconnects or the tab regains focus —
-    // realtime is best-effort and any message events sent while the WS
-    // was disconnected or throttled are otherwise lost.
   }, [conversationId, resyncToken]);
 
   const loadOlderMessages = useCallback(async () => {
@@ -585,7 +624,7 @@ export function MessageThread({
       });
   }, [conversationId, hasUnread]);
 
-  // Auto-scroll to bottom on new messages
+  // Restore saved scroll offset when switching threads, or auto-scroll to bottom
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -595,23 +634,30 @@ export function MessageThread({
       el.scrollTop = el.scrollHeight - anchor.scrollHeight + anchor.scrollTop;
       return;
     }
+    if (conversationId && scrollPosMapRef.current.has(conversationId)) {
+      const savedTop = scrollPosMapRef.current.get(conversationId)!;
+      scrollPosMapRef.current.delete(conversationId);
+      el.scrollTop = savedTop;
+      return;
+    }
     el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, conversationId]);
 
   const handleSend = useCallback(
-    async (text: string, replyToId?: string) => {
+    async (text: string, replyToId?: string, isInternal = false) => {
       if (!conversation) return;
 
       const tempId = newTempMessageId();
 
-      // Optimistic update — shows the message immediately with "sending" status
       const optimisticMsg: Message = {
         id: tempId,
         conversation_id: conversation.id,
+        channel: conversation.channel,
         sender_type: "agent",
         content_type: "text",
         content_text: text,
         status: "sending",
+        is_internal: isInternal,
         created_at: new Date().toISOString(),
         reply_to_message_id: replyToId,
       };
@@ -627,6 +673,7 @@ export function MessageThread({
             message_type: "text",
             content_text: text,
             reply_to_message_id: replyToId,
+            is_internal: isInternal,
           }),
         });
 
@@ -636,15 +683,14 @@ export function MessageThread({
           const reason = payload?.error || `HTTP ${res.status}`;
           console.error("Failed to send message:", reason);
           toast.error(t("sendFailed", { reason }));
-          // Mark the optimistic bubble as failed so the user sees what happened
           onUpdateMessage(tempId, { status: "failed" });
           return;
         }
 
-        // Success — the realtime INSERT event will replace the temp bubble
-        // with the real DB row. If realtime hasn't arrived yet, at least
-        // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (isInternal) {
+          toast.success("Internal team note saved");
+        }
       } catch (err) {
         console.error("Failed to send message:", err);
         const reason = err instanceof Error ? err.message : t("networkError");
@@ -653,6 +699,13 @@ export function MessageThread({
       }
     },
     [conversation, onNewMessage, onUpdateMessage, t]
+  );
+
+  const handleSendInternalNote = useCallback(
+    (text: string, replyToId?: string) => {
+      void handleSend(text, replyToId, true);
+    },
+    [handleSend],
   );
 
   const handleSimulateInbound = useCallback(async () => {
@@ -1031,6 +1084,56 @@ export function MessageThread({
     [conversation, onAssignChange, t],
   );
 
+  const handlePrioritySelect = useCallback(
+    async (priority: ConversationPriority) => {
+      if (!conversation) return;
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("conversations")
+        .update({ priority })
+        .eq("id", conversation.id);
+      if (error) {
+        toast.error("Failed to update priority");
+        return;
+      }
+      onPriorityChange?.(conversation.id, priority);
+      toast.success(`Priority set to ${priority}`);
+    },
+    [conversation, onPriorityChange],
+  );
+
+  const handleMarkUnreadClick = useCallback(async () => {
+    if (!conversation) return;
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("conversations")
+      .update({ unread_count: Math.max(1, conversation.unread_count) })
+      .eq("id", conversation.id);
+    if (error) {
+      toast.error("Failed to mark as unread");
+      return;
+    }
+    onMarkUnread?.(conversation.id);
+    toast.success("Conversation marked unread");
+  }, [conversation, onMarkUnread]);
+
+  const handleConfirmArchive = useCallback(async () => {
+    if (!conversation) return;
+    const nowIso = new Date().toISOString();
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("conversations")
+      .update({ archived_at: nowIso, status: "closed", closed_at: nowIso })
+      .eq("id", conversation.id);
+    if (error) {
+      toast.error("Failed to archive conversation");
+      return;
+    }
+    setArchiveConfirmOpen(false);
+    onArchiveConversation?.(conversation.id);
+    toast.success("Conversation archived");
+  }, [conversation, onArchiveConversation]);
+
   // Empty state — same WhatsApp-style doodle background as the active
   // thread below, so swapping between empty/selected doesn't change the
   // pattern under the user's eye.
@@ -1074,7 +1177,7 @@ export function MessageThread({
       {/* Header — translucent glass bar sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
       <div className="flex items-center justify-between gap-2 border-b border-white/15 bg-white/[0.05] backdrop-blur-md px-3 py-3 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden sm:gap-2.5">
+        <div className="flex min-w-[140px] flex-1 items-center gap-2 overflow-hidden sm:gap-2.5">
           {/* Back-to-list button — mobile only. Hidden on lg+ where the
               conversation list is always visible next to the thread. */}
           {onBack && (
@@ -1093,9 +1196,7 @@ export function MessageThread({
           <div className="min-w-0 flex-1" title={`${displayName} · ${sessionInfo.remaining}`}>
             <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/80">
-                {channelLabel}
-              </span>
+              <ChannelBadge channel={conversation.channel} isWidget={isWidget} />
               <span className="truncate">{contactHandle(contact)}</span>
             </div>
           </div>
@@ -1115,16 +1216,16 @@ export function MessageThread({
           </Badge>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => setSimDialogOpen(true)}
             aria-label="Simulate client reply"
             title="Simulate incoming client reply"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 text-[11px] font-medium text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 text-[11px] font-medium text-white/80 whitespace-nowrap transition-colors hover:bg-white/15 hover:text-white"
           >
             <MessageSquarePlus className="h-3.5 w-3.5 text-emerald-300" />
-            <span className="hidden md:inline">Simulate Client</span>
+            <span className={cn("hidden", contactPanelOpen ? "2xl:inline" : "xl:inline")}>Simulate Client</span>
           </button>
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
@@ -1178,7 +1279,7 @@ export function MessageThread({
           {/* Status dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md whitespace-nowrap hover:bg-muted",
                   currentStatus?.color ?? "text-muted-foreground"
                 )}>
                 {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
@@ -1203,13 +1304,15 @@ export function MessageThread({
           {/* Assign dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger
+              aria-label={assignLabel}
+              title={assignLabel}
               className={cn(
-                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md whitespace-nowrap hover:bg-muted",
                 assignedAgentId ? "text-primary" : "text-muted-foreground"
               )}
             >
               <UserPlus className="h-3 w-3" />
-              <span className="hidden sm:inline">{assignLabel}</span>
+              <span className={cn("hidden max-w-[84px] truncate", contactPanelOpen ? "2xl:inline" : "sm:inline")}>{assignLabel}</span>
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -1264,12 +1367,79 @@ export function MessageThread({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* Priority dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Conversation priority"
+              title="Priority"
+              className="inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Flag
+                className={cn(
+                  "h-3 w-3",
+                  conversation.priority === "urgent"
+                    ? "text-red-400"
+                    : conversation.priority === "high"
+                      ? "text-amber-400"
+                      : "text-muted-foreground",
+                )}
+              />
+              <span className="hidden xl:inline capitalize">{conversation.priority ?? "normal"}</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="border-border bg-popover">
+              {(["urgent", "high", "normal", "low"] as const).map((p) => (
+                <DropdownMenuItem
+                  key={p}
+                  onClick={() => void handlePrioritySelect(p)}
+                  className={cn("text-sm capitalize", conversation.priority === p ? "text-primary" : "text-popover-foreground")}
+                >
+                  {p}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* More actions: Mark Unread, Archive */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="More conversation actions"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="border-border bg-popover">
+              <DropdownMenuItem onClick={() => void handleMarkUnreadClick()} className="text-sm">
+                <MailCheck className="mr-2 h-3.5 w-3.5" />
+                Mark unread
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-border" />
+              <DropdownMenuItem
+                onClick={() => setArchiveConfirmOpen(true)}
+                className="text-sm text-red-400 focus:text-red-300"
+              >
+                <Archive className="mr-2 h-3.5 w-3.5" />
+                Archive thread
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
-        {loading ? (
+        {messagesError ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+            <AlertCircle className="h-8 w-8 text-red-400" />
+            <p className="text-sm text-red-300">{messagesError}</p>
+            {onRefresh && (
+              <Button type="button" size="sm" variant="outline" onClick={onRefresh}>
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                Retry
+              </Button>
+            )}
+          </div>
+        ) : loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           </div>
@@ -1379,14 +1549,35 @@ export function MessageThread({
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
         channelLabel={channelLabel}
+        capabilities={channelCapabilities}
         suggestedDraft={suggestedDraft}
-        onSend={handleSend}
+        onSend={(txt, rId) => void handleSend(txt, rId, false)}
+        onSendInternalNote={handleSendInternalNote}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
         onOpenTemplates={handleOpenTemplates}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
       />
+
+      <Dialog open={archiveConfirmOpen} onOpenChange={setArchiveConfirmOpen}>
+        <DialogContent className="sm:max-w-sm border-white/20 bg-slate-950 text-white">
+          <DialogHeader>
+            <DialogTitle>Archive Conversation?</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-white/75">
+            This will archive the {channelLabel} thread with {displayName} and remove it from active inbox views. Contact history and CRM records remain preserved.
+          </p>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setArchiveConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => void handleConfirmArchive()}>
+              Archive Thread
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TemplatePicker
         open={templateModalOpen}

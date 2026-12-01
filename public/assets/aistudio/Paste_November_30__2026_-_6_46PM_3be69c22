@@ -1,0 +1,1602 @@
+# WACRM — COMPLETE PRODUCT EXPERIENCE AND INTERACTION ARCHITECTURE
+
+## Product Vision: An Intelligent Business Workforce
+
+Repository:
+https://github.com/Kishore-code-dev/wacrm-internal-v2
+
+Your responsibility is to think and operate like a world-class Chief Product Officer, enterprise product architect, business strategist and product experience designer.
+
+Your task is to transform the existing WACRM application into a complete AI-powered business operating platform.
+
+This is not a request to build a conventional CRM interface.
+
+It is a request to design and implement the complete experience of a platform that performs the work of a real business team.
+
+You must understand:
+- How a business owner operates.
+- How a CRM executive works.
+- How a lead generation executive works.
+- How a digital marketing executive works.
+- How a sales executive works.
+- How a business analyst evaluates performance.
+- How an AI workforce coordinates all these responsibilities.
+
+Every page, navigation item, button, action, workflow, table, filter, form and dashboard must have a clear business purpose.
+
+---
+
+# 1. FIRST PRINCIPLE — UNDERSTAND THE BUSINESS BEFORE DESIGNING THE EXPERIENCE
+
+Think like the product leader of a company building a platform used by thousands of businesses.
+
+Do not start by adding pages.
+
+Start by understanding the actual business operations that WACRM must support.
+
+The central question is:
+
+**If a business owner hires WACRM as an intelligent digital workforce, what should that owner be able to accomplish through the platform?**
+
+The answer should determine:
+- What pages exist.
+- What information appears on each page.
+- What actions are available.
+- What buttons are required.
+- What workflows connect the pages.
+- What information AI needs.
+- What results the business owner can measure.
+
+Do not create pages simply because other CRM platforms have them.
+
+Every page must solve a real problem.
+
+## Product philosophy
+
+WACRM must provide five fundamental capabilities:
+
+1. Understand the business.
+2. Find and manage customers.
+3. Execute marketing and sales activities.
+4. Automate repetitive business operations.
+5. Measure and improve business performance.
+
+The platform must make these capabilities work together.
+
+---
+
+# 2. PRESERVE THE EXISTING TEMPLATE
+
+The existing application already has a template and established design language.
+
+Do not replace it.
+
+Do not rebuild the entire application from scratch.
+
+Do not introduce an unrelated design system.
+
+Do not unnecessarily change:
+- Existing typography.
+- Color palette.
+- Spacing system.
+- Navigation style.
+- Existing layouts.
+- Existing component styles.
+- Existing responsive behaviour.
+- Existing design patterns.
+- Existing animations and interactions.
+
+You are allowed to:
+- Modify existing pages.
+- Reorganize page content.
+- Improve existing navigation.
+- Add missing pages.
+- Add new sections.
+- Add functional buttons.
+- Modify existing button labels.
+- Improve information hierarchy.
+- Introduce additional tabs and sub-navigation where necessary.
+- Reuse and extend existing components.
+- Add appropriate dialogs, drawers, forms and contextual actions.
+
+The existing template is the visual foundation.
+
+Your responsibility is to improve the product architecture and functionality without destroying its identity.
+
+Before modifying anything, inspect the existing frontend and document its design conventions.
+
+---
+
+# 3. DEFINE THE THREE USER EXPERIENCES
+
+WACRM has different types of users.
+
+Do not give every user the same experience or permissions.
+
+## A. SaaS Platform Administrator
+
+Responsible for operating the WACRM SaaS platform.
+
+Needs access to:
+- Tenant management.
+- Subscription management.
+- Plans and billing configuration.
+- Platform integrations.
+- Global system configuration.
+- Platform usage.
+- System health.
+- Global audit logs.
+- Platform-level AI and automation controls.
+
+## B. Business Owner / Tenant Administrator
+
+Responsible for operating their business through WACRM.
+
+Needs access to:
+- Business intelligence.
+- CRM.
+- Contacts.
+- Leads.
+- Sales.
+- Marketing.
+- Campaigns.
+- AI workforce.
+- Automations.
+- Employees.
+- Approvals.
+- Reports.
+- WhatsApp integrations.
+- Subscription and usage.
+
+## C. Business Staff
+
+Responsible for assigned operational work.
+
+Access depends on permissions.
+
+Examples:
+- CRM executive manages contacts and conversations.
+- Lead executive manages lead discovery and qualification.
+- Marketing executive manages campaigns.
+- Sales executive manages opportunities.
+- Manager monitors team performance.
+
+Build role-aware navigation and backend permissions.
+
+Do not merely hide unauthorized buttons in the frontend. Enforce permissions in backend services too.
+
+---
+
+# 4. COMPLETE APPLICATION INFORMATION ARCHITECTURE
+
+Inspect the existing application and map its current navigation.
+
+Then organize the platform around the following proposed modules.
+
+These are product capabilities, not instructions to create duplicate pages.
+
+Reuse existing pages wherever appropriate.
+
+## MODULE 1 — BUSINESS COMMAND CENTER
+
+Purpose:
+
+Give the business owner a clear understanding of the complete business situation.
+
+Proposed pages:
+
+1. Business Overview.
+2. Today's Priorities.
+3. AI Recommendations.
+4. Business Activity.
+5. Performance Summary.
+
+### Business Overview page
+
+Show:
+- Total contacts.
+- New leads.
+- Qualified leads.
+- Active conversations.
+- Unassigned leads.
+- Follow-ups due today.
+- Overdue follow-ups.
+- Active campaigns.
+- Sales opportunities.
+- Won opportunities.
+- Lost opportunities.
+- Revenue, where reliable data exists.
+
+Include:
+- Lead acquisition trends.
+- Campaign performance.
+- Sales pipeline summary.
+- Team activity.
+- Customer engagement.
+- Important notifications.
+- AI-generated business insights.
+
+### Required actions
+
+- View All Leads.
+- View All Conversations.
+- View Follow-Ups.
+- View Campaigns.
+- View Sales Pipeline.
+- Create Lead.
+- Create Campaign.
+- Create Task.
+- Assign Lead.
+- Generate Business Insights.
+- View Recommendation.
+- Apply Recommendation.
+- Dismiss Recommendation.
+
+Every dashboard metric must link to the relevant detailed page with the corresponding filter applied.
+
+A metric must not be merely decorative.
+
+### Today's Priorities
+
+Show a prioritized list of:
+- New enquiries.
+- High-priority leads.
+- Overdue follow-ups.
+- Unassigned leads.
+- Pending approvals.
+- Campaign issues.
+- Important customer messages.
+
+Actions:
+- Open Record.
+- Assign.
+- Follow Up.
+- Complete.
+- Snooze.
+- Escalate.
+- Approve.
+- View Details.
+
+The purpose is to answer:
+
+"What should I or my team do next?"
+
+---
+
+## MODULE 2 — CRM AND CUSTOMER MANAGEMENT
+
+Purpose:
+
+Manage the complete customer relationship lifecycle.
+
+Proposed pages:
+
+1. Contacts.
+2. Contact Details.
+3. Companies.
+4. Customer Segments.
+5. Tags.
+6. Customer Activity.
+7. Customer Import and Export.
+
+### Contacts page
+
+Show:
+- Name.
+- Phone.
+- Email.
+- Company.
+- Customer type.
+- Tags.
+- Assigned employee.
+- Lead status.
+- Last interaction.
+- Source.
+- Created date.
+
+Required controls:
+
+- Search.
+- Filters.
+- Sorting.
+- Pagination.
+- Column selection, if supported.
+- Bulk selection.
+- Saved filters, if useful.
+
+Required buttons:
+
+- Add Contact.
+- Import Contacts.
+- Export Contacts.
+- Add Tag.
+- Assign Owner.
+- Create Segment.
+- Create Lead.
+- Send Message.
+- Delete or Archive.
+
+Bulk actions must work on selected records only.
+
+### Contact Details page
+
+Organize information into logical sections:
+
+- Customer overview.
+- Contact information.
+- Company information.
+- Tags.
+- Assigned employee.
+- Conversations.
+- Lead information.
+- Sales opportunities.
+- Notes.
+- Tasks.
+- Follow-up history.
+- Campaign interactions.
+- Activity timeline.
+
+Required actions:
+
+- Edit.
+- Add Note.
+- Add Task.
+- Create Lead.
+- Assign Owner.
+- Add Tag.
+- Remove Tag.
+- Send Message.
+- View Conversation.
+- Create Opportunity.
+- Schedule Follow-Up.
+- Archive.
+
+AI actions:
+
+- Summarize Customer.
+- Analyze Customer Interest.
+- Identify Buying Signals.
+- Recommend Next Action.
+- Generate Follow-Up Message.
+
+AI-generated conclusions must be clearly distinguished from verified customer information.
+
+---
+
+## MODULE 3 — LEAD GENERATION AND MANAGEMENT
+
+Purpose:
+
+Find relevant potential customers and manage their progression toward becoming actual customers.
+
+Proposed pages:
+
+1. Lead Overview.
+2. Lead Database.
+3. Lead Discovery.
+4. Lead Qualification.
+5. Lead Details.
+6. Lead Sources.
+7. Lead Import.
+8. Lead Scoring Rules.
+
+### Lead Overview
+
+Show:
+- Total leads.
+- New leads.
+- Discovered leads.
+- Qualified leads.
+- Contacted leads.
+- Interested leads.
+- Unassigned leads.
+- Won leads.
+- Lost leads.
+
+Show lead acquisition trends and conversion performance.
+
+### Lead Discovery
+
+The page should support:
+
+- Target industry.
+- Target location.
+- Business category.
+- Company size, where available.
+- Ideal customer profile.
+- Discovery source.
+- Search criteria.
+- Discovery job history.
+
+Buttons:
+
+- Find Leads.
+- Save Search.
+- Start Discovery.
+- Pause Discovery.
+- Resume Discovery.
+- Cancel Discovery.
+- View Results.
+- Import Results.
+- Remove Duplicates.
+- Export Results.
+
+Discovery must connect to actual authorized data sources.
+
+If a provider is unavailable, show the missing integration rather than fake discovery results.
+
+### Lead Database
+
+Show:
+- Lead name.
+- Company.
+- Industry.
+- Location.
+- Contact details, where lawfully available.
+- Lead source.
+- Lead score.
+- Qualification status.
+- Assigned employee.
+- Current stage.
+- Last activity.
+- Next follow-up.
+
+Buttons:
+
+- Add Lead.
+- Import Leads.
+- Find Leads.
+- AI Qualify.
+- Enrich Lead.
+- Assign.
+- Add to Segment.
+- Add to Campaign.
+- Create Follow-Up.
+- Convert to Contact.
+- Mark Won.
+- Mark Lost.
+
+### Lead Details
+
+Show:
+- Lead profile.
+- Source information.
+- Qualification results.
+- Score explanation.
+- Communication history.
+- Notes.
+- Tasks.
+- Assigned employee.
+- Opportunities.
+- Timeline.
+- Next recommended action.
+
+AI actions:
+
+- Analyze Lead.
+- Qualify Lead.
+- Find Missing Information.
+- Recommend Approach.
+- Generate First Message.
+- Recommend Follow-Up.
+- Explain Lead Score.
+
+### Lead lifecycle
+
+New → Discovered → Validated → Qualified → Assigned → Contacted → Interested → Negotiation → Won / Lost.
+
+Support configurable stages where appropriate.
+
+Every status transition must be saved and recorded.
+
+---
+
+## MODULE 4 — CONVERSATION AND WHATSAPP WORKSPACE
+
+Purpose:
+
+Allow employees to manage customer communication efficiently.
+
+Proposed pages:
+
+1. Unified Inbox.
+2. Conversation Details.
+3. Assigned Conversations.
+4. Unassigned Conversations.
+5. WhatsApp Numbers.
+6. Message Templates.
+7. Messaging History.
+
+### Unified Inbox
+
+Show:
+- Customer identity.
+- Last message.
+- Last interaction time.
+- Assigned employee.
+- Conversation status.
+- Unread status.
+- Tags.
+- Priority.
+
+Provide filters:
+- All.
+- Unread.
+- Assigned to Me.
+- Unassigned.
+- Open.
+- Closed.
+- High Priority.
+
+### Conversation Details
+
+Show:
+- Complete message history.
+- Customer profile.
+- Related lead.
+- Assigned employee.
+- Internal notes.
+- Conversation tags.
+- Previous interactions.
+
+Required actions:
+
+- Reply.
+- Attach File.
+- Add Note.
+- Assign.
+- Reassign.
+- Add Tag.
+- Close Conversation.
+- Reopen Conversation.
+- Create Lead.
+- Create Follow-Up.
+- View Customer.
+- Escalate.
+
+AI actions:
+
+- Summarize Conversation.
+- Detect Intent.
+- Identify Customer Requirement.
+- Suggest Reply.
+- Detect Buying Signals.
+- Recommend Next Action.
+- Translate Message.
+- Categorize Conversation.
+
+Sending must use actual authorized WhatsApp messaging services.
+
+Respect Meta messaging rules, approved templates, customer opt-in and messaging windows.
+
+---
+
+## MODULE 5 — DIGITAL MARKETING WORKSPACE
+
+Purpose:
+
+Operate marketing activities from strategy to measurable results.
+
+Proposed pages:
+
+1. Marketing Overview.
+2. Marketing Strategy.
+3. Campaign Planner.
+4. Campaign Calendar.
+5. Campaigns.
+6. Content Library.
+7. Audience Segments.
+8. Campaign Performance.
+
+### Marketing Overview
+
+Show:
+- Active campaigns.
+- Scheduled campaigns.
+- Draft campaigns.
+- Completed campaigns.
+- Messages delivered.
+- Failed messages.
+- Replies.
+- Qualified enquiries.
+- Attributed conversions.
+- Campaign trends.
+
+### Marketing Strategy
+
+Show:
+- Business objectives.
+- Target audiences.
+- Marketing goals.
+- Recommended channels.
+- Content strategy.
+- Campaign ideas.
+- Proposed schedules.
+- Historical performance.
+
+Buttons:
+
+- Generate Strategy.
+- Regenerate.
+- Edit Strategy.
+- Save Strategy.
+- Create Campaign.
+- Generate Ideas.
+- Compare Performance.
+- Apply Recommendation.
+
+### Campaign Planner
+
+Show:
+- Campaign objective.
+- Target audience.
+- Communication channel.
+- Planned content.
+- Start date.
+- End date.
+- Budget, if applicable.
+- Approval status.
+
+Buttons:
+
+- Create Campaign.
+- Generate Content.
+- Select Audience.
+- Preview.
+- Save Draft.
+- Submit for Approval.
+- Schedule.
+- Launch.
+- Pause.
+- Resume.
+- Cancel.
+
+### Campaign Details
+
+Show:
+- Campaign information.
+- Audience.
+- Message content.
+- Approval history.
+- Execution progress.
+- Delivery results.
+- Replies.
+- Failures.
+- Conversion results.
+- Campaign timeline.
+
+Actions must operate on real campaign records.
+
+### Campaign performance
+
+Measure:
+- Audience size.
+- Queued messages.
+- Sent messages.
+- Delivered messages.
+- Failed messages.
+- Replies.
+- Qualified enquiries.
+- Conversions.
+- Revenue attribution where reliable.
+
+Clearly distinguish messaging metrics from business conversion metrics.
+
+---
+
+## MODULE 6 — SALES AND OPPORTUNITY MANAGEMENT
+
+Purpose:
+
+Help sales employees convert qualified leads into customers.
+
+Proposed pages:
+
+1. Sales Overview.
+2. Sales Pipeline.
+3. Opportunities.
+4. Opportunity Details.
+5. Quotations, if supported.
+6. Sales Performance.
+
+### Sales Pipeline
+
+Show configurable stages.
+
+Each opportunity must have:
+- Customer.
+- Lead source.
+- Opportunity value.
+- Assigned employee.
+- Current stage.
+- Expected closing date.
+- Last activity.
+- Next action.
+
+Buttons:
+
+- Create Opportunity.
+- Edit.
+- Assign.
+- Move Stage.
+- Add Note.
+- Schedule Meeting.
+- Create Follow-Up.
+- Generate Next-Step Recommendation.
+- Mark Won.
+- Mark Lost.
+
+### Opportunity Details
+
+Show:
+- Customer profile.
+- Requirements.
+- Products or services.
+- Estimated value.
+- Communication history.
+- Notes.
+- Tasks.
+- Meetings.
+- Stage history.
+- Next recommended action.
+
+Do not treat AI predictions as confirmed sales outcomes.
+
+---
+
+## MODULE 7 — FOLLOW-UP AND TASK MANAGEMENT
+
+Purpose:
+
+Ensure no valuable customer opportunity is forgotten.
+
+Proposed pages:
+
+1. My Tasks.
+2. Team Tasks.
+3. Follow-Up Calendar.
+4. Overdue Follow-Ups.
+5. Task Details.
+
+Show:
+- Task title.
+- Related customer or lead.
+- Assigned employee.
+- Due date.
+- Priority.
+- Status.
+- Task source.
+
+Buttons:
+
+- Create Task.
+- Assign.
+- Edit.
+- Reschedule.
+- Complete.
+- Snooze.
+- Cancel.
+- Escalate.
+- Generate Follow-Up Message.
+- Send Approved Message.
+
+AI should identify neglected opportunities and recommend follow-ups based on actual interaction history.
+
+---
+
+## MODULE 8 — AI WORKFORCE COMMAND CENTER
+
+This is one of the most important product capabilities.
+
+WACRM must have a central place where the business owner can understand and manage its AI workforce.
+
+Proposed pages:
+
+1. AI Workforce Overview.
+2. AI Business Assistant.
+3. AI Recommendations.
+4. AI Task Execution.
+5. AI Activity History.
+6. AI Configuration.
+7. AI Knowledge and Business Context.
+
+### AI Workforce Overview
+
+Show:
+- Active AI capabilities.
+- Tasks completed.
+- Pending tasks.
+- Failed tasks.
+- Pending approvals.
+- Recent recommendations.
+- Automation performance.
+- AI execution history.
+
+### AI Business Assistant
+
+The assistant must understand the tenant's business context.
+
+Example requests:
+
+- Find potential customers in Coimbatore's manufacturing industry.
+- Identify our highest-priority leads.
+- Analyze this month's campaign performance.
+- Prepare a marketing strategy.
+- Find customers who need follow-up.
+- Summarize our business performance.
+- Identify opportunities we are missing.
+
+The assistant must be able to invoke authorized application services.
+
+It must not simply respond with text when the user requested an actual operation.
+
+### AI action execution
+
+For every requested task:
+
+1. Understand the request.
+2. Retrieve relevant business context.
+3. Identify the appropriate capability.
+4. Prepare an action plan.
+5. Verify permissions.
+6. Request approval where required.
+7. Execute the operation.
+8. Verify the outcome.
+9. Record execution history.
+10. Explain the result.
+
+Show:
+- Task description.
+- Status.
+- Responsible AI capability.
+- Related business records.
+- Requested by.
+- Approval status.
+- Execution result.
+- Error details, when applicable.
+
+### AI Recommendations
+
+Each recommendation must include:
+
+- Recommendation title.
+- Business problem.
+- Reason.
+- Supporting data.
+- Expected benefit.
+- Suggested action.
+- Approval requirement.
+- Execution status.
+
+Buttons:
+
+- View Details.
+- Explain.
+- Approve.
+- Reject.
+- Apply.
+- Dismiss.
+- View Related Records.
+
+Never present unsupported AI assumptions as facts.
+
+---
+
+## MODULE 9 — WORKFLOW AUTOMATION
+
+Purpose:
+
+Allow businesses to create controlled automated processes.
+
+Proposed pages:
+
+1. Automation Overview.
+2. Workflow Library.
+3. Workflow Builder.
+4. Workflow Details.
+5. Execution History.
+6. Automation Settings.
+
+### Workflow Builder
+
+Support:
+- Trigger.
+- Conditions.
+- Branches.
+- Actions.
+- Delays.
+- Approval steps.
+- Notifications.
+- Execution limits.
+
+Example:
+
+New enquiry → Identify customer → Analyze intent → Create lead → Assign employee → Create follow-up → Notify employee.
+
+Buttons:
+
+- Create Workflow.
+- Select Template.
+- Add Trigger.
+- Add Condition.
+- Add Action.
+- Test Workflow.
+- Save Draft.
+- Activate.
+- Pause.
+- Resume.
+- Duplicate.
+- Delete.
+- View Executions.
+
+### Execution history
+
+Show:
+- Workflow.
+- Trigger.
+- Execution date.
+- Related record.
+- Current step.
+- Status.
+- Duration.
+- Failure reason.
+
+Every workflow action must have an actual backend implementation.
+
+---
+
+## MODULE 10 — REPORTS AND BUSINESS INTELLIGENCE
+
+Purpose:
+
+Help owners understand business results and make better decisions.
+
+Proposed pages:
+
+1. Business Performance.
+2. Lead Analytics.
+3. Marketing Analytics.
+4. Campaign Analytics.
+5. Sales Analytics.
+6. Employee Performance.
+7. Customer Analytics.
+8. Automation Analytics.
+
+Each report must define its metrics clearly.
+
+Examples:
+
+### Lead Analytics
+- Lead acquisition.
+- Lead source quality.
+- Qualification rate.
+- Assignment rate.
+- Contact rate.
+- Conversion rate.
+- Lost lead reasons.
+
+### Marketing Analytics
+- Campaign delivery.
+- Replies.
+- Qualified enquiries.
+- Conversions.
+- Audience engagement.
+- Campaign comparison.
+
+### Sales Analytics
+- Pipeline value.
+- Opportunities by stage.
+- Won and lost opportunities.
+- Conversion rates.
+- Sales cycle.
+- Employee performance.
+
+### Required actions
+
+- Change Date Range.
+- Apply Filters.
+- Compare Periods.
+- View Records.
+- Export Report.
+- Schedule Report, if supported.
+- Generate AI Insights.
+
+Do not fabricate data when a metric is unavailable.
+
+---
+
+## MODULE 11 — TEAM AND EMPLOYEE MANAGEMENT
+
+Proposed pages:
+
+1. Employees.
+2. Teams.
+3. Roles and Permissions.
+4. Invitations.
+5. Team Activity.
+6. Workload.
+
+Actions:
+
+- Invite Employee.
+- Edit Employee.
+- Assign Role.
+- Assign Team.
+- Change Permissions.
+- Deactivate.
+- Reactivate.
+- Reassign Work.
+- View Activity.
+- View Workload.
+
+All permission changes must be enforced by the backend.
+
+---
+
+## MODULE 12 — INTEGRATIONS AND BUSINESS SETTINGS
+
+Proposed pages:
+
+1. Business Profile.
+2. Products and Services.
+3. WhatsApp Integration.
+4. Meta Integration.
+5. Instagram Integration, if supported.
+6. AI Providers.
+7. API Credentials.
+8. Webhooks.
+9. Automation Settings.
+10. Notifications.
+11. Subscription and Usage.
+12. Security and Audit Logs.
+
+Show integration connection status clearly.
+
+Actions:
+
+- Connect.
+- Disconnect.
+- Reconnect.
+- Test Connection.
+- Configure.
+- Refresh Status.
+- View Logs.
+- Rotate Secret.
+- Update Settings.
+
+Never expose private credentials.
+
+---
+
+# 5. PAGE DESIGN AND INFORMATION REPRESENTATION RULES
+
+For every page, determine the appropriate information structure.
+
+Do not use the same layout for every type of information.
+
+Choose representations based on the task.
+
+Examples:
+
+| Information type | Appropriate representation |
+|---|---|
+| Large customer database | Searchable, filterable table |
+| Sales pipeline | Kanban or stage-based pipeline |
+| Campaign schedule | Calendar |
+| Conversation management | Unified inbox and conversation timeline |
+| Customer history | Activity timeline |
+| Business performance | Metric summaries and charts |
+| Lead qualification | Score, status and explanation |
+| Workflow automation | Trigger-condition-action representation |
+| AI execution | Task and execution history |
+| Follow-ups | Task list and calendar |
+| Employee workload | Assignment and workload overview |
+| Integrations | Connection status and configuration details |
+
+Use the existing template's components wherever possible.
+
+Avoid forcing all information into cards.
+
+Avoid creating unnecessarily repetitive dashboard widgets.
+
+Prioritize information density, readability and task efficiency.
+
+---
+
+# 6. BUTTON DESIGN AND BEHAVIOUR SYSTEM
+
+Every button must have a clear purpose.
+
+Use consistent button hierarchy based on importance.
+
+### Primary action
+
+The most important action on the page.
+
+Examples:
+- Create Lead.
+- Create Campaign.
+- Find Leads.
+- Launch Campaign.
+
+Use the existing primary button style.
+
+### Secondary action
+
+Common supporting operations.
+
+Examples:
+- Import.
+- Export.
+- Assign.
+- Edit.
+- Schedule.
+
+Use the existing secondary button style.
+
+### Tertiary action
+
+Less frequent operations.
+
+Examples:
+- View History.
+- Compare.
+- Duplicate.
+- View Logs.
+
+Use existing text, ghost or icon button patterns where appropriate.
+
+### Destructive action
+
+Examples:
+- Delete.
+- Disconnect.
+- Cancel.
+- Remove.
+
+Use the existing destructive styling and confirmation patterns.
+
+### Contextual action
+
+Actions that operate on a specific record.
+
+Examples:
+- Assign this lead.
+- Send this message.
+- Complete this task.
+- Archive this contact.
+
+Keep them close to the relevant record.
+
+### AI action
+
+Examples:
+- Analyze.
+- Summarize.
+- Recommend.
+- Generate.
+- Qualify.
+- Optimize.
+
+Clearly distinguish AI-generated actions from ordinary record operations.
+
+### Button interaction requirements
+
+Every button must define:
+
+1. Label.
+2. Purpose.
+3. Icon, if applicable.
+4. Placement.
+5. Permission.
+6. Required inputs.
+7. Click behaviour.
+8. Confirmation requirements.
+9. Loading state.
+10. Success state.
+11. Failure state.
+12. Database effect.
+13. Resulting page or state.
+
+Do not add buttons without implementation.
+
+Do not use generic labels such as "Action" when a meaningful label can be used.
+
+For icon-only buttons, provide accessible labels and tooltips.
+
+---
+
+# 7. FORMS, DIALOGS AND DRAWERS
+
+Determine the appropriate interaction pattern for each operation.
+
+Use:
+- Inline editing for small changes.
+- Drawers for contextual record creation or editing when consistent with the existing template.
+- Dialogs for focused confirmation.
+- Dedicated pages for complex workflows.
+- Multi-step forms for processes that genuinely require multiple stages.
+
+Every form must include:
+- Clear labels.
+- Required field indicators.
+- Validation.
+- Helpful errors.
+- Save behaviour.
+- Cancel behaviour.
+- Loading state.
+- Success feedback.
+- Unsaved-change protection where appropriate.
+
+Never use a form that only looks functional.
+
+Every form must connect to real backend operations.
+
+---
+
+# 8. GLOBAL SEARCH AND NAVIGATION
+
+Improve the existing navigation without replacing its visual identity.
+
+Support:
+
+- Logical page grouping.
+- Role-based navigation.
+- Clear active states.
+- Breadcrumbs where useful.
+- Contextual sub-navigation.
+- Global search.
+- Relevant quick actions.
+
+Global search should search authorized records such as:
+- Contacts.
+- Leads.
+- Companies.
+- Conversations.
+- Campaigns.
+- Opportunities.
+- Tasks.
+
+Search results should navigate directly to the relevant record.
+
+Do not expose records that the current user cannot access.
+
+---
+
+# 9. COMPLETE BUSINESS WORKFLOWS
+
+Pages must not behave as disconnected destinations.
+
+Implement connected workflows.
+
+## Workflow A — Lead to Customer
+
+Lead discovered → Validated → Qualified → Assigned → Contacted → Interested → Opportunity → Won/Lost.
+
+The same record history must remain connected throughout the lifecycle.
+
+## Workflow B — New WhatsApp Enquiry
+
+Incoming message → Contact identification → Intent analysis → Lead creation/update → Assignment → Conversation handling → Follow-up → Conversion.
+
+## Workflow C — Marketing Campaign
+
+Business context → Marketing strategy → Campaign creation → Audience selection → Content generation → Approval → Scheduling → Execution → Measurement → Optimization.
+
+## Workflow D — Customer Follow-Up
+
+Lead activity → Follow-up recommendation → Message preparation → Approval → Sending → Response tracking → Next action.
+
+## Workflow E — Business Improvement
+
+Business data → Analysis → Opportunity identification → Recommendation → Approval → Execution → Outcome measurement.
+
+Each workflow must connect the correct pages, buttons, backend services and database records.
+
+---
+
+# 10. AI MUST BE PART OF THE PRODUCT EXPERIENCE
+
+AI should be available contextually.
+
+For example:
+
+On a lead page:
+- Analyze Lead.
+- Qualify Lead.
+- Recommend Next Step.
+
+On a conversation page:
+- Summarize.
+- Detect Intent.
+- Suggest Reply.
+
+On a campaign page:
+- Generate Content.
+- Improve Message.
+- Analyze Results.
+
+On the business overview:
+- Analyze Business.
+- Identify Opportunities.
+- Recommend Improvements.
+
+Do not place AI buttons everywhere without a reason.
+
+Each AI action must have access only to the information and tools necessary for that task.
+
+All AI-generated changes must follow approval and permission policies.
+
+---
+
+# 11. STATES AND EDGE CASES
+
+Every page must account for:
+
+- Loading.
+- Empty data.
+- No search results.
+- Validation errors.
+- Network errors.
+- Permission denied.
+- Integration disconnected.
+- Partial execution.
+- Failed execution.
+- Pending approval.
+- Processing.
+- Success.
+- Archived records.
+- Subscription or usage restrictions.
+
+Examples:
+
+If a business has no WhatsApp connection, explain that messaging cannot be executed until the integration is connected.
+
+If a campaign has no eligible contacts, explain why it cannot launch.
+
+If a lead discovery provider is unavailable, explain the missing configuration.
+
+If AI is unavailable, existing manual CRM operations must continue working.
+
+The application must remain useful even when an optional integration is disconnected.
+
+---
+
+# 12. MOBILE AND RESPONSIVE BEHAVIOUR
+
+Preserve existing responsive behaviour.
+
+Make sure that:
+
+- Tables remain usable.
+- Important actions remain accessible.
+- Forms work on smaller screens.
+- Navigation remains usable.
+- Conversation workflows are practical.
+- Complex tables have appropriate responsive alternatives.
+- Critical business operations are not hidden behind inaccessible interactions.
+
+Do not simply shrink desktop pages.
+
+Adapt the interaction to the available screen space while preserving the existing design language.
+
+---
+
+# 13. REQUIRED PRODUCT DOCUMENTATION
+
+Before implementation, create:
+
+### 1. WACRM_PRODUCT_VISION.md
+Explain the product philosophy, target users and business objectives.
+
+### 2. WACRM_INFORMATION_ARCHITECTURE.md
+Document the complete page hierarchy and navigation.
+
+### 3. WACRM_PAGE_SPECIFICATION.md
+For every page document:
+- Purpose.
+- Target user.
+- Information displayed.
+- Sections.
+- Filters.
+- Tables.
+- Actions.
+- Related pages.
+- Empty states.
+- Permissions.
+
+### 4. WACRM_BUTTON_ACTION_SPECIFICATION.md
+Document every interactive element:
+- Button name.
+- Placement.
+- Purpose.
+- Inputs.
+- Behaviour.
+- API/backend operation.
+- Database effect.
+- Success state.
+- Failure state.
+- Permissions.
+
+### 5. WACRM_USER_WORKFLOWS.md
+Document complete business workflows.
+
+### 6. WACRM_ROLE_PERMISSION_MATRIX.md
+Document what each user role can view and execute.
+
+### 7. WACRM_EXISTING_TEMPLATE_PRESERVATION.md
+Document existing visual patterns and what must remain unchanged.
+
+---
+
+# 14. IMPLEMENTATION PROCESS
+
+Do not redesign or implement everything blindly.
+
+Follow this order.
+
+## Step 1 — Existing application inspection
+
+Inspect:
+- Every existing route.
+- Every existing page.
+- Every navigation item.
+- Every button.
+- Every form.
+- Every table.
+- Every dropdown.
+- Every modal.
+- Every filter.
+- Every existing action.
+- Existing backend endpoints.
+- Existing data models.
+
+Identify what is already functional.
+
+## Step 2 — Product architecture
+
+Map existing functionality to the proposed modules.
+
+Identify:
+- Pages to retain.
+- Pages to improve.
+- Pages to consolidate.
+- Pages to add.
+- Buttons to retain.
+- Buttons to fix.
+- Buttons to add.
+- Duplicate functionality to avoid.
+
+Do not create duplicate pages when a suitable existing page can be extended.
+
+## Step 3 — Page and action specifications
+
+Create all required documentation.
+
+Ensure every proposed page has a purpose and every proposed button has an actual workflow.
+
+## Step 4 — Implementation
+
+Implement page changes incrementally.
+
+Preserve the existing template.
+
+Connect frontend actions to actual backend services.
+
+Implement missing backend capabilities where necessary.
+
+## Step 5 — Functional testing
+
+Test:
+- Navigation.
+- Every button.
+- Every form.
+- Every filter.
+- Every search.
+- Every table action.
+- Every bulk action.
+- Every workflow.
+- Role permissions.
+- Tenant isolation.
+- Responsive behaviour.
+- Existing feature regression.
+
+A page is not complete because it renders.
+
+A button is not complete because it has an onClick handler.
+
+A feature is complete only when its expected operation works end to end.
+
+---
+
+# 15. PRODUCT QUALITY PRINCIPLES
+
+Use these principles for every decision.
+
+### Simplicity
+The user should understand what to do without needing extensive training.
+
+### Clarity
+Every metric, status, button and action should have an understandable meaning.
+
+### Consistency
+Similar operations should behave consistently across modules.
+
+### Efficiency
+Reduce unnecessary clicks and repetitive manual work.
+
+### Context
+Show relevant information at the point where a user needs it.
+
+### Intelligence
+AI should understand business context and help with real work.
+
+### Accountability
+Every important action must have a responsible user or automation record.
+
+### Reliability
+Never display a successful operation when it actually failed.
+
+### Scalability
+The architecture must support many independent business tenants.
+
+### Measurable outcomes
+The platform must connect activities to meaningful business results.
+
+---
+
+# 16. FINAL PRODUCT EXPECTATION
+
+The finished WACRM experience should allow a business owner to:
+
+1. Understand the current state of their business.
+2. Discover potential customers.
+3. Qualify and prioritize leads.
+4. Manage customers and conversations.
+5. Plan and execute marketing campaigns.
+6. Manage sales opportunities.
+7. Coordinate employee activities.
+8. Automate repetitive operations.
+9. Control the AI workforce.
+10. Review and approve important actions.
+11. Analyze performance.
+12. Identify missed opportunities.
+13. Improve future business strategies.
+
+An employee should be able to open WACRM and immediately understand:
+- What work is assigned to them.
+- Which customers need attention.
+- What actions they can perform.
+- What needs approval.
+- What has already been completed.
+
+A business owner should be able to open WACRM and understand:
+- What is happening.
+- What is working.
+- What is failing.
+- What opportunities exist.
+- What the team needs to do.
+- What the AI workforce is doing.
+- What should happen next.
+
+## FINAL INSTRUCTION
+
+Think like the product leader of a world-class enterprise software company.
+
+Do not blindly copy another CRM.
+
+Do not add unnecessary pages.
+
+Do not add meaningless buttons.
+
+Do not replace the existing template.
+
+Design the complete product experience around actual business workflows.
+
+Preserve the existing visual identity while improving the information architecture, functionality, page structure and interactions.
+
+First inspect the actual repository, understand the existing template, create the complete product blueprint and map every page and button.
+
+Then implement the improvements incrementally, testing every action against its real backend behaviour.
+
+**WACRM must feel like one intelligent business operating system, where humans and AI work together to generate leads, manage customers, execute marketing, convert sales and grow the business.**

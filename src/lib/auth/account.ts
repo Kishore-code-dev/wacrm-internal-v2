@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse, type NextResponse as NextResponseType } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -7,6 +8,7 @@ import { isDummySupabaseEnv } from "@/lib/supabase/dummy-fetch";
 import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from "@/lib/supabase/dummy-store";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
 import { getT } from "@/lib/i18n/translate";
+import { AiError } from "@/lib/ai/types";
 
 const t = getT("LibErrors.auth");
 
@@ -30,6 +32,12 @@ export function toErrorResponse(err: unknown): NextResponseType {
   if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
+  if (err instanceof AiError) {
+    return NextResponse.json(
+      { error: err.message, code: err.code },
+      { status: err.status },
+    );
+  }
   console.error("[toErrorResponse] uncategorized error:", err);
   return NextResponse.json({ error: t("internal") }, { status: 500 });
 }
@@ -46,12 +54,23 @@ let devAccountContext: AccountContext | null = null;
 let devAccountContextAt = 0;
 const DEV_ACCOUNT_CONTEXT_TTL_MS = 30_000;
 
+async function readDemoRoleCookie(): Promise<AccountRole | null> {
+  try {
+    const store = await cookies();
+    const raw = store.get("wacrm_demo_role")?.value;
+    return isAccountRole(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 async function getDevAccountContext(): Promise<AccountContext> {
+  const demoRole = await readDemoRoleCookie();
   if (
     devAccountContext &&
     Date.now() - devAccountContextAt < DEV_ACCOUNT_CONTEXT_TTL_MS
   ) {
-    return devAccountContext;
+    return demoRole ? { ...devAccountContext, role: demoRole } : devAccountContext;
   }
 
   const admin = supabaseAdmin();
@@ -94,7 +113,7 @@ async function getDevAccountContext(): Promise<AccountContext> {
     },
   };
   devAccountContextAt = Date.now();
-  return devAccountContext;
+  return demoRole ? { ...devAccountContext, role: demoRole } : devAccountContext;
 }
 
 export async function getCurrentAccount(): Promise<AccountContext> {

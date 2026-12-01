@@ -8,6 +8,8 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireRole('agent');
     const body = await request.json().catch(() => null);
+    const kind =
+      body?.kind === 'comment' || body?.kind === 'leadgen' ? body.kind : 'message';
 
     const existingConversationId =
       typeof body?.conversation_id === 'string' && body.conversation_id.trim()
@@ -27,6 +29,95 @@ export async function POST(request: Request) {
 
     const db = supabaseAdmin();
     const nowIso = new Date().toISOString();
+
+    if (kind === 'comment') {
+      const socialChannel: 'instagram' | 'facebook' =
+        channel === 'facebook' ? 'facebook' : 'instagram';
+      const authorName =
+        typeof body?.senderName === 'string' && body.senderName.trim()
+          ? body.senderName.trim()
+          : socialChannel === 'instagram'
+            ? '@sandbox.prospect'
+            : 'Sandbox Page Visitor';
+
+      const { data: comment, error } = await db
+        .from('social_comments')
+        .insert({
+          account_id: ctx.account.id,
+          channel: socialChannel,
+          external_post_id: `sim_post_${Date.now()}`,
+          external_comment_id: `sim_cmt_${Date.now()}`,
+          author_external_id: `sim_author_${Date.now().toString().slice(-5)}`,
+          author_name: authorName,
+          comment_text: text,
+          status: 'open',
+          created_at: nowIso,
+          updated_at: nowIso,
+        })
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return NextResponse.json({ ok: true, kind: 'comment', channel: socialChannel, comment });
+    }
+
+    if (kind === 'leadgen') {
+      const senderName =
+        typeof body?.senderName === 'string' && body.senderName.trim()
+          ? body.senderName.trim()
+          : 'Alex Morgan (Lead Ad)';
+      const email =
+        typeof body?.email === 'string' && body.email.trim()
+          ? body.email.trim()
+          : `alex.${Date.now().toString().slice(-4)}@example-retail.io`;
+      const phone = `+1555${Date.now().toString().slice(-7)}`;
+
+      const { data: contact } = await db
+        .from('contacts')
+        .insert({
+          account_id: ctx.account.id,
+          user_id: ctx.userId,
+          name: senderName,
+          phone,
+          phone_normalized: phone.replace(/\D/g, ''),
+          email,
+          primary_channel: 'facebook',
+          fb_profile_name: senderName,
+          company: 'Sandbox Lead Ad Co',
+        })
+        .select('id')
+        .single();
+
+      const { data: lead, error } = await db
+        .from('leads')
+        .insert({
+          account_id: ctx.account.id,
+          user_id: ctx.userId,
+          contact_id: contact?.id ?? null,
+          name: senderName,
+          company: 'Sandbox Lead Ad Co',
+          email,
+          phone,
+          source: 'facebook_lead_ad',
+          source_platform: 'facebook',
+          connected_account_id: 'page_1022003344',
+          external_event_id: `sim_leadgen_${Date.now()}`,
+          enquiry_details: {
+            form_id: 'sim_fb_form_1',
+            message: text,
+          },
+          stage: 'new',
+          score: 80,
+          score_reasons: ['Sandbox Facebook Lead Ad simulation'],
+          qualification_summary: text,
+          tags: ['Facebook Lead Ad', 'Sandbox'],
+        })
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return NextResponse.json({ ok: true, kind: 'leadgen', channel: 'facebook', lead, contactId: contact?.id });
+    }
 
     let contactId: string;
     let contactName: string | null = null;
@@ -91,6 +182,8 @@ export async function POST(request: Request) {
           primary_channel: channel,
           ig_user_id: channel === 'instagram' ? senderHandle : null,
           fb_user_id: channel === 'facebook' ? senderHandle : null,
+          ig_username: channel === 'instagram' ? senderHandle.replace(/^@/, '') : null,
+          fb_profile_name: channel === 'facebook' ? senderName : null,
           company: `${channel.toUpperCase()} Inbound`,
         })
         .select('id, name')
@@ -110,6 +203,7 @@ export async function POST(request: Request) {
           channel_external_id: senderHandle,
           channel_metadata: { simulated: true, source: `${channel}_webhook` },
           status: 'open',
+          priority: 'normal',
           unread_count: 1,
           last_message_at: nowIso,
           last_inbound_at: nowIso,
@@ -131,6 +225,7 @@ export async function POST(request: Request) {
         content_text: text,
         message_id: `sim.${channel}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`,
         status: 'delivered',
+        is_internal: false,
         created_at: nowIso,
       })
       .select('*')
@@ -150,6 +245,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
+      kind: 'message',
       channel,
       contactId,
       conversationId,

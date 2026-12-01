@@ -4,6 +4,7 @@ export const INBOX_FILTERS = [
   "all",
   "unread",
   "waiting",
+  "assigned",
   "unassigned",
   "expiring",
   "open",
@@ -23,7 +24,7 @@ export function parseInboxFilter(raw: string | null | undefined): InboxFilter {
 }
 
 export function isAwaitingReply(c: Conversation): boolean {
-  if (c.status === "closed" || !c.last_inbound_at) return false;
+  if (c.status === "closed" || c.archived_at || !c.last_inbound_at) return false;
   if (!c.last_reply_at) return true;
   return new Date(c.last_reply_at).getTime() < new Date(c.last_inbound_at).getTime();
 }
@@ -43,18 +44,22 @@ export function applyInboxFilter(
   filter: InboxFilter,
   now: number,
 ): Conversation[] {
+  const hasArchived = conversations.some((c) => Boolean(c.archived_at));
+  const active = hasArchived ? conversations.filter((c) => !c.archived_at) : conversations;
   switch (filter) {
     case "all":
-      return conversations;
+      return active;
     case "unread":
-      return conversations.filter((c) => c.unread_count > 0);
+      return active.filter((c) => c.unread_count > 0);
     case "waiting":
-      return conversations.filter(isAwaitingReply).sort(byOldestInbound);
+      return active.filter(isAwaitingReply).sort(byOldestInbound);
     case "expiring":
-      return conversations.filter((c) => isWindowClosing(c, now)).sort(byOldestInbound);
+      return active.filter((c) => isWindowClosing(c, now)).sort(byOldestInbound);
+    case "assigned":
+      return active.filter((c) => Boolean(c.assigned_agent_id));
     case "unassigned":
-      return conversations.filter((c) => c.status === "open" && !c.assigned_agent_id);
+      return active.filter((c) => c.status === "open" && !c.assigned_agent_id);
     default:
-      return conversations.filter((c) => c.status === (filter as ConversationStatus));
+      return active.filter((c) => c.status === (filter as ConversationStatus));
   }
 }

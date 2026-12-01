@@ -16,6 +16,9 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  AlertTriangle,
+  Power,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -104,12 +107,25 @@ export default function ChannelsPage() {
   });
 
   const [simChannel, setSimChannel] = useState<ChannelType>("instagram");
+  const [simKind, setSimKind] = useState<"message" | "comment" | "leadgen">("message");
   const [simSender, setSimSender] = useState("Sofia Chen");
   const [simMessage, setSimMessage] = useState(
     "Hi! Saw your Instagram reel — can we get pricing and a quick demo?",
   );
   const [simulating, setSimulating] = useState(false);
   const [lastSimConvId, setLastSimConvId] = useState<string | null>(null);
+  const [healthMap, setHealthMap] = useState<
+    Record<
+      string,
+      {
+        daysUntilExpiry: number | null;
+        webhookSubscribed: boolean;
+        missingPermissions: string[];
+        grantedPermissions: string[];
+      }
+    >
+  >({});
+  const [updatingConnId, setUpdatingConnId] = useState<string | null>(null);
 
   const loadConnections = useCallback(async () => {
     try {
@@ -117,6 +133,19 @@ export default function ChannelsPage() {
       const json = await res.json().catch(() => ({}));
       if (res.ok) {
         setRows((json.data as ChannelConnection[]) ?? []);
+        const map: Record<
+          string,
+          {
+            daysUntilExpiry: number | null;
+            webhookSubscribed: boolean;
+            missingPermissions: string[];
+            grantedPermissions: string[];
+          }
+        > = {};
+        for (const h of json.health ?? []) {
+          if (h?.id) map[String(h.id)] = h;
+        }
+        setHealthMap(map);
       }
     } catch {
       toast.error("Failed to load Meta channel connections");
@@ -126,25 +155,11 @@ export default function ChannelsPage() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/channels/connections")
-      .then((res) => res.json().then((json) => ({ ok: res.ok, json })))
-      .then(({ ok, json }) => {
-        if (!active) return;
-        if (ok) {
-          setRows((json.data as ChannelConnection[]) ?? []);
-        }
-      })
-      .catch(() => {
-        if (active) toast.error("Failed to load Meta channel connections");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const id = setTimeout(() => {
+      void loadConnections();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadConnections]);
 
   const origin =
     typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
@@ -234,6 +249,41 @@ export default function ChannelsPage() {
     }
   }
 
+  async function handleToggleConnectionStatus(
+    conn: ChannelConnection,
+    nextStatus: "connected" | "disconnected",
+    reauthorize = false,
+  ) {
+    setUpdatingConnId(conn.id);
+    try {
+      const res = await fetch("/api/channels/connections", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: conn.id,
+          status: nextStatus,
+          reauthorize,
+          webhook_subscribed: nextStatus === "connected",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to update connection");
+        return;
+      }
+      toast.success(
+        reauthorize
+          ? `${CHANNEL_META[conn.channel].label} token refreshed`
+          : nextStatus === "connected"
+            ? `${CHANNEL_META[conn.channel].label} reconnected`
+            : `${CHANNEL_META[conn.channel].label} disconnected`,
+      );
+      await loadConnections();
+    } finally {
+      setUpdatingConnId(null);
+    }
+  }
+
   async function handleSimulateInbound(e: React.FormEvent) {
     e.preventDefault();
     if (!simMessage.trim() || simulating) return;
@@ -243,7 +293,8 @@ export default function ChannelsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          channel: simChannel,
+          channel: simKind === "leadgen" ? "facebook" : simChannel,
+          kind: simKind,
           senderName: simSender.trim() || undefined,
           message: simMessage.trim(),
         }),
@@ -254,9 +305,15 @@ export default function ChannelsPage() {
         return;
       }
       setLastSimConvId(json.conversationId ? String(json.conversationId) : null);
-      toast.success(
-        `Inbound ${CHANNEL_META[simChannel].label} message routed to Inbox & Leads (score ${json.lead?.score ?? 0})`,
-      );
+      if (simKind === "comment") {
+        toast.success("Simulated social comment saved to Marketing → Social & Comments");
+      } else if (simKind === "leadgen") {
+        toast.success("Simulated Facebook Lead Ad captured in Leads & Contacts");
+      } else {
+        toast.success(
+          `Inbound ${CHANNEL_META[simChannel].label} message routed to Inbox & Leads (score ${json.lead?.score ?? 0})`,
+        );
+      }
     } catch {
       toast.error("Network error running inbound simulation");
     } finally {
@@ -479,37 +536,56 @@ export default function ChannelsPage() {
         {/* Inbound Omnichannel Simulator */}
         <Card className="lg:col-span-5">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base font-semibold">
-              Test Inbound Meta Message
-            </CardTitle>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-base font-semibold">
+                Sandbox Inbound Event Simulator
+              </CardTitle>
+              <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 whitespace-nowrap shrink-0">
+                Sandbox Test
+              </span>
+            </div>
             <CardDescription>
-              Simulate an incoming WhatsApp, Instagram DM, or Facebook message locally to verify Inbox routing and Lead Scoring.
+              Simulate an incoming DM, Instagram/Facebook post comment, or Facebook Lead Ad event locally.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSimulateInbound} className="space-y-3.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sim-kind">Event Type</Label>
+                  <select
+                    id="sim-kind"
+                    value={simKind}
+                    onChange={(e) => setSimKind(e.target.value as "message" | "comment" | "leadgen")}
+                    className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-xs text-foreground"
+                  >
+                    <option value="message">Direct Message</option>
+                    <option value="comment">Post Comment</option>
+                    <option value="leadgen">Facebook Lead Ad</option>
+                  </select>
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="sim-channel">Channel</Label>
                   <Select
-                    value={simChannel}
+                    value={simKind === "leadgen" ? "facebook" : simChannel}
+                    disabled={simKind === "leadgen"}
                     onValueChange={(val) => {
                       if (val) setSimChannel(val as ChannelType);
                     }}
                   >
                     <SelectTrigger id="sim-channel">
                       <SelectValue>
-                        {simChannel === "whatsapp"
+                        {(simKind === "leadgen" ? "facebook" : simChannel) === "whatsapp"
                           ? "WhatsApp"
                           : simChannel === "instagram"
-                            ? "Instagram DM"
-                            : "Facebook Messenger"}
+                            ? "Instagram"
+                            : "Facebook"}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="whatsapp">WhatsApp</SelectItem>
-                      <SelectItem value="instagram">Instagram DM</SelectItem>
-                      <SelectItem value="facebook">Facebook Messenger</SelectItem>
+                      <SelectItem value="instagram">Instagram</SelectItem>
+                      <SelectItem value="facebook">Facebook</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -524,7 +600,9 @@ export default function ChannelsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="sim-message">Customer message</Label>
+                <Label htmlFor="sim-message">
+                  {simKind === "comment" ? "Comment text" : simKind === "leadgen" ? "Lead Ad form notes" : "Customer message"}
+                </Label>
                 <Textarea
                   id="sim-message"
                   rows={3}
@@ -544,7 +622,7 @@ export default function ChannelsPage() {
                   </Link>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    Creates Contact + Thread + Lead Signal
+                    Routes to Inbox, Marketing Comments, or Leads
                   </span>
                 )}
                 <Button type="submit" variant="outline" size="sm" disabled={simulating}>
@@ -553,7 +631,7 @@ export default function ChannelsPage() {
                   ) : (
                     <Send className="mr-1.5 size-3.5" />
                   )}
-                  Send test inbound
+                  Send test event
                 </Button>
               </div>
             </form>
@@ -616,18 +694,34 @@ export default function ChannelsPage() {
                           {meta.label} · External ID:{" "}
                           <span className="font-mono">{row.external_id || "-"}</span>
                         </p>
+                        {healthMap[row.id] && (
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                            <span>
+                              {healthMap[row.id].webhookSubscribed ? "Webhook active" : "Webhook inactive"}
+                            </span>
+                            {healthMap[row.id].daysUntilExpiry !== null && (
+                              <span>· Token expires in {healthMap[row.id].daysUntilExpiry}d</span>
+                            )}
+                            {healthMap[row.id].missingPermissions.length > 0 && (
+                              <span className="inline-flex items-center gap-1 text-amber-300">
+                                <AlertTriangle className="size-3" />
+                                Missing: {healthMap[row.id].missingPermissions.join(", ")}
+                              </span>
+                            )}
+                          </div>
+                        )}
                         {row.last_error && (
                           <p className="mt-1 text-xs text-destructive">{row.last_error}</p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-8 text-xs"
+                        className="h-8 text-xs whitespace-nowrap shrink-0"
                         disabled={verifyingId === row.id}
                         onClick={() => void handleVerify(row)}
                       >
@@ -640,6 +734,45 @@ export default function ChannelsPage() {
                         )}
                         Verify
                       </Button>
+
+                      {row.status === "connected" ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs whitespace-nowrap shrink-0"
+                            disabled={updatingConnId === row.id}
+                            onClick={() => void handleToggleConnectionStatus(row, "connected", true)}
+                          >
+                            <RefreshCw className="mr-1 size-3" />
+                            Reauthorize
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs text-amber-300 border-amber-500/30 whitespace-nowrap shrink-0"
+                            disabled={updatingConnId === row.id}
+                            onClick={() => void handleToggleConnectionStatus(row, "disconnected")}
+                          >
+                            <Power className="mr-1 size-3" />
+                            Disconnect
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs text-emerald-400 border-emerald-500/30 whitespace-nowrap shrink-0"
+                          disabled={updatingConnId === row.id}
+                          onClick={() => void handleToggleConnectionStatus(row, "connected", true)}
+                        >
+                          <Power className="mr-1 size-3" />
+                          Reconnect
+                        </Button>
+                      )}
 
                       {isConfirming ? (
                         <div className="flex items-center gap-1">

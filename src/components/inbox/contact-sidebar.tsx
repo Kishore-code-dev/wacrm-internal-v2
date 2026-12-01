@@ -1,22 +1,42 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { apiClient, createRequestTracker } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
-import type { Contact, Deal, ContactNote, Tag } from "@/types";
+import type {
+  Contact,
+  Deal,
+  ContactNote,
+  Tag,
+  Company,
+  CustomerRequirement,
+  RecoveryOpportunity,
+  AfterSalesRecord,
+  MemorySourceType,
+} from "@/types";
+import Link from "next/link";
 import {
   Phone,
   Mail,
   Copy,
   Check,
-  User,
   Tag as TagIcon,
   DollarSign,
   StickyNote,
   Plus,
   X,
+  Target,
+  CheckSquare,
+  ExternalLink,
+  Briefcase,
+  Building2,
+  Brain,
+  Sparkles,
+  Wrench,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -38,9 +58,23 @@ import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  conversationId?: string | null;
+  onUseRecoveryDraft?: (text: string) => void;
 }
 
-export function ContactSidebar({ contact }: ContactSidebarProps) {
+const SOURCE_SHORT_LABEL: Record<MemorySourceType, string> = {
+  customer_stated: "Explicitly Stated",
+  ai_extracted: "AI Extracted",
+  employee_verified: "Verified",
+  system_inferred: "System Inferred",
+  uncertain: "Uncertain",
+};
+
+export function ContactSidebar({
+  contact,
+  conversationId,
+  onUseRecoveryDraft,
+}: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
@@ -55,30 +89,52 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [savingTags, setSavingTags] = useState(false);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [creatingLead, setCreatingLead] = useState(false);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [creatingDeal, setCreatingDeal] = useState(false);
+
+  const [matchedCompany, setMatchedCompany] = useState<Company | null>(null);
+  const [requirements, setRequirements] = useState<CustomerRequirement[]>([]);
+  const [recoveries, setRecoveries] = useState<RecoveryOpportunity[]>([]);
+  const [afterSales, setAfterSales] = useState<AfterSalesRecord[]>([]);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [reqTitle, setReqTitle] = useState("");
+  const [reqSummary, setReqSummary] = useState("");
+  const [savingReq, setSavingReq] = useState(false);
+  const [verifyingReqId, setVerifyingReqId] = useState<string | null>(null);
+  const sidebarTrackerRef = useRef(createRequestTracker());
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
 
+    const tracker = sidebarTrackerRef.current;
+    const { token } = tracker.next();
     const supabase = createClient();
 
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes, allTagsRes] = await Promise.all([
-      supabase
-        .from("deals")
-        .select("*, stage:pipeline_stages(*)")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_notes")
-        .select("*")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_tags")
-        .select("id, tag_id, tags(*)")
-        .eq("contact_id", contact.id),
-      supabase.from("tags").select("*").order("name"),
-    ]);
+    const [dealsRes, notesRes, tagsRes, allTagsRes, reqRes, recRes, compRes, asRes] =
+      await Promise.all([
+        supabase
+          .from("deals")
+          .select("*, stage:pipeline_stages(*)")
+          .eq("contact_id", contact.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("contact_notes")
+          .select("*")
+          .eq("contact_id", contact.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("contact_tags")
+          .select("id, tag_id, tags(*)")
+          .eq("contact_id", contact.id),
+        supabase.from("tags").select("*").order("name"),
+        apiClient.get<{ data: CustomerRequirement[] }>(`/api/requirements?contact_id=${encodeURIComponent(contact.id)}`).catch(() => ({ data: [] })),
+        apiClient.get<{ data: RecoveryOpportunity[] }>(`/api/recovery`).catch(() => ({ data: [] })),
+        apiClient.get<{ data: Company[] }>(`/api/companies`).catch(() => ({ data: [] })),
+        apiClient.get<{ data: AfterSalesRecord[] }>(`/api/after-sales?contact_id=${encodeURIComponent(contact.id)}`).catch(() => ({ data: [] })),
+      ]);
+
+    if (!tracker.isCurrent(token)) return;
 
     if (dealsRes.data) setDeals(dealsRes.data);
     if (notesRes.data) setNotes(notesRes.data);
@@ -92,13 +148,64 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         }));
       setTags(mapped);
     }
+
+    setRequirements(reqRes.data ?? []);
+    setRecoveries((recRes.data ?? []).filter((r) => r.contact_id === contact.id && r.status !== "rejected" && r.status !== "lost"));
+    setAfterSales(asRes.data ?? []);
+    const companyList = compRes.data ?? [];
+    const compMatch =
+      companyList.find((c) => c.contacts_links?.some((l) => l.contact_id === contact.id)) ||
+      companyList.find((c) => contact.company && c.name.toLowerCase() === contact.company.toLowerCase()) ||
+      null;
+    setMatchedCompany(compMatch);
   }, [contact]);
 
-  // Load on contact change. setContactData/setTags run inside async
-  // Supabase callbacks, not synchronously in the effect body.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchContactData();
+    queueMicrotask(() => {
+      void fetchContactData();
+    });
+  }, [fetchContactData]);
+
+  const handleCaptureRequirement = useCallback(async () => {
+    if (!contact || !reqTitle.trim()) return;
+    setSavingReq(true);
+    try {
+      await apiClient.post("/api/requirements", {
+        contact_id: contact.id,
+        company_id: matchedCompany?.id ?? null,
+        conversation_id: conversationId ?? null,
+        title: reqTitle.trim(),
+        product_category: "General",
+        source_quote: reqSummary.trim() || reqTitle.trim(),
+        memory_source: "customer_stated",
+        channel: contact.primary_channel || "whatsapp",
+        status: "waiting_for_stock",
+      });
+      setReqTitle("");
+      setReqSummary("");
+      setCaptureOpen(false);
+      toast.success("Saved to Customer Intent Memory");
+      await fetchContactData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save requirement");
+    } finally {
+      setSavingReq(false);
+    }
+  }, [contact, reqTitle, reqSummary, matchedCompany, conversationId, fetchContactData]);
+
+  const handleVerifyRequirement = useCallback(async (id: string) => {
+    setVerifyingReqId(id);
+    try {
+      await apiClient.patch(`/api/requirements/${encodeURIComponent(id)}`, {
+        action: "verify",
+      });
+      toast.success("Requirement verified");
+      await fetchContactData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to verify requirement");
+    } finally {
+      setVerifyingReqId(null);
+    }
   }, [fetchContactData]);
 
   const handleToggleTag = useCallback(async (tagId: string) => {
@@ -161,6 +268,104 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     setAddingNote(false);
   }, [contact, newNote, accountId]);
 
+  const handleQuickCreateLead = useCallback(async () => {
+    if (!contact) return;
+    setCreatingLead(true);
+    try {
+      const res = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: contact.name || contact.phone,
+          company: contact.company || undefined,
+          email: contact.email || undefined,
+          phone: contact.phone || undefined,
+          contact_id: contact.id,
+          source: contact.primary_channel || "whatsapp",
+          stage: "new",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to create lead");
+        return;
+      }
+      toast.success("Lead created from conversation contact");
+    } finally {
+      setCreatingLead(false);
+    }
+  }, [contact]);
+
+  const handleQuickCreateTask = useCallback(async () => {
+    if (!contact) return;
+    setCreatingTask(true);
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: `Follow up with ${contact.name || contact.phone}`,
+          contact_id: contact.id,
+          priority: "medium",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to create follow-up task");
+        return;
+      }
+      toast.success("Follow-up task added to Tasks & Priorities");
+    } finally {
+      setCreatingTask(false);
+    }
+  }, [contact]);
+
+  const handleQuickCreateDeal = useCallback(async () => {
+    if (!contact || !accountId) return;
+    setCreatingDeal(true);
+    try {
+      const supabase = createClient();
+      const { data: pipeline } = await supabase
+        .from("pipelines")
+        .select("id")
+        .limit(1)
+        .maybeSingle();
+      if (!pipeline?.id) {
+        toast.error("No sales pipeline configured");
+        return;
+      }
+      const { data: stage } = await supabase
+        .from("pipeline_stages")
+        .select("id")
+        .eq("pipeline_id", pipeline.id)
+        .order("position", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (!stage?.id) {
+        toast.error("Pipeline has no stages");
+        return;
+      }
+      const { error } = await supabase.from("deals").insert({
+        account_id: accountId,
+        pipeline_id: pipeline.id,
+        stage_id: stage.id,
+        contact_id: contact.id,
+        title: `${contact.company || contact.name || "Contact"} — New Opportunity`,
+        value: 1000,
+        currency: "USD",
+        status: "open",
+      });
+      if (error) {
+        toast.error(error.message || "Failed to create deal");
+        return;
+      }
+      await fetchContactData();
+      toast.success("Deal added to pipeline");
+    } finally {
+      setCreatingDeal(false);
+    }
+  }, [contact, accountId, fetchContactData]);
+
   if (!contact) {
     return (
       <div className="flex h-full w-60 xl:w-64 2xl:w-72 items-center justify-center border-l border-white/15 bg-white/[0.04]">
@@ -192,9 +397,17 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             <h3 className="mt-3 text-sm font-semibold text-foreground">
               {displayName}
             </h3>
-            {contact.company && (
+            {matchedCompany ? (
+              <Link
+                href={`/companies?companyId=${encodeURIComponent(matchedCompany.id)}`}
+                className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+              >
+                <Building2 className="h-3 w-3" />
+                {matchedCompany.name}
+              </Link>
+            ) : contact.company ? (
               <p className="text-xs text-muted-foreground">{contact.company}</p>
-            )}
+            ) : null}
           </div>
 
           {/* Phone */}
@@ -221,7 +434,70 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                 <span className="truncate">{contact.email}</span>
               </div>
             )}
+
+            <div className="flex flex-wrap gap-1 px-2">
+              {contact.phone && (
+                <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                  WA
+                </span>
+              )}
+              {(contact.ig_user_id || contact.ig_username) && (
+                <span className="rounded border border-pink-500/25 bg-pink-500/10 px-1.5 py-0.5 text-[10px] font-medium text-pink-300">
+                  IG {contact.ig_username ? `@${contact.ig_username}` : ""}
+                </span>
+              )}
+              {(contact.fb_user_id || contact.fb_profile_name) && (
+                <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                  FB
+                </span>
+              )}
+            </div>
           </div>
+
+          {canManageContactTags && (
+            <div className="mt-3 grid grid-cols-2 gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={creatingLead}
+                onClick={() => void handleQuickCreateLead()}
+                className="h-7 text-[11px] border-white/15 bg-white/[0.05] hover:bg-white/10"
+              >
+                <Target className="mr-1 h-3 w-3 text-primary" />
+                Create Lead
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={creatingTask}
+                onClick={() => void handleQuickCreateTask()}
+                className="h-7 text-[11px] border-white/15 bg-white/[0.05] hover:bg-white/10"
+              >
+                <CheckSquare className="mr-1 h-3 w-3 text-primary" />
+                Follow-Up
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={creatingDeal}
+                onClick={() => void handleQuickCreateDeal()}
+                className="h-7 text-[11px] border-white/15 bg-white/[0.05] hover:bg-white/10"
+              >
+                <Briefcase className="mr-1 h-3 w-3 text-primary" />
+                Create Deal
+              </Button>
+              <Link
+                href={`/contacts?contactId=${encodeURIComponent(contact.id)}`}
+                className="inline-flex h-7 items-center justify-center rounded-md border border-white/15 bg-white/[0.05] px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-white/10"
+              >
+                <ExternalLink className="mr-1 h-3 w-3 text-primary" />
+                Profile
+              </Link>
+            </div>
+          )}
 
           {/* Divider */}
           <div className="my-4 border-t border-border" />
@@ -351,6 +627,188 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               )}
             </div>
           </div>
+
+          {/* Divider */}
+          <div className="my-4 border-t border-white/15" />
+
+          {/* Customer Intent Memory & Requirements */}
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <Brain className="h-3 w-3 text-primary" />
+                Intent Memory ({requirements.length})
+              </div>
+              {canManageContactTags && (
+                <button
+                  type="button"
+                  onClick={() => setCaptureOpen((o) => !o)}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10"
+                >
+                  <Plus className="h-3 w-3" /> Capture
+                </button>
+              )}
+            </div>
+
+            {captureOpen && (
+              <div className="mt-2 space-y-2 rounded-xl border border-white/15 bg-white/[0.06] p-2.5">
+                <input
+                  value={reqTitle}
+                  onChange={(e) => setReqTitle(e.target.value)}
+                  placeholder="Product / requirement title..."
+                  className="w-full rounded-md border border-white/15 bg-white/[0.07] px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
+                />
+                <input
+                  value={reqSummary}
+                  onChange={(e) => setReqSummary(e.target.value)}
+                  placeholder="Budget, size, specs or urgency..."
+                  className="w-full rounded-md border border-white/15 bg-white/[0.07] px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
+                />
+                <div className="flex justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() => setCaptureOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingReq || !reqTitle.trim()}
+                    className="h-6 px-2.5 text-[11px]"
+                    onClick={() => void handleCaptureRequirement()}
+                  >
+                    Save
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-2 space-y-2">
+              {requirements.length === 0 ? (
+                <p className="px-1 text-xs text-muted-foreground">No saved product intents yet.</p>
+              ) : (
+                requirements.slice(0, 3).map((req) => (
+                  <div
+                    key={req.id}
+                    className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 space-y-1"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-medium text-foreground leading-snug">{req.title}</p>
+                      <span className="shrink-0 rounded-full border border-white/15 bg-white/[0.08] px-1.5 py-0.5 text-[9px] capitalize text-white/80">
+                        {req.status.replace(/_/g, " ")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground line-clamp-2">
+                      {req.source_quote || Object.entries(req.requested_specs ?? {}).map(([k, v]) => `${k}: ${v}`).join(" · ") || req.product_category}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[10px] text-amber-300/90">
+                        {SOURCE_SHORT_LABEL[req.memory_source]}
+                      </span>
+                      {canManageContactTags && !req.verified_at && (
+                        <button
+                          type="button"
+                          disabled={verifyingReqId === req.id}
+                          onClick={() => void handleVerifyRequirement(req.id)}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-400 hover:underline"
+                        >
+                          <ShieldCheck className="h-2.5 w-2.5" />
+                          Verify
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+              {requirements.length > 0 && (
+                <Link
+                  href={`/requirements?contactId=${encodeURIComponent(contact.id)}`}
+                  className="block px-1 text-[11px] font-medium text-primary hover:underline"
+                >
+                  Open Intent Memory →
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* Recovery Matches */}
+          {recoveries.length > 0 && (
+            <>
+              <div className="my-4 border-t border-white/15" />
+              <div>
+                <div className="flex items-center gap-1.5 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <Sparkles className="h-3 w-3 text-emerald-400" />
+                  Recovery Matches ({recoveries.length})
+                </div>
+                <div className="mt-2 space-y-2">
+                  {recoveries.slice(0, 2).map((opp) => (
+                    <div
+                      key={opp.id}
+                      className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-medium text-emerald-200 truncate">
+                          {opp.product?.name ?? "Matched Product"}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-emerald-300">
+                          {opp.match_type.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-white/75 line-clamp-2">{opp.match_reason}</p>
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        {onUseRecoveryDraft && opp.prepared_message && (
+                          <button
+                            type="button"
+                            onClick={() => onUseRecoveryDraft(opp.prepared_message!)}
+                            className="text-[11px] font-medium text-emerald-300 hover:underline"
+                          >
+                            Insert Draft
+                          </button>
+                        )}
+                        <Link
+                          href={`/recovery?oppId=${encodeURIComponent(opp.id)}`}
+                          className="text-[11px] font-medium text-white/80 hover:underline ml-auto"
+                        >
+                          Manage →
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* After-Sales Summary */}
+          {afterSales.length > 0 && (
+            <>
+              <div className="my-4 border-t border-white/15" />
+              <div>
+                <div className="flex items-center justify-between px-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    <Wrench className="h-3 w-3 text-sky-400" />
+                    After-Sales ({afterSales.length})
+                  </span>
+                  <Link href="/after-sales" className="text-[11px] text-primary hover:underline">
+                    View
+                  </Link>
+                </div>
+                <div className="mt-2 space-y-1.5">
+                  {afterSales.slice(0, 2).map((rec) => (
+                    <div key={rec.id} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5">
+                      <p className="text-xs font-medium text-foreground truncate">{rec.title}</p>
+                      <p className="text-[10px] capitalize text-muted-foreground">
+                        {rec.record_type.replace(/_/g, " ")} · {rec.status.replace(/_/g, " ")}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Divider */}
           <div className="my-4 border-t border-white/15" />

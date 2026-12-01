@@ -1,16 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
+import { GlobalSearchTrigger } from "@/components/layout/global-search";
+import { ACCOUNT_ROLES } from "@/lib/auth/roles";
 import {
   Bell,
+  Flame,
   LayoutDashboard,
   LogOut,
   Menu,
   Settings as SettingsIcon,
+  Shield,
   User,
 } from "lucide-react";
 import {
@@ -28,18 +32,28 @@ import {
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
+  "/priorities": "priorities",
   "/inbox": "inbox",
   "/channels": "channels",
   "/widget": "widget",
   "/notifications": "notifications",
   "/contacts": "contacts",
+  "/companies": "companies",
   "/leads": "leads",
   "/pipelines": "pipelines",
+  "/requirements": "requirements",
+  "/recovery": "recovery",
+  "/products": "products",
+  "/after-sales": "afterSales",
+  "/tasks": "tasks",
+  "/marketing": "marketing",
   "/broadcasts": "broadcasts",
   "/content-studio": "contentStudio",
   "/automations": "automations",
   "/flows": "flows",
   "/agents": "aiAgents",
+  "/reports": "reports",
+  "/platform": "platform",
   "/settings": "settings",
 };
 
@@ -64,7 +78,8 @@ export function Header({
 }: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
-  const { profile, signOut } = useAuth();
+  const router = useRouter();
+  const { profile, accountRole, setDemoRole, signOut } = useAuth();
   const unreadNotifications = useUnreadNotifications();
   const titleKey = getPageTitleKey(pathname);
   const handleMenuClick = onToggleSidebar ?? onOpenSidebar;
@@ -93,6 +108,16 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-2">
+        <GlobalSearchTrigger />
+
+        <Link
+          href="/priorities"
+          className="hidden h-9 items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/15 px-3 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/25 md:inline-flex"
+        >
+          <Flame className="h-3.5 w-3.5 text-amber-300" />
+          Priorities
+        </Link>
+
         <Link
           href="/"
           className="hidden h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white/90 transition-colors hover:bg-white/20 sm:inline-flex"
@@ -144,8 +169,33 @@ export function Header({
                 {profile?.full_name ?? t("defaultUser")}
               </p>
               <p className="truncate text-xs text-white/65">
-                {profile?.email ?? ""}
+                {profile?.email ?? ""} · Role: {accountRole ?? "owner"}
               </p>
+            </div>
+            <DropdownMenuSeparator className="bg-white/15" />
+            <div className="px-2 py-1">
+              <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+                <Shield className="h-3 w-3" /> Role Preview (Local)
+              </p>
+              <div className="grid grid-cols-2 gap-1">
+                {ACCOUNT_ROLES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      setDemoRole(r);
+                      router.refresh();
+                    }}
+                    className={`rounded-lg px-2 py-1 text-left text-[11px] font-medium capitalize transition-colors ${
+                      accountRole === r
+                        ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
+                        : "bg-white/5 text-white/75 hover:bg-white/15"
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
             </div>
             <DropdownMenuSeparator className="bg-white/15" />
             <DropdownMenuItem

@@ -1,0 +1,1186 @@
+# WACRM — PRODUCTION-LEVEL UI/UX FUNCTIONALITY, INTERACTION AND QUALITY ASSURANCE
+
+## YOUR ROLE
+
+Act as a combination of:
+
+- Chief Product Officer.
+- Principal UI/UX Engineer.
+- Senior Frontend Architect.
+- Enterprise CRM Product Specialist.
+- WhatsApp Business Platform Product Specialist.
+- QA Automation Engineer.
+- Accessibility Engineer.
+- Production Software Tester.
+
+You are working on the existing WACRM project.
+
+Your responsibility is to transform the current frontend into a fully functional, production-ready CRM and digital marketing platform.
+
+IMPORTANT:
+
+This is NOT a request to redesign the entire application.
+
+An existing UI template, visual language, layout, color system, typography, navigation structure and components are already available.
+
+Preserve the existing design identity.
+
+You are allowed to improve, repair, extend and reorganize pages, components, buttons, interactions and navigation when necessary.
+
+Do not unnecessarily replace the existing design.
+
+The priority is functional correctness, consistency, usability and production readiness.
+
+---
+
+# 1. THE CORE PRODUCT UNDERSTANDING
+
+WACRM is not a dummy CRM dashboard.
+
+It is an integrated business operating platform that combines:
+
+1. Customer Relationship Management.
+2. Lead Generation.
+3. Lead Qualification.
+4. WhatsApp Business Communication.
+5. Digital Marketing.
+6. Campaign Management.
+7. Sales Pipeline Management.
+8. Customer Follow-Up.
+9. Team and Employee Management.
+10. Workflow Automation.
+11. AI Business Assistance.
+12. Business Analytics.
+
+Every page must serve a real business purpose.
+
+Every button must perform an understandable action.
+
+Every form must validate and save actual data.
+
+Every list must display the correct records.
+
+Every detail page must show the relevant information.
+
+Every navigation item must lead to a working destination.
+
+Every workflow must have a meaningful beginning, execution and result.
+
+Do not build screens that only look complete.
+
+Build screens that behave like a real business application.
+
+---
+
+# 2. FIRST TASK: INSPECT THE ENTIRE EXISTING FRONTEND
+
+Before changing anything, inspect the complete project.
+
+Identify:
+
+- All routes.
+- All pages.
+- All shared components.
+- All navigation items.
+- All buttons.
+- All forms.
+- All tables.
+- All modals.
+- All dropdowns.
+- All tabs.
+- All filters.
+- All search fields.
+- All API integrations.
+- All state management.
+- All loading implementations.
+- All error handling.
+- All real-time functionality.
+- All WhatsApp-related components.
+
+Create an internal functional inventory.
+
+For every page, identify:
+
+1. What is its purpose?
+2. What information should it display?
+3. Where does its data come from?
+4. What actions can a user perform?
+5. What should happen after each action?
+6. Which APIs are required?
+7. What loading state should appear?
+8. What error state should appear?
+9. What empty state should appear?
+10. How should the page behave on different screen sizes?
+
+Do not start by randomly changing components.
+
+Understand the existing architecture first.
+
+---
+
+# 3. GLOBAL PAGE LOADING AND NAVIGATION REPAIR
+
+Some pages currently load incorrectly or fail to load.
+
+Investigate and repair these problems across the entire application.
+
+Check:
+
+- Broken routes.
+- Incorrect route definitions.
+- Invalid imports.
+- Missing components.
+- API request failures.
+- Infinite loading states.
+- Incorrect useEffect dependencies.
+- Unhandled promises.
+- State initialization problems.
+- Race conditions.
+- Incorrect loading flags.
+- Missing error boundaries.
+- Incorrect authentication redirects.
+- Incorrect tenant or workspace context.
+- Invalid query parameters.
+- Failed data transformations.
+- Component rendering errors.
+
+## Expected behaviour
+
+When a user opens a page:
+
+1. The page should load its structure immediately.
+2. Required data should be requested.
+3. A meaningful loading indicator should appear.
+4. The correct content should appear when data arrives.
+5. An informative error state should appear if loading fails.
+6. The user should have an appropriate retry action.
+7. The page must never remain stuck in an infinite loading state.
+
+Do not hide the entire application behind unnecessary loading screens.
+
+Use skeleton loading for content areas where appropriate.
+
+Preserve existing page layout while loading.
+
+## Navigation requirements
+
+Every navigation item must:
+
+- Navigate to the correct route.
+- Preserve the correct tenant context.
+- Highlight the active destination.
+- Support browser back and forward.
+- Avoid unnecessary full-page reloads.
+- Handle invalid routes.
+- Handle unauthorized access.
+- Preserve appropriate filters and query state.
+
+Test every route directly, including refreshing the browser while on a nested route.
+
+---
+
+# 4. WHATSAPP BUSINESS INBOX — CRITICAL FUNCTIONAL REQUIREMENT
+
+The WhatsApp Inbox is one of the most important modules.
+
+It must work like an actual professional customer-support and sales inbox.
+
+Do not create a static chat design.
+
+Implement the complete interaction model.
+
+## 4.1 Inbox layout and behaviour
+
+The inbox must support:
+
+- Conversation list.
+- Customer name.
+- Customer phone number.
+- Profile information.
+- Latest message preview.
+- Latest message timestamp.
+- Unread message count.
+- Conversation status.
+- Assigned employee.
+- Priority.
+- Search.
+- Filters.
+- Conversation categories.
+
+## 4.2 Clicking a conversation
+
+THIS IS A MANDATORY ACCEPTANCE TEST.
+
+When the user clicks a customer conversation in the inbox:
+
+1. Identify the selected conversation.
+2. Load the correct conversation details.
+3. Display the correct customer identity.
+4. Display the correct phone number.
+5. Retrieve the complete available message history.
+6. Display messages in chronological order.
+7. Distinguish incoming and outgoing messages.
+8. Display message timestamps.
+9. Display delivery status where available.
+10. Display read status where available.
+11. Scroll appropriately to the latest message.
+12. Update the unread state according to the backend rules.
+13. Display associated contact and lead information.
+14. Display assignment information.
+15. Display conversation actions.
+
+Do not show another customer's conversation.
+
+Do not reuse static messages between customers.
+
+Do not display a dummy conversation when a real conversation has not loaded.
+
+When no messages exist, display an appropriate empty conversation state.
+
+When loading fails, provide a retry action.
+
+## 4.3 Message composer
+
+The message composer must support the message types actually supported by the connected WhatsApp integration.
+
+Implement appropriate controls for:
+
+- Text messages.
+- Approved WhatsApp templates.
+- Media attachments.
+- Image attachments.
+- Document attachments.
+- Supported audio and video attachments.
+- Emoji selection.
+
+Validate message content and attachment restrictions.
+
+The send button must:
+
+1. Validate the current conversation.
+2. Validate the recipient.
+3. Validate the message.
+4. Check the sending permissions.
+5. Check applicable WhatsApp messaging restrictions.
+6. Submit the message.
+7. Show a sending state.
+8. Display success or failure.
+9. Update the message history.
+10. Prevent accidental duplicate sending.
+
+Do not mark a message as delivered merely because the send request succeeded.
+
+Use actual provider delivery statuses.
+
+If the WhatsApp integration is unavailable, explain the connection problem.
+
+Never pretend that a message was sent.
+
+## 4.4 Conversation actions
+
+Implement functional actions for:
+
+- Assign conversation.
+- Reassign conversation.
+- Mark as unread.
+- Mark as read.
+- Archive.
+- Reopen.
+- Close.
+- Add internal note.
+- Add tag.
+- Change priority.
+- Open customer profile.
+- Open associated lead.
+- Create follow-up.
+- Create opportunity.
+
+Every action must produce the correct result and update the interface.
+
+Use confirmation dialogs for destructive or consequential actions.
+
+## 4.5 Real-time message updates
+
+Support live updates through the available backend real-time connection.
+
+When a new incoming message arrives:
+
+- Update the conversation list.
+- Update the latest message preview.
+- Update the timestamp.
+- Update the unread count.
+- Update the currently open conversation when applicable.
+- Avoid duplicate message rendering.
+- Preserve the user's scroll position when appropriate.
+
+Handle reconnection and temporary network failures.
+
+Do not rely exclusively on manual page refresh.
+
+---
+
+# 5. CONTACTS AND CUSTOMER MANAGEMENT
+
+The Contacts module must work as a real CRM database interface.
+
+Implement:
+
+- Contact listing.
+- Contact search.
+- Advanced filters.
+- Sorting.
+- Pagination.
+- Contact creation.
+- Contact editing.
+- Contact deletion or archiving.
+- Contact profile.
+- Contact activity history.
+- Contact notes.
+- Contact tags.
+- Contact segmentation.
+- Conversation history.
+- Associated leads.
+- Associated opportunities.
+- Follow-up history.
+
+## Contact creation
+
+When the user clicks Add Contact:
+
+Open a properly validated form.
+
+Collect relevant information such as:
+
+- Name.
+- Phone.
+- Email.
+- Company.
+- Location.
+- Source.
+- Tags.
+- Additional information.
+
+Validate required fields.
+
+Prevent accidental duplicate creation.
+
+Save the contact through the real API.
+
+After successful creation:
+
+- Close the form.
+- Update the list.
+- Display a success notification.
+- Make the new contact accessible.
+
+## Contact profile
+
+Clicking a contact must open the correct profile.
+
+Display relevant customer information and a chronological activity timeline.
+
+The user should be able to navigate to that customer's WhatsApp conversation, lead and sales opportunity.
+
+---
+
+# 6. LEAD MANAGEMENT AND LEAD GENERATION
+
+Build a complete functional lead management experience.
+
+Implement:
+
+- Lead listing.
+- Lead search.
+- Lead filters.
+- Lead source.
+- Lead scoring.
+- Lead status.
+- Lead assignment.
+- Lead details.
+- Lead activity history.
+- Lead notes.
+- Lead qualification.
+- Lead conversion.
+
+## Lead actions
+
+Every relevant action must work:
+
+- Add lead.
+- Edit lead.
+- Delete or archive lead.
+- Assign lead.
+- Change lead status.
+- Change priority.
+- Qualify lead.
+- Disqualify lead.
+- Convert lead to contact.
+- Create opportunity.
+- Add follow-up.
+- Open WhatsApp conversation.
+- View source information.
+
+## Lead details
+
+Show:
+
+- Customer details.
+- Business information.
+- Lead source.
+- Qualification status.
+- Score and score explanation.
+- Assigned employee.
+- Communication history.
+- Notes.
+- Activities.
+- Follow-up tasks.
+- Opportunity information.
+
+Do not fabricate lead scores or lead data.
+
+Display actual information from the backend.
+
+---
+
+# 7. DIGITAL MARKETING AND CAMPAIGN MANAGEMENT
+
+Campaign pages must support real marketing workflows.
+
+Implement:
+
+- Campaign listing.
+- Campaign creation.
+- Campaign editing.
+- Campaign details.
+- Campaign audience.
+- Campaign scheduling.
+- Campaign approval.
+- Campaign execution.
+- Campaign pause.
+- Campaign resume.
+- Campaign cancellation.
+- Campaign performance.
+
+## Campaign creation workflow
+
+When the user clicks Create Campaign:
+
+Step 1: Select campaign objective.
+
+Step 2: Select communication channel.
+
+Step 3: Enter campaign details.
+
+Step 4: Select audience or customer segment.
+
+Step 5: Prepare content.
+
+Step 6: Select approved WhatsApp template if required.
+
+Step 7: Validate recipient eligibility and consent.
+
+Step 8: Configure scheduling.
+
+Step 9: Review the campaign.
+
+Step 10: Save draft or submit for approval.
+
+Step 11: Execute only when all required conditions are satisfied.
+
+Every step must work.
+
+Do not show fake campaign completion.
+
+## Campaign details
+
+Display:
+
+- Campaign objective.
+- Channel.
+- Audience size.
+- Campaign status.
+- Scheduled time.
+- Execution progress.
+- Messages queued.
+- Messages sent.
+- Messages delivered.
+- Failed messages.
+- Replies.
+- Conversions where measurable.
+
+Pause and resume must affect actual execution through the backend.
+
+---
+
+# 8. SALES PIPELINE AND OPPORTUNITY MANAGEMENT
+
+Implement a functional sales pipeline.
+
+Support:
+
+- Pipeline selection.
+- Stage management.
+- Opportunity listing.
+- Opportunity details.
+- Opportunity creation.
+- Opportunity editing.
+- Opportunity assignment.
+- Opportunity value.
+- Expected closing date.
+- Activity tracking.
+- Won/lost status.
+
+If the UI supports drag-and-drop stage movement:
+
+- Validate the destination stage.
+- Persist the stage change.
+- Update the opportunity history.
+- Recalculate relevant analytics.
+- Restore the previous state if the operation fails.
+
+Do not allow drag-and-drop to modify only the frontend state.
+
+---
+
+# 9. TASKS, FOLLOW-UPS AND REMINDERS
+
+Implement:
+
+- Task creation.
+- Task editing.
+- Task assignment.
+- Task completion.
+- Task rescheduling.
+- Priority.
+- Due date.
+- Reminder.
+- Overdue status.
+- Related contact.
+- Related lead.
+- Related opportunity.
+
+When a task is completed:
+
+- Persist the completion.
+- Update the task list.
+- Update related activity history.
+- Update relevant dashboard metrics.
+
+Reminder actions must be connected to the actual scheduling system.
+
+---
+
+# 10. AI FEATURES AND BUSINESS INTELLIGENCE
+
+AI functionality must not be represented by decorative buttons.
+
+Every AI feature must have a defined purpose and actual execution path.
+
+Examples:
+
+- Summarize conversation.
+- Suggest a reply.
+- Qualify lead.
+- Recommend follow-up.
+- Generate campaign content.
+- Analyze campaign.
+- Analyze sales pipeline.
+- Generate business insights.
+
+For every AI action:
+
+1. Identify the relevant record.
+2. Retrieve authorized business context.
+3. Submit the request to the configured AI service.
+4. Display a loading state.
+5. Validate the returned result.
+6. Display the result.
+7. Allow the user to review it.
+8. Require approval for consequential actions.
+9. Execute approved actions through the backend.
+10. Record execution status.
+
+If no AI provider is configured, display a proper configuration message.
+
+Do not return hardcoded AI responses while presenting them as genuine AI results.
+
+---
+
+# 11. DASHBOARD AND ANALYTICS
+
+The dashboard must display actual business information.
+
+Implement appropriate metrics for:
+
+- Total contacts.
+- New leads.
+- Qualified leads.
+- Open conversations.
+- Unread conversations.
+- Pending follow-ups.
+- Sales opportunities.
+- Won deals.
+- Campaign performance.
+- Team performance.
+
+Charts must use real backend data.
+
+Every dashboard metric must have a consistent definition.
+
+Implement:
+
+- Date filters.
+- Period comparison.
+- Refresh.
+- Drill-down navigation.
+- Empty states.
+- Loading states.
+- Error states.
+
+Clicking a dashboard metric should navigate to the relevant filtered records whenever appropriate.
+
+Do not use random numbers or hardcoded charts.
+
+---
+
+# 12. BUTTON AND ACTION FUNCTIONALITY AUDIT
+
+Inspect every button in every page.
+
+Create an action inventory containing:
+
+- Page.
+- Button label.
+- Intended action.
+- Current behaviour.
+- Expected behaviour.
+- Backend dependency.
+- Permission requirement.
+- Success state.
+- Failure state.
+- Test result.
+
+Check:
+
+- Add buttons.
+- Edit buttons.
+- Delete buttons.
+- Save buttons.
+- Cancel buttons.
+- Search buttons.
+- Filter buttons.
+- Export buttons.
+- Import buttons.
+- Refresh buttons.
+- More-options menus.
+- Dropdowns.
+- Tabs.
+- Pagination.
+- Modals.
+- Confirmation dialogs.
+- Table row actions.
+- Bulk actions.
+- Navigation actions.
+- Chat actions.
+- Campaign actions.
+- AI actions.
+
+A button must never exist merely for appearance.
+
+If an action is not implemented, either implement it or clearly present it as unavailable with a meaningful explanation.
+
+Do not silently make buttons do nothing.
+
+Prevent accidental double submission.
+
+Show clear feedback after user actions.
+
+---
+
+# 13. GLOBAL UI STATES
+
+Every data-driven page must handle the following states consistently.
+
+## Loading state
+Show a suitable skeleton or progress indicator.
+
+## Success state
+Display the updated information and confirmation.
+
+## Empty state
+Explain why there is no data and provide an appropriate next action.
+
+## Error state
+Explain the failure and offer retry where appropriate.
+
+## Offline state
+Communicate connectivity problems and avoid losing unsaved work.
+
+## Permission state
+Explain when the user does not have permission.
+
+## Integration state
+Show whether the relevant external service is connected, disconnected, expired or experiencing errors.
+
+## Partial data state
+Display available information without falsely claiming that all information has loaded.
+
+Do not let any page remain permanently loading.
+
+---
+
+# 14. RESPONSIVE AND INTERACTION QUALITY
+
+Preserve the existing design while ensuring it works across:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Test:
+
+- Sidebar behaviour.
+- Navigation.
+- Tables.
+- Filters.
+- Modals.
+- Forms.
+- Inbox layout.
+- Message composer.
+- Dropdowns.
+- Scroll behaviour.
+- Sticky headers.
+- Long content.
+- Empty states.
+
+On mobile, the WhatsApp inbox should provide an appropriate conversation-list and conversation-detail navigation pattern.
+
+Do not simply shrink the desktop layout.
+
+Maintain keyboard accessibility, focus visibility, meaningful labels and appropriate contrast.
+
+---
+
+# 15. REQUIRED AUTOMATED AND MANUAL TEST CASES
+
+Do not stop after implementing the pages.
+
+Test the actual user journeys.
+
+Use the testing framework already present in the repository. Add appropriate component, integration and end-to-end tests where missing.
+
+Use Playwright or an equivalent browser automation framework if compatible with the existing frontend.
+
+## A. Authentication tests
+
+1. Login with valid credentials.
+2. Login with invalid credentials.
+3. Logout.
+4. Expired session.
+5. Unauthorized page access.
+6. Page refresh while authenticated.
+7. Direct navigation to protected routes.
+8. Permission-restricted actions.
+
+Expected: Correct authentication and authorization behaviour.
+
+## B. Navigation tests
+
+1. Open every navigation item.
+2. Refresh every page directly.
+3. Use browser back.
+4. Use browser forward.
+5. Open nested routes.
+6. Open invalid routes.
+7. Navigate between CRM modules.
+8. Verify active navigation state.
+
+Expected: No broken routes, blank pages or infinite loading.
+
+## C. WhatsApp Inbox tests
+
+1. Open inbox.
+2. Load conversation list.
+3. Click first conversation.
+4. Verify selected customer identity.
+5. Verify correct phone number.
+6. Verify correct message history.
+7. Click another conversation.
+8. Verify that the chat changes to the correct customer.
+9. Navigate back to the previous conversation.
+10. Search by customer name.
+11. Search by phone number.
+12. Filter unread conversations.
+13. Filter assigned conversations.
+14. Open an empty conversation.
+15. Handle failed message-history requests.
+16. Retry failed loading.
+17. Send a valid text message.
+18. Prevent double submission.
+19. Handle sending failure.
+20. Display actual delivery status.
+21. Add an internal note.
+22. Assign a conversation.
+23. Reassign a conversation.
+24. Mark as unread.
+25. Mark as read.
+26. Archive a conversation.
+27. Reopen a conversation.
+28. Close a conversation.
+29. Open customer profile.
+30. Open associated lead.
+31. Receive a real-time incoming message.
+32. Verify unread count updates.
+33. Verify no duplicate message appears after reconnection.
+34. Test unauthorized access to another tenant's conversation.
+
+Expected: Every action works against the correct conversation and tenant.
+
+## D. Contact tests
+
+1. Create contact.
+2. Validate required fields.
+3. Create duplicate contact.
+4. Search contact.
+5. Filter contact.
+6. Edit contact.
+7. Open contact details.
+8. Add note.
+9. Add tag.
+10. View activity history.
+11. Open associated conversation.
+12. Archive contact.
+13. Restore contact if supported.
+14. Verify unauthorized access.
+
+## E. Lead tests
+
+1. Create lead.
+2. Edit lead.
+3. Search lead.
+4. Filter by source.
+5. Filter by status.
+6. Assign lead.
+7. Change lead stage.
+8. Qualify lead.
+9. Disqualify lead.
+10. Verify scoring explanation.
+11. Convert lead to contact.
+12. Create opportunity from lead.
+13. Create follow-up.
+14. Open communication history.
+15. Verify duplicate handling.
+
+## F. Campaign tests
+
+1. Create campaign.
+2. Save campaign draft.
+3. Edit draft.
+4. Select audience.
+5. Validate audience.
+6. Validate consent.
+7. Validate template.
+8. Schedule campaign.
+9. Submit for approval.
+10. Approve campaign.
+11. Execute campaign.
+12. Pause campaign.
+13. Resume campaign.
+14. Cancel campaign.
+15. Handle provider errors.
+16. Verify execution progress.
+17. Verify campaign metrics.
+18. Prevent duplicate execution.
+
+## G. Sales tests
+
+1. Create opportunity.
+2. Edit opportunity.
+3. Assign employee.
+4. Move opportunity to another stage.
+5. Refresh and verify persisted stage.
+6. Update opportunity value.
+7. Mark opportunity won.
+8. Mark opportunity lost.
+9. Verify sales metrics.
+10. Verify activity history.
+
+## H. Tasks and reminders tests
+
+1. Create task.
+2. Assign task.
+3. Change due date.
+4. Change priority.
+5. Complete task.
+6. Reschedule task.
+7. Trigger reminder.
+8. Verify overdue status.
+9. Verify related customer activity.
+
+## I. AI tests
+
+1. Generate campaign content.
+2. Summarize conversation.
+3. Generate reply suggestion.
+4. Qualify lead.
+5. Generate follow-up recommendation.
+6. Handle AI provider unavailable.
+7. Handle invalid AI response.
+8. Reject unauthorized tool execution.
+9. Require approval for consequential actions.
+10. Verify AI execution history.
+
+## J. Dashboard tests
+
+1. Load dashboard.
+2. Verify real metrics.
+3. Change date range.
+4. Refresh dashboard.
+5. Open metric drill-down.
+6. Handle empty dataset.
+7. Handle failed analytics request.
+8. Verify tenant-specific metrics.
+
+## K. Cross-module workflow tests
+
+Test complete business workflows.
+
+### Workflow 1: WhatsApp enquiry to sale
+
+Incoming WhatsApp enquiry
+→ Identify customer
+→ Create or update contact
+→ Create lead
+→ Qualify lead
+→ Assign employee
+→ Open conversation
+→ Create follow-up
+→ Create opportunity
+→ Update pipeline
+→ Mark won
+→ Verify analytics.
+
+### Workflow 2: Lead generation to campaign
+
+Create discovery job
+→ Receive authorized lead data
+→ Validate results
+→ Remove duplicates
+→ Qualify leads
+→ Create audience
+→ Prepare campaign
+→ Obtain approval
+→ Execute campaign
+→ Track responses.
+
+### Workflow 3: Customer follow-up
+
+Customer conversation
+→ Identify customer intent
+→ Generate follow-up recommendation
+→ Review recommendation
+→ Create task
+→ Assign employee
+→ Trigger reminder
+→ Complete follow-up
+→ Update activity history.
+
+### Workflow 4: Tenant isolation
+
+Create Tenant A and Tenant B.
+
+Create contacts, conversations, leads and campaigns independently.
+
+Attempt to access Tenant B records using Tenant A credentials.
+
+Expected: Every unauthorized cross-tenant operation must be rejected.
+
+---
+
+# 16. TESTING REQUIREMENTS
+
+For every implemented feature:
+
+- Test the default state.
+- Test the successful state.
+- Test invalid input.
+- Test failed API requests.
+- Test slow API responses.
+- Test empty data.
+- Test permission restrictions.
+- Test repeated clicks.
+- Test browser refresh.
+- Test responsive behaviour.
+- Test relevant cross-module effects.
+
+Do not use only screenshots as proof of functionality.
+
+Do not claim that a feature works merely because it renders.
+
+Verify actual state changes and backend persistence.
+
+If external credentials are unavailable, use controlled test fixtures and mock provider responses only in test environments.
+
+Clearly distinguish:
+
+- Real integration tested.
+- Mock integration tested.
+- Blocked by missing credentials.
+- Not implemented.
+
+Never report a mock integration as a production integration.
+
+---
+
+# 17. PERFORMANCE AND RELIABILITY
+
+Check:
+
+- Unnecessary API requests.
+- Duplicate API requests.
+- Excessive component re-rendering.
+- Large list rendering.
+- Slow search.
+- Slow conversation loading.
+- Message history pagination.
+- Memory leaks.
+- Event listener cleanup.
+- SignalR reconnection.
+- Stale state.
+- Race conditions.
+- Unhandled errors.
+
+Implement:
+
+- Pagination or virtualization for large lists.
+- Debounced search where appropriate.
+- Optimistic updates only when rollback is supported.
+- Request cancellation where appropriate.
+- Proper cache invalidation.
+- Message history pagination.
+- Safe loading-state management.
+
+Do not sacrifice correctness for visual speed.
+
+---
+
+# 18. IMPLEMENTATION RULES
+
+1. Preserve the existing template and visual identity.
+2. Do not perform an unnecessary complete redesign.
+3. Do not delete working modules.
+4. Do not replace real data with hardcoded arrays.
+5. Do not create fake conversations.
+6. Do not fabricate campaign statistics.
+7. Do not create buttons without actions.
+8. Do not leave forms without validation.
+9. Do not leave pages with infinite loading.
+10. Do not hide errors.
+11. Do not bypass backend authorization.
+12. Do not use frontend-only state as proof of persistence.
+13. Do not break existing API contracts without documenting and coordinating changes.
+14. Do not create unnecessary duplicate components.
+15. Reuse the existing design system.
+16. Maintain consistent interactions throughout the application.
+17. Implement in manageable modules.
+18. Test each module before moving to the next.
+19. Fix existing bugs before adding unnecessary new features.
+20. Never claim completion without test evidence.
+
+If backend functionality is unavailable, identify the exact missing API contract or integration dependency.
+
+Do not simulate successful production behaviour.
+
+---
+
+# 19. REQUIRED EXECUTION ORDER
+
+Follow this order:
+
+PHASE 1 — Complete frontend inspection and functional inventory.
+
+PHASE 2 — Broken route and page-loading repairs.
+
+PHASE 3 — Shared components, API handling and global states.
+
+PHASE 4 — WhatsApp Inbox and complete chat functionality.
+
+PHASE 5 — Contacts and customer profiles.
+
+PHASE 6 — Leads and lead management.
+
+PHASE 7 — Campaign and digital marketing functionality.
+
+PHASE 8 — Sales pipeline and opportunities.
+
+PHASE 9 — Tasks, reminders and follow-ups.
+
+PHASE 10 — Dashboard and analytics.
+
+PHASE 11 — AI functionality and business actions.
+
+PHASE 12 — Responsive behaviour and accessibility.
+
+PHASE 13 — Cross-module integration testing.
+
+PHASE 14 — Performance, reliability and final QA.
+
+Do not move to the next phase while critical defects remain in the current phase.
+
+---
+
+# 20. FINAL COMPLETION REPORT
+
+After implementation, provide:
+
+1. Total pages inspected.
+2. Total pages repaired.
+3. Total routes tested.
+4. Total buttons audited.
+5. Total buttons fixed.
+6. Total forms tested.
+7. Total workflows tested.
+8. Total automated test cases.
+9. Tests passed.
+10. Tests failed.
+11. Known limitations.
+12. Missing backend APIs.
+13. Missing integration credentials.
+14. Remaining production blockers.
+15. Files modified.
+16. Performance improvements.
+17. Accessibility improvements.
+
+Provide evidence for important test results.
+
+Separate:
+
+- Completed and verified.
+- Implemented but not fully verified.
+- Blocked by external dependency.
+- Not implemented.
+
+Do not report 100% completion if any critical workflow remains broken.
+
+# FINAL DIRECTIVE
+
+WACRM must behave like a real, professional CRM and digital marketing platform.
+
+When an employee clicks a customer conversation, the correct customer chat must open.
+
+When an employee sends a message, the message must go through the actual configured messaging system.
+
+When a user creates a lead, the lead must be persisted.
+
+When a user assigns a task, the assignment must be saved.
+
+When a campaign is executed, the actual execution engine must process it.
+
+When a user opens a dashboard, the numbers must represent real business data.
+
+Every button, page, form, action and workflow must have a defined purpose and verified behaviour.
+
+The goal is not a beautiful dummy interface.
+
+The goal is a reliable, responsive, secure and production-ready business application that employees can genuinely use every day.

@@ -45,6 +45,8 @@ export async function POST(request: Request) {
           .update({
             status: 'connected',
             last_error: null,
+            webhook_subscribed: true,
+            eligibility_status: 'verified',
             connected_at: nowIso,
             updated_at: nowIso,
           })
@@ -54,6 +56,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         verified: true,
+        webhookSubscribed: true,
         channel: channel || 'whatsapp',
         externalId: externalId || 'local-demo-id',
         mode: 'local',
@@ -96,6 +99,7 @@ export async function POST(request: Request) {
         .update({
           status: 'connected',
           last_error: null,
+          webhook_subscribed: true,
           connected_at: nowIso,
           updated_at: nowIso,
         })
@@ -106,6 +110,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       verified: true,
+      webhookSubscribed: true,
       channel,
       graph: graphJson,
     });

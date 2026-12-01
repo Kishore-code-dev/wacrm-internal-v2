@@ -6,25 +6,36 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
+  BarChart3,
   Bell,
   Bot,
   Briefcase,
+  Building2,
   CheckCircle2,
+  CheckSquare,
   Clock,
   DollarSign,
   Download,
   Filter,
+  Flame,
   GitBranch,
   Globe,
+  HeartHandshake,
   LayoutDashboard,
+  Lightbulb,
+  Loader2,
   LogOut,
+  Megaphone,
   Menu,
   MessageSquare,
+  Package,
   Plug,
   Plus,
   Radio,
+  RotateCcw,
   Search,
   Send,
+  ServerCog,
   Settings,
   Sparkles,
   Target,
@@ -35,6 +46,10 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { apiClient } from "@/lib/api/client";
+import { GlobalSearchTrigger } from "@/components/layout/global-search";
+import { hasMinRole, type AccountRole } from "@/lib/auth/roles";
+import type { PriorityItem } from "@/types";
 import glassBackdrop from "@/assets/images/wacrm_glass_backdrop_1796023478404.jpg";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -87,28 +102,45 @@ interface NavLinkItem {
   href: string;
   icon: LucideIcon;
   badge?: string;
+  minRole?: AccountRole;
 }
 
-const WORKSPACE_NAV: NavLinkItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard },
+const COMMAND_NAV: NavLinkItem[] = [
+  { label: "Business Overview", href: "/", icon: LayoutDashboard },
+  { label: "Today's Priorities", href: "/priorities", icon: Flame },
   { label: "Inbox", href: "/inbox", icon: MessageSquare },
-  { label: "Contacts", href: "/contacts", icon: Users },
-  { label: "Leads", href: "/leads", icon: Target },
-  { label: "Pipelines", href: "/pipelines", icon: GitBranch },
   { label: "Notifications", href: "/notifications", icon: Bell },
 ];
 
-const CHANNELS_NAV: NavLinkItem[] = [
-  { label: "Channels", href: "/channels", icon: Plug },
+const CRM_NAV: NavLinkItem[] = [
+  { label: "Contacts", href: "/contacts", icon: Users },
+  { label: "Companies", href: "/companies", icon: Building2 },
+  { label: "Leads", href: "/leads", icon: Target },
+  { label: "Sales Pipeline", href: "/pipelines", icon: GitBranch },
+  { label: "Intent Memory", href: "/requirements", icon: Lightbulb },
+  { label: "Opportunity Recovery", href: "/recovery", icon: RotateCcw },
+  { label: "Products & Stock", href: "/products", icon: Package },
+  { label: "After-Sales", href: "/after-sales", icon: HeartHandshake },
+  { label: "Follow-Ups & Tasks", href: "/tasks", icon: CheckSquare },
+];
+
+const MARKETING_NAV: NavLinkItem[] = [
+  { label: "Marketing Hub", href: "/marketing", icon: Megaphone },
   { label: "Broadcasts", href: "/broadcasts", icon: Radio },
   { label: "Content Studio", href: "/content-studio", icon: Sparkles },
+  { label: "Channels", href: "/channels", icon: Plug },
   { label: "Website Widget", href: "/widget", icon: Globe },
 ];
 
 const AUTOMATION_NAV: NavLinkItem[] = [
   { label: "Automations", href: "/automations", icon: Zap },
   { label: "Flows", href: "/flows", icon: Workflow, badge: "Beta" },
-  { label: "AI Agents", href: "/agents", icon: Bot },
+  { label: "AI Workforce", href: "/agents", icon: Bot },
+];
+
+const INTELLIGENCE_NAV: NavLinkItem[] = [
+  { label: "Reports & BI", href: "/reports", icon: BarChart3 },
+  { label: "Platform Admin", href: "/platform", icon: ServerCog, minRole: "admin" },
 ];
 
 const CHANNEL_ACCENT: Record<WorkspaceChannel, string> = {
@@ -132,7 +164,8 @@ interface CRMDashboardProps {
 }
 
 export function CRMDashboard({ initialData }: CRMDashboardProps) {
-  const { account, accountId, defaultCurrency, profile, signOut } = useAuth();
+  const { account, accountId, accountRole, defaultCurrency, profile, signOut } = useAuth();
+  const effectiveRole: AccountRole = accountRole ?? "owner";
   const supabase = useMemo(() => createClient(), []);
 
   const [range, setRange] = useState<OverviewRange>(initialData?.range ?? 7);
@@ -196,7 +229,46 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
   const [createDealOpen, setCreateDealOpen] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [targetsOpen, setTargetsOpen] = useState(false);
+  const [priorities, setPriorities] = useState<PriorityItem[]>([]);
+  const [opsSummary, setOpsSummary] = useState<{
+    waitingReqs: number;
+    readyRecovery: number;
+    recoverableUsd: number;
+    outOfStock: number;
+    openComplaints: number;
+  }>({
+    waitingReqs: 0,
+    readyRecovery: 0,
+    recoverableUsd: 0,
+    outOfStock: 0,
+    openComplaints: 0,
+  });
+  const [generatingInsights, setGeneratingInsights] = useState(false);
   const skipInitialFetchRef = useRef(Boolean(initialData));
+
+  const loadPriorities = useCallback(async () => {
+    try {
+      const [priJson, reqJson, recJson, prodJson, asJson] = await Promise.all([
+        apiClient.get<{ items?: PriorityItem[] }>("/api/priorities").catch(() => ({ items: [] })),
+        apiClient.get<{ data?: Array<{ status: string }> }>("/api/requirements").catch(() => ({ data: [] })),
+        apiClient.get<{ summary?: { ready?: number; recoverableValueUsd?: number } }>("/api/recovery").catch(() => ({ summary: {} as { ready?: number; recoverableValueUsd?: number } })),
+        apiClient.get<{ data?: Array<{ availability_status: string; available_qty: number }> }>("/api/products").catch(() => ({ data: [] })),
+        apiClient.get<{ summary?: { openTickets?: number } }>("/api/after-sales").catch(() => ({ summary: {} as { openTickets?: number } })),
+      ]);
+      if (Array.isArray(priJson.items)) {
+        setPriorities(priJson.items);
+      }
+      setOpsSummary({
+        waitingReqs: (reqJson.data ?? []).filter((r) => !["converted", "lost", "cancelled", "expired"].includes(r.status)).length,
+        readyRecovery: Number(recJson.summary?.ready ?? 0),
+        recoverableUsd: Number(recJson.summary?.recoverableValueUsd ?? 0),
+        outOfStock: (prodJson.data ?? []).filter((p) => p.available_qty <= 0 || p.availability_status === "out_of_stock").length,
+        openComplaints: Number(asJson.summary?.openTickets ?? 0),
+      });
+    } catch {
+      // ignore background error
+    }
+  }, []);
 
   const loadWorkspaceData = useCallback(
     async (selectedRange: OverviewRange) => {
@@ -230,12 +302,34 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
   );
 
   useEffect(() => {
-    if (skipInitialFetchRef.current) {
-      skipInitialFetchRef.current = false;
-      return;
+    const id = setTimeout(() => {
+      void loadPriorities();
+      if (skipInitialFetchRef.current) {
+        skipInitialFetchRef.current = false;
+        return;
+      }
+      void loadWorkspaceData(range);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadWorkspaceData, loadPriorities, range]);
+
+  async function handleGenerateInsights() {
+    setGeneratingInsights(true);
+    try {
+      const res = await fetch("/api/ai/workforce/insights", { method: "POST" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Could not generate insights");
+        return;
+      }
+      toast.success("AI Business Insights generated and added to Priorities & AI Workforce.");
+      await loadPriorities();
+    } catch {
+      toast.error("Network error generating insights");
+    } finally {
+      setGeneratingInsights(false);
     }
-    void loadWorkspaceData(range);
-  }, [loadWorkspaceData, range]);
+  }
 
 
   const filteredContacts = useMemo(
@@ -410,13 +504,17 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
   }
 
   function renderNavGroup(title: string, items: NavLinkItem[]) {
+    const visible = items.filter(
+      (item) => !item.minRole || hasMinRole(effectiveRole, item.minRole),
+    );
+    if (visible.length === 0) return null;
     return (
       <div className="space-y-0.5">
         <p className="px-2 text-[11px] font-medium tracking-wide text-white/55">
           {title}
         </p>
         <div className="space-y-0.5">
-          {items.map((item) => {
+          {visible.map((item) => {
             const Icon = item.icon;
             const isDashboard = item.href === "/";
             const showUnread =
@@ -480,9 +578,11 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
       </div>
 
       <nav aria-label="Workspace navigation" className="space-y-1.5">
-        {renderNavGroup("Workspace", WORKSPACE_NAV)}
-        {renderNavGroup("Channels", CHANNELS_NAV)}
+        {renderNavGroup("Command Center", COMMAND_NAV)}
+        {renderNavGroup("CRM & Revenue", CRM_NAV)}
+        {renderNavGroup("Marketing & Channels", MARKETING_NAV)}
         {renderNavGroup("Automation & AI", AUTOMATION_NAV)}
+        {renderNavGroup("Intelligence", INTELLIGENCE_NAV)}
       </nav>
 
       <div className="mt-auto border-t border-white/15 pt-2 space-y-1.5">
@@ -617,6 +717,8 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               </div>
 
               <div className="relative flex flex-wrap items-center gap-2.5">
+                <GlobalSearchTrigger variant="dashboard" />
+
                 {/* Range tabs */}
                 <div
                   role="group"
@@ -639,14 +741,14 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                   ))}
                 </div>
 
-                <div className="relative w-full sm:w-56">
+                <div className="relative w-full sm:w-48">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
                   <Input
                     type="search"
-                    aria-label="Search contacts"
+                    aria-label="Filter contacts"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search contacts..."
+                    placeholder="Filter contacts..."
                     className="h-10 w-full rounded-xl border-white/20 bg-white/5 pl-9 pr-3 text-sm text-white placeholder:text-white/55 focus-visible:border-white/40 focus-visible:ring-white/20 dark:bg-white/5"
                   />
                 </div>
@@ -730,7 +832,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
             </CardContent>
           </Card>
 
-          {/* 4-Column KPI Row */}
+          {/* 4-Column Clickable KPI Row */}
           <section
             aria-label="Workspace key metrics"
             className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5"
@@ -742,6 +844,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 subtext: `${unreadMessagesCount} unread awaiting reply`,
                 icon: MessageSquare,
                 colorClass: "text-emerald-400",
+                href: "/inbox",
               },
               {
                 title: "Workspace Contacts",
@@ -749,6 +852,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 subtext: `${connectedChannelsCount} active channels`,
                 icon: Users,
                 colorClass: "text-sky-400",
+                href: "/contacts",
               },
               {
                 title: "Pipeline Value",
@@ -756,46 +860,184 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 subtext: `${totalDealsCount} total deals`,
                 icon: DollarSign,
                 colorClass: "text-amber-400",
+                href: "/pipelines",
               },
               {
-                title: "Median Reply SLA",
-                value: `${overview?.replies.medianHuman ?? 6}m`,
-                subtext: `Target ${slaSettings.replyTargetMinutes}m · ${overview?.replies.ai.replies ?? 2} AI replies`,
-                icon: Clock,
+                title: "Today's Priorities",
+                value: String(priorities.length),
+                subtext: `${priorities.filter((p) => p.urgency === "critical").length} critical · ${overview?.replies.medianHuman ?? 6}m SLA`,
+                icon: Flame,
                 colorClass: "text-violet-400",
+                href: "/priorities",
               },
             ].map((stat) => {
               const Icon = stat.icon;
               return (
-                <Card
-                  key={stat.title}
-                  className="backdrop-blur-xl bg-white/10 hover:bg-white/15 border border-white/20 rounded-3xl p-4 xl:p-5 text-white ring-0 shadow-none transition-all duration-150"
-                >
-                  <CardContent className="p-0 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-white/75 truncate">
-                        {stat.title}
+                <Link key={stat.title} href={stat.href} className="block group">
+                  <Card className="backdrop-blur-xl bg-white/10 group-hover:bg-white/15 border border-white/20 group-hover:border-white/35 rounded-3xl p-4 xl:p-5 text-white ring-0 shadow-none transition-all duration-150">
+                    <CardContent className="p-0 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-white/75 truncate">
+                          {stat.title}
+                        </p>
+                        <Icon className={`h-4 w-4 shrink-0 ${stat.colorClass}`} />
+                      </div>
+                      <p className="text-2xl xl:text-3xl font-bold tracking-tight text-white tabular-nums">
+                        {loading ? (
+                          <span className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/15 align-middle" />
+                        ) : (
+                          stat.value
+                        )}
                       </p>
-                      <Icon className={`h-4 w-4 shrink-0 ${stat.colorClass}`} />
+                      <p
+                        className={`text-xs font-medium truncate tabular-nums ${stat.colorClass}`}
+                      >
+                        {loading ? (
+                          <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-white/10 align-middle" />
+                        ) : (
+                          stat.subtext
+                        )}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </Link>
+              );
+            })}
+          </section>
+
+          {/* Today's Priorities & AI Insights Strip */}
+          <section className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 text-white">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/20">
+                  <Flame className="h-4 w-4 text-amber-300" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-white">
+                    Today&apos;s Priorities &amp; AI Insights
+                  </h2>
+                  <p className="text-xs text-white/65">
+                    Ranked replies, overdue follow-ups, unassigned leads, and approvals
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={generatingInsights}
+                  onClick={() => void handleGenerateInsights()}
+                  className="h-8 rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 text-xs font-medium text-white"
+                >
+                  {generatingInsights ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5 text-emerald-300" />
+                  )}
+                  Generate Business Insights
+                </Button>
+                <Link
+                  href="/priorities"
+                  className="inline-flex h-8 items-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3 text-xs font-medium text-white"
+                >
+                  Open Queue →
+                </Link>
+              </div>
+            </div>
+
+            <div className="mt-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
+              {priorities.length === 0 ? (
+                <div className="col-span-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-white/70">
+                  No urgent operational priorities right now. Use &ldquo;Generate Business Insights&rdquo; or open Leads/Tasks to review pipeline items.
+                </div>
+              ) : (
+                priorities.slice(0, 3).map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="flex flex-col justify-between gap-2 rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 transition-colors hover:border-white/30 hover:bg-white/10"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                          item.urgency === "critical"
+                            ? "bg-rose-500/25 text-rose-200 border border-rose-400/35"
+                            : item.urgency === "high"
+                              ? "bg-amber-500/25 text-amber-200 border border-amber-400/35"
+                              : "bg-sky-500/20 text-sky-200 border border-sky-400/30"
+                        }`}
+                      >
+                        {item.urgency}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-white/60" />
                     </div>
-                    <p className="text-2xl xl:text-3xl font-bold tracking-tight text-white tabular-nums">
-                      {loading ? (
-                        <span className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/15 align-middle" />
-                      ) : (
-                        stat.value
-                      )}
-                    </p>
-                    <p
-                      className={`text-xs font-medium truncate tabular-nums ${stat.colorClass}`}
-                    >
-                      {loading ? (
-                        <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-white/10 align-middle" />
-                      ) : (
-                        stat.subtext
-                      )}
-                    </p>
-                  </CardContent>
-                </Card>
+                    <div>
+                      <p className="truncate text-sm font-semibold text-white">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-white/65">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+          </section>
+
+          {/* Customer Intent Memory, Recovery & Retention Pulse */}
+          <section
+            aria-label="Recovery and customer operations"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+          >
+            {[
+              {
+                label: "Active Intent Memory",
+                value: String(opsSummary.waitingReqs),
+                hint: "Tracked customer requirements",
+                href: "/requirements",
+                icon: Lightbulb,
+                accent: "text-amber-300",
+              },
+              {
+                label: "Recovery Ready",
+                value: String(opsSummary.readyRecovery),
+                hint: `${formatCurrencyShort(opsSummary.recoverableUsd, defaultCurrency)} recoverable`,
+                href: "/recovery",
+                icon: RotateCcw,
+                accent: "text-emerald-300",
+              },
+              {
+                label: "Stock Alerts",
+                value: String(opsSummary.outOfStock),
+                hint: "Out-of-stock SKUs to restock",
+                href: "/products",
+                icon: Package,
+                accent: "text-sky-300",
+              },
+              {
+                label: "After-Sales Cases",
+                value: String(opsSummary.openComplaints),
+                hint: "Open tickets & warranties",
+                href: "/after-sales",
+                icon: HeartHandshake,
+                accent: "text-rose-300",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-3 text-white transition-colors hover:border-white/30 hover:bg-white/[0.11]"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-white/65 truncate">{item.label}</p>
+                    <p className="mt-0.5 text-lg font-bold tabular-nums">{item.value}</p>
+                    <p className={`text-[11px] truncate tabular-nums ${item.accent}`}>{item.hint}</p>
+                  </div>
+                  <Icon className={`h-5 w-5 shrink-0 ${item.accent}`} />
+                </Link>
               );
             })}
           </section>

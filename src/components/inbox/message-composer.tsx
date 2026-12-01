@@ -22,6 +22,8 @@ import {
   Plus,
   MessageSquareDashed,
   Zap,
+  Lock,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +57,7 @@ import {
 } from "@/components/interactive/interactive-builder";
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
+import type { ChannelComposerCapabilities } from "@/lib/inbox/composer-policy";
 import { QuickReplyPicker } from "./quick-reply-picker";
 
 /** Media content types an agent can send from the composer. */
@@ -114,8 +117,10 @@ interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
   channelLabel?: string;
+  capabilities?: ChannelComposerCapabilities;
   suggestedDraft?: { text: string; key: number } | null;
   onSend: (text: string, replyToId?: string) => void;
+  onSendInternalNote?: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
   onOpenTemplates: () => void;
@@ -138,8 +143,10 @@ export function MessageComposer({
   conversationId,
   sessionExpired,
   channelLabel,
+  capabilities,
   suggestedDraft,
   onSend,
+  onSendInternalNote,
   onSendMedia,
   onSendInteractive,
   onOpenTemplates,
@@ -150,6 +157,7 @@ export function MessageComposer({
   const tGate = useTranslations("GatedButton");
 
   const [text, setText] = useState("");
+  const [noteMode, setNoteMode] = useState(false);
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -221,13 +229,13 @@ export function MessageComposer({
   const cancelledRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Viewers (read-only role) can browse the inbox but never send.
-  // For solo users this is always true — single-owner accounts pass
-  // every capability — so the disabled branch is a no-op there.
   const canSend = useCan("send-messages");
   const readOnly = !canSend;
-  // Media (like free-form text) is only allowed inside the 24h window.
-  const inputsDisabled = readOnly || sessionExpired;
+  const isChannelDisconnected = Boolean(capabilities?.isDisconnected);
+  const externalSendBlocked = readOnly || sessionExpired || isChannelDisconnected;
+  // Internal notes are allowed even if 24h window expired or channel is disconnected
+  const textBlocked = noteMode ? readOnly : externalSendBlocked;
+  const inputsDisabled = externalSendBlocked || noteMode;
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -259,11 +267,15 @@ export function MessageComposer({
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || sending || sessionExpired) return;
+    if (!trimmed || sending || textBlocked) return;
 
     setSending(true);
     try {
-      onSend(trimmed, replyTo?.id);
+      if (noteMode && onSendInternalNote) {
+        onSendInternalNote(trimmed, replyTo?.id);
+      } else {
+        onSend(trimmed, replyTo?.id);
+      }
       setText("");
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
@@ -271,7 +283,7 @@ export function MessageComposer({
     } finally {
       setSending(false);
     }
-  }, [text, sending, sessionExpired, onSend, replyTo?.id]);
+  }, [text, sending, textBlocked, noteMode, onSendInternalNote, onSend, replyTo?.id]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -583,7 +595,50 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="border-t border-white/15 bg-white/[0.05] backdrop-blur-md p-3">
+    <div
+      className={cn(
+        "border-t border-white/15 backdrop-blur-md p-3 transition-colors",
+        noteMode ? "bg-amber-950/20" : "bg-white/[0.05]",
+      )}
+    >
+      {/* Channel Reply vs Internal Note selector */}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-lg border border-white/15 bg-white/[0.04] p-0.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setNoteMode(false)}
+            className={cn(
+              "rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap",
+              !noteMode
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Reply ({channelLabel || "WhatsApp"})
+          </button>
+          {onSendInternalNote && (
+            <button
+              type="button"
+              onClick={() => setNoteMode(true)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap",
+                noteMode
+                  ? "bg-amber-500/25 text-amber-200"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Lock className="h-3 w-3" />
+              Internal Note
+            </button>
+          )}
+        </div>
+        {capabilities && !noteMode && (
+          <p className="hidden truncate text-[11px] text-muted-foreground xl:block" title={capabilities.policyNote}>
+            {capabilities.policyNote}
+          </p>
+        )}
+      </div>
+
       {replyTo && (
         <div className="mb-2">
           <ReplyQuote
@@ -593,20 +648,30 @@ export function MessageComposer({
           />
         </div>
       )}
-      {sessionExpired && (
+
+      {!noteMode && isChannelDisconnected && capabilities?.disconnectedReason && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span>{capabilities.disconnectedReason}</span>
+        </div>
+      )}
+
+      {!noteMode && sessionExpired && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
             {t("sessionExpiredHint")}
           </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 text-xs text-amber-400 hover:text-amber-300"
-            onClick={onOpenTemplates}
-          >
-            <LayoutTemplate className="mr-1 h-3 w-3" />
-            {t("templates")}
-          </Button>
+          {capabilities?.supportsTemplates !== false && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-amber-400 hover:text-amber-300"
+              onClick={onOpenTemplates}
+            >
+              <LayoutTemplate className="mr-1 h-3 w-3" />
+              {t("templates")}
+            </Button>
+          )}
         </div>
       )}
 
@@ -683,25 +748,29 @@ export function MessageComposer({
               value={text}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              aria-label={t("typeMessagePlaceholder")}
+              aria-label={noteMode ? "Write an internal team note" : t("typeMessagePlaceholder")}
               placeholder={
                 readOnly
                   ? t("readOnlyPlaceholder")
-                  : sessionExpired
-                    ? t("sessionExpiredPlaceholder")
-                    : channelLabel && channelLabel !== "WhatsApp"
-                      ? `Reply on ${channelLabel}...`
-                      : t("typeMessagePlaceholder")
+                  : noteMode
+                    ? "Write an internal team note (never sent to customer)..."
+                    : isChannelDisconnected
+                      ? `${channelLabel || "Channel"} is disconnected — switch to Internal Note or reconnect`
+                      : sessionExpired
+                        ? t("sessionExpiredPlaceholder")
+                        : channelLabel && channelLabel !== "WhatsApp"
+                          ? `Reply on ${channelLabel}...`
+                          : t("typeMessagePlaceholder")
               }
-              disabled={sessionExpired || readOnly}
+              disabled={textBlocked}
               rows={1}
-              // Textarea keeps its own inline title — the GatedButton
-              // wrapping pattern doesn't apply to non-button inputs.
-              // The placeholder text also surfaces the read-only state.
               title={readOnly ? t("readOnlyTitle") : undefined}
               className={cn(
-                "min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2.5 text-sm leading-snug text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50",
-                (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
+                "min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-sm leading-snug text-foreground placeholder-muted-foreground outline-none transition-colors",
+                noteMode
+                  ? "border-amber-500/40 bg-amber-500/10 focus:border-amber-400"
+                  : "border-white/15 bg-white/[0.07] focus:border-primary/50",
+                textBlocked && "cursor-not-allowed opacity-50"
               )}
             />
 
@@ -709,59 +778,75 @@ export function MessageComposer({
               size="sm"
               canAct={!readOnly}
               gateReason={tGate("reasons.sendMessages")}
-              aria-label={t("send")}
-              title={readOnly ? undefined : t("send")}
-              disabled={!text.trim() || sessionExpired || sending}
+              aria-label={noteMode ? "Save internal note" : t("send")}
+              title={readOnly ? undefined : noteMode ? "Save internal note" : t("send")}
+              disabled={!text.trim() || textBlocked || sending}
               onClick={handleSend}
-              className="h-[42px] w-[42px] shrink-0 rounded-xl bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
+              className={cn(
+                "h-[42px] w-[42px] shrink-0 rounded-xl p-0 disabled:opacity-40",
+                noteMode ? "bg-amber-500 text-slate-950 hover:bg-amber-400" : "bg-primary hover:bg-primary/90",
+              )}
             >
-              <Send className="h-4 w-4" />
+              {noteMode ? <Lock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
             </GatedButton>
           </div>
 
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
-              {/* Attach menu — photo / video / document / voice. */}
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  disabled={inputsDisabled || busy}
-                  title={
-                    readOnly
-                      ? t("readOnlyTitle")
-                      : inputsDisabled
-                        ? undefined
-                        : t("attachMedia")
-                  }
-                  aria-label={t("attachMedia")}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Paperclip className="h-4 w-4" />
-                  )}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="border-border bg-popover">
-                  <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
-                    <ImageIcon className="mr-2 h-4 w-4" />
-                    {t("photo")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
-                    <Video className="mr-2 h-4 w-4" />
-                    {t("video")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
-                    <FileText className="mr-2 h-4 w-4" />
-                    {t("document")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void startRecording()}>
-                    <Mic className="mr-2 h-4 w-4" />
-                    {t("voiceNote")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {/* Attach menu — filtered by channel capabilities */}
+              {(capabilities?.supportsImage !== false ||
+                capabilities?.supportsVideo !== false ||
+                capabilities?.supportsDocument !== false ||
+                capabilities?.supportsAudio !== false) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={inputsDisabled || busy}
+                    title={
+                      readOnly
+                        ? t("readOnlyTitle")
+                        : inputsDisabled
+                          ? undefined
+                          : t("attachMedia")
+                    }
+                    aria-label={t("attachMedia")}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {busy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Paperclip className="h-4 w-4" />
+                    )}
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="border-border bg-popover">
+                    {capabilities?.supportsImage !== false && (
+                      <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
+                        <ImageIcon className="mr-2 h-4 w-4" />
+                        {t("photo")}
+                      </DropdownMenuItem>
+                    )}
+                    {capabilities?.supportsVideo !== false && (
+                      <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
+                        <Video className="mr-2 h-4 w-4" />
+                        {t("video")}
+                      </DropdownMenuItem>
+                    )}
+                    {capabilities?.supportsDocument !== false && (
+                      <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
+                        <FileText className="mr-2 h-4 w-4" />
+                        {t("document")}
+                      </DropdownMenuItem>
+                    )}
+                    {capabilities?.supportsAudio !== false && (
+                      <DropdownMenuItem onClick={() => void startRecording()}>
+                        <Mic className="mr-2 h-4 w-4" />
+                        {t("voiceNote")}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
 
-              {/* + menu — interactive messages + quick replies. */}
+              {/* + menu — interactive messages (WA only) + quick replies */}
               <DropdownMenu>
                 <DropdownMenuTrigger
                   disabled={inputsDisabled}
@@ -778,10 +863,12 @@ export function MessageComposer({
                   <Plus className="h-4 w-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="border-border bg-popover">
-                  <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
-                    <MessageSquareDashed className="mr-2 h-4 w-4" />
-                    {t("interactiveMessage")}
-                  </DropdownMenuItem>
+                  {capabilities?.supportsInteractive !== false && (
+                    <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
+                      <MessageSquareDashed className="mr-2 h-4 w-4" />
+                      {t("interactiveMessage")}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => setQuickReplyOpen(true)}>
                     <Zap className="mr-2 h-4 w-4" />
                     {t("quickReplies")}
@@ -789,25 +876,28 @@ export function MessageComposer({
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <GatedButton
-                variant="ghost"
-                size="sm"
-                canAct={!readOnly}
-                gateReason={tGate("reasons.sendMessages")}
-                title={readOnly ? undefined : t("sendTemplate")}
-                aria-label={readOnly ? undefined : t("sendTemplate")}
-                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
-                onClick={onOpenTemplates}
-              >
-                <LayoutTemplate className="h-4 w-4" />
-              </GatedButton>
+              {capabilities?.supportsTemplates !== false && (
+                <GatedButton
+                  variant="ghost"
+                  size="sm"
+                  canAct={!readOnly}
+                  gateReason={tGate("reasons.sendMessages")}
+                  disabled={noteMode || isChannelDisconnected}
+                  title={readOnly ? undefined : t("sendTemplate")}
+                  aria-label={readOnly ? undefined : t("sendTemplate")}
+                  className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
+                  onClick={onOpenTemplates}
+                >
+                  <LayoutTemplate className="h-4 w-4" />
+                </GatedButton>
+              )}
 
               <GatedButton
                 variant="ghost"
                 size="sm"
                 canAct={!readOnly}
                 gateReason={tGate("reasons.sendMessages")}
-                disabled={drafting}
+                disabled={drafting || noteMode}
                 title={readOnly ? undefined : t("draftWithAI")}
                 aria-label={readOnly ? undefined : t("draftWithAI")}
                 className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-primary"
@@ -822,7 +912,7 @@ export function MessageComposer({
             </div>
 
             <p className="hidden truncate text-[11px] text-muted-foreground 2xl:block">
-              {t("draftHint")}
+              {noteMode ? "Visible only to workspace team members" : t("draftHint")}
             </p>
           </div>
         </div>

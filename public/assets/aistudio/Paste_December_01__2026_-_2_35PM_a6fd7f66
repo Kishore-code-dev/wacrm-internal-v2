@@ -1,0 +1,1360 @@
+# WACRM — COMPLETE FRONTEND IMPLEMENTATION MASTER INSTRUCTION
+
+## ROLE AND RESPONSIBILITY
+
+Act as a Principal Frontend Architect, Senior React/TypeScript Engineer, Enterprise CRM Product Engineer, UI/UX Engineer, API Integration Specialist, Accessibility Engineer and QA Automation Architect.
+
+Your responsibility is to transform the existing WACRM frontend into a complete, production-ready, AI-powered omnichannel CRM and business workforce interface.
+
+This is an implementation assignment.
+
+You must inspect the existing frontend, understand its architecture, repair incomplete functionality, connect every module to actual backend APIs, implement missing functionality and verify complete business workflows.
+
+Do not simply provide recommendations or create static demonstrations.
+
+Build the actual working frontend.
+
+---
+
+# PART 1 — MOST IMPORTANT RULE: PRESERVE THE EXISTING DESIGN
+
+WACRM already has an existing frontend template and visual identity.
+
+You MUST preserve:
+
+- Existing design language.
+- Existing colour palette.
+- Existing typography.
+- Existing navigation style.
+- Existing component structure where appropriate.
+- Existing spacing system.
+- Existing page layouts.
+- Existing visual identity.
+- Existing branding.
+- Existing responsive design direction.
+
+Do not replace the entire frontend with a generic CRM dashboard.
+
+Do not unnecessarily introduce a new design system.
+
+Do not change working components simply because you prefer another design.
+
+You may improve, repair, extend or replace individual components when necessary to achieve correct functionality, consistency, usability and accessibility.
+
+Every modification must serve a clear purpose.
+
+The goal is to make the existing WACRM interface fully functional and production-ready.
+
+---
+
+# PART 2 — FIRST ACTION: COMPLETE FRONTEND INSPECTION
+
+Before changing anything, inspect the complete frontend repository.
+
+Identify:
+
+- Framework and version.
+- Application entry points.
+- Routing architecture.
+- Existing pages.
+- Components.
+- Layouts.
+- Navigation.
+- State management.
+- API services.
+- Authentication.
+- Authorization.
+- Forms.
+- Tables.
+- Modals.
+- Filters.
+- Search.
+- Notifications.
+- Charts.
+- Existing integrations.
+- Existing tests.
+- Environment configuration.
+
+Create an inventory of every route and major user action.
+
+Identify:
+
+1. Working pages.
+2. Broken pages.
+3. Pages that remain loading.
+4. Pages displaying incorrect data.
+5. Buttons without functionality.
+6. Forms without persistence.
+7. Components using hardcoded data.
+8. Missing API connections.
+9. Incorrect navigation.
+10. Missing error handling.
+11. Duplicate functionality.
+12. Missing business workflows.
+
+Do not start rebuilding the application before understanding what already exists.
+
+---
+
+# PART 3 — FRONTEND ARCHITECTURE
+
+Respect the existing frontend technology.
+
+Do not migrate frameworks unnecessarily.
+
+Establish clear separation between:
+
+- Pages.
+- Shared components.
+- Feature modules.
+- API services.
+- Application state.
+- Authentication.
+- Authorization.
+- Validation.
+- Data models.
+- Utilities.
+- Real-time communication.
+- Error handling.
+
+Create reusable components only where they improve consistency and maintainability.
+
+Avoid:
+
+- Duplicate API logic.
+- Excessive global state.
+- Business logic embedded in UI components.
+- Hardcoded customer records.
+- Hardcoded dashboard metrics.
+- Direct database assumptions.
+- Uncontrolled component complexity.
+
+All backend communication must use the defined API contracts.
+
+---
+
+# PART 4 — AUTHENTICATION AND USER PERMISSIONS
+
+Implement actual authentication integration.
+
+Support:
+
+- Login.
+- Logout.
+- Session persistence.
+- Token refresh where applicable.
+- Expired sessions.
+- Invalid credentials.
+- Password reset.
+- Loading states.
+- Authentication errors.
+- Unauthorized routes.
+
+The frontend must reflect backend permissions.
+
+For example:
+
+- Sales employees should not see unauthorised finance actions.
+- Marketing employees should not access restricted customer exports.
+- Employees without approval permission must not approve campaigns.
+- Employees without message permissions must not send messages.
+- Tenant users must never see another tenant's information.
+
+Hiding a button is not sufficient security.
+
+The backend must enforce permissions, and the frontend must handle denied actions correctly.
+
+---
+
+# PART 5 — MAIN WACRM MODULES
+
+Implement and integrate all applicable modules.
+
+## 5.1 Dashboard
+
+Display real business information:
+
+- Total customers.
+- New leads.
+- Qualified leads.
+- Active opportunities.
+- Sales performance.
+- Revenue.
+- Campaign performance.
+- Pending follow-ups.
+- Unresolved customer requirements.
+- Recovered opportunities.
+- Customer retention.
+- Channel performance.
+- Employee activity.
+
+Support:
+
+- Date filters.
+- Period comparisons.
+- Tenant-specific information.
+- Permission-aware data.
+- Loading states.
+- Empty states.
+- Error states.
+- Drill-down navigation.
+
+Never display fabricated metrics.
+
+## 5.2 CRM and Customers
+
+Implement:
+
+- Customer list.
+- Customer details.
+- Customer creation.
+- Customer editing.
+- Customer search.
+- Filters.
+- Sorting.
+- Pagination.
+- Customer assignment.
+- Tags.
+- Notes.
+- Contact information.
+- Company association.
+- Communication history.
+- Purchase history.
+- Requirements.
+- Opportunities.
+- Follow-ups.
+- Activity timeline.
+
+Every action must connect to the actual backend.
+
+## 5.3 Company Management
+
+Support:
+
+- Company profiles.
+- Multiple contacts.
+- Decision-makers.
+- Departments.
+- Designations.
+- Company activities.
+- Purchase history.
+- Contracts.
+- Requirements.
+- Opportunities.
+- Service history.
+- Customer relationship health.
+
+A company must not be represented as merely one contact record.
+
+---
+
+# PART 6 — UNIFIED OMNICHANNEL INBOX
+
+This is a critical module.
+
+WACRM must support:
+
+- WhatsApp Business.
+- Instagram.
+- Facebook Messenger.
+- Website enquiries.
+- Other authorised channels supported by the backend.
+
+Build one unified inbox with clear channel identification.
+
+### Conversation list
+
+Display:
+
+- Customer name.
+- Profile information.
+- Channel.
+- Last message.
+- Timestamp.
+- Unread count.
+- Assigned employee.
+- Priority.
+- Conversation status.
+- Relevant customer or company.
+
+### Conversation selection
+
+When an employee clicks a conversation:
+
+1. Load the exact selected conversation.
+2. Load the correct customer.
+3. Load the correct channel.
+4. Retrieve the actual message history.
+5. Display messages chronologically.
+6. Distinguish incoming and outgoing messages.
+7. Display timestamps.
+8. Display available delivery states.
+9. Load customer context.
+10. Load associated requirements and opportunities.
+
+Do not merely highlight a conversation row.
+
+Do not display the previous customer's messages.
+
+Do not use fake conversations.
+
+Handle fast switching between conversations without stale API responses overwriting the selected conversation.
+
+### Message composer
+
+Implement channel-aware composers.
+
+WhatsApp:
+- Text.
+- Supported media.
+- Approved templates.
+- Actual provider restrictions.
+
+Instagram:
+- Supported Direct messages.
+- Supported media.
+- Actual account permissions and messaging restrictions.
+
+Facebook:
+- Supported Messenger messages.
+- Supported media.
+- Actual Page permissions and messaging restrictions.
+
+Do not display unsupported features.
+
+### Conversation actions
+
+- Assign.
+- Reassign.
+- Mark read.
+- Mark unread.
+- Archive.
+- Reopen.
+- Close.
+- Add internal notes.
+- Add tags.
+- Set priority.
+- Link customer.
+- Link company.
+- Create lead.
+- Create opportunity.
+- Create follow-up.
+
+### Real-time functionality
+
+Use the existing backend's real-time mechanism, such as SignalR.
+
+Support:
+
+- Incoming messages.
+- Outgoing message updates.
+- Unread count updates.
+- Assignment changes.
+- Conversation status changes.
+- Reconnection.
+- Duplicate-event prevention.
+
+Do not lose the user's current scroll position unnecessarily.
+
+---
+
+# PART 7 — CUSTOMER INTENT MEMORY
+
+THIS IS A CORE WACRM FEATURE.
+
+The frontend must expose the customer's requirements and historical intent clearly.
+
+A customer must not disappear from the business's attention simply because the business could not satisfy their requirement immediately.
+
+### Example: 70-inch television
+
+A customer requests a 70-inch television.
+
+The business only has a 50-inch television.
+
+WACRM must preserve the 70-inch requirement.
+
+Five days later, a 70-inch television becomes available.
+
+The employee must be able to see:
+
+**Matching Customer Requirement Found**
+
+Customer: ABC Customer
+
+Original request: 70-inch television.
+
+Previous outcome: Product unavailable.
+
+Current situation: Matching product available.
+
+Recommended action: Contact the customer.
+
+Provide a way to open the original conversation and customer history.
+
+### Customer memory panel
+
+Display:
+
+- Original customer statement.
+- Extracted requirement.
+- Product or service.
+- Specifications.
+- Quantity.
+- Budget.
+- Preferred brand.
+- Expected date.
+- Source conversation.
+- Date recorded.
+- Verification status.
+- Confidence.
+- Current status.
+- Assigned employee.
+- Previous follow-ups.
+- Related opportunities.
+
+Allow authorised employees to:
+
+- Verify.
+- Correct.
+- Edit.
+- Assign.
+- Cancel.
+- Reopen.
+- Expire.
+- Complete requirements.
+
+Preserve historical changes.
+
+### Memory transparency
+
+Clearly distinguish:
+
+- Customer explicitly stated.
+- AI extracted.
+- Employee verified.
+- System inferred.
+- Information is uncertain.
+
+Never display an AI inference as a confirmed customer statement.
+
+---
+
+# PART 8 — CUSTOMER REQUIREMENT MANAGEMENT
+
+Implement a dedicated requirements interface.
+
+Support requirements for:
+
+- Products.
+- Services.
+- Maintenance.
+- Contracts.
+- Pricing.
+- Installation.
+- Replacement.
+- Future purchases.
+- Recurring purchases.
+
+Display statuses:
+
+- Detected.
+- Pending Verification.
+- Qualified.
+- Waiting for Stock.
+- Waiting for Price.
+- Waiting for Supplier.
+- Waiting for Launch.
+- Waiting for Customer.
+- Follow-up Scheduled.
+- Matching Opportunity Found.
+- Re-engagement Recommended.
+- Converted.
+- Lost.
+- Cancelled.
+- Expired.
+- On Hold.
+
+Allow filtering by:
+
+- Customer.
+- Company.
+- Product.
+- Category.
+- Status.
+- Assigned employee.
+- Expected date.
+- Priority.
+- Source channel.
+
+Support multiple requirements per customer.
+
+---
+
+# PART 9 — OPPORTUNITY RECOVERY DASHBOARD
+
+Create a functional interface for previously unsatisfied customer requirements.
+
+Display:
+
+- New matching products.
+- Customers waiting for stock.
+- Customers waiting for a price change.
+- Customers waiting for a supplier.
+- Customers waiting for a service.
+- Requirements nearing expiration.
+- Opportunities requiring verification.
+- Opportunities already contacted.
+- Recovered opportunities.
+- Lost opportunities.
+
+Each opportunity must show:
+
+- Customer.
+- Company.
+- Original requirement.
+- Previous interaction.
+- Matching business event.
+- Match classification.
+- Match explanation.
+- Current availability.
+- Price where applicable.
+- Assigned employee.
+- Recommended action.
+- Approval status.
+
+Support:
+
+- Open customer.
+- Open conversation.
+- Verify match.
+- Assign employee.
+- Create follow-up.
+- Prepare message.
+- Approve message.
+- Reject recommendation.
+- Mark converted.
+- Mark lost.
+- Reopen where permitted.
+
+Do not display an exact match when the backend reports a partial or alternative match.
+
+Always use current backend data.
+
+---
+
+# PART 10 — LEADS AND SALES PIPELINE
+
+Implement:
+
+### Leads
+- Lead list.
+- Lead creation.
+- Lead editing.
+- Lead source.
+- Lead qualification.
+- Lead score and explanation.
+- Lead assignment.
+- Lead activity.
+- Follow-ups.
+- Conversion.
+- Lost reasons.
+
+### Sales pipeline
+- Configurable stages.
+- Opportunities.
+- Deal values.
+- Expected closing dates.
+- Product associations.
+- Customer associations.
+- Company associations.
+- Employee ownership.
+- Stage movement.
+- History.
+- Conversion.
+
+Stage changes must persist through the backend.
+
+Prevent duplicate conversions.
+
+---
+
+# PART 11 — PRODUCT AND INVENTORY VISIBILITY
+
+Integrate with the backend's existing product and inventory capabilities.
+
+Display where authorised:
+
+- Product catalogue.
+- Product specifications.
+- SKU.
+- Brand.
+- Model.
+- Price.
+- Stock quantity.
+- Reserved quantity.
+- Available quantity.
+- Supplier.
+- Availability status.
+
+Use this information for customer requirement matching.
+
+Never allow employees to assume that a product is available based on stale frontend state.
+
+Revalidate inventory before customer-facing commitments.
+
+If the backend does not expose inventory functionality, display an appropriate unavailable or integration state rather than inventing stock data.
+
+---
+
+# PART 12 — CUSTOMER SUCCESS AND AFTER-SALES MANAGEMENT
+
+Implement:
+
+- Purchase history.
+- Warranty tracking.
+- Maintenance schedules.
+- Service requests.
+- Complaints.
+- Installation tasks.
+- Renewals.
+- Replacement opportunities.
+- Customer satisfaction.
+- Customer retention.
+
+Display upcoming actions and unresolved customer issues.
+
+A customer relationship must continue after the sale.
+
+---
+
+# PART 13 — DIGITAL MARKETING
+
+Implement actual backend-connected campaign management.
+
+Support:
+
+- Campaign creation.
+- Editing.
+- Audience selection.
+- Content.
+- Channel selection.
+- Templates.
+- Scheduling.
+- Approval.
+- Execution.
+- Pause.
+- Resume.
+- Cancellation.
+- Delivery results.
+- Engagement metrics.
+- Conversion attribution.
+
+Respect consent and channel restrictions.
+
+Do not simulate campaign delivery.
+
+---
+
+# PART 14 — TASKS, FOLLOW-UPS AND EMPLOYEE WORKSPACE
+
+Implement:
+
+- Task creation.
+- Assignment.
+- Due dates.
+- Priority.
+- Status.
+- Reminders.
+- Recurring tasks.
+- Overdue tasks.
+- Completion.
+- Escalation.
+- Follow-up history.
+
+Connect tasks to customers, companies, conversations, requirements and opportunities.
+
+Display a useful employee workspace showing:
+
+- Today's tasks.
+- Overdue follow-ups.
+- Customer responses.
+- New opportunities.
+- Pending approvals.
+- Assigned conversations.
+
+---
+
+# PART 15 — AI WORKFORCE INTERFACE
+
+Implement the frontend interface for backend-supported AI capabilities.
+
+Display:
+
+- Customer intent summaries.
+- Lead qualification recommendations.
+- Conversation summaries.
+- Product matching suggestions.
+- Opportunity recovery recommendations.
+- Customer relationship insights.
+- Follow-up recommendations.
+- Business performance insights.
+
+Every recommendation should display:
+
+- Explanation.
+- Supporting information.
+- Confidence where provided.
+- Relevant customer or opportunity.
+- Suggested action.
+- Approval requirements.
+
+Support:
+
+- Approve.
+- Reject.
+- Edit.
+- Retry.
+- Report incorrect result.
+
+Do not hardcode AI answers.
+
+Do not present a simulated AI response as a real result.
+
+When AI is unavailable, show an understandable fallback state.
+
+---
+
+# PART 16 — WORKFLOW AUTOMATION
+
+Implement interfaces for backend-supported workflow automation.
+
+Allow authorised employees to:
+
+- View workflows.
+- Create workflows.
+- Edit workflows.
+- Activate.
+- Deactivate.
+- View execution history.
+- Inspect failures.
+- Retry eligible failed executions.
+- Review approvals.
+
+Example:
+
+When a product becomes available, identify matching customer requirements, create an opportunity and notify the assigned employee.
+
+The frontend must display actual execution status.
+
+Do not create a visual workflow builder that has no functioning backend.
+
+---
+
+# PART 17 — ANALYTICS AND REPORTS
+
+Display actual backend metrics:
+
+- Lead generation.
+- Conversion.
+- Revenue.
+- Sales pipeline.
+- Customer retention.
+- Opportunity recovery.
+- Recovered sales.
+- Channel performance.
+- Campaign performance.
+- Follow-up completion.
+- Customer inactivity.
+- Product demand.
+- Employee performance.
+
+Provide:
+
+- Date filters.
+- Comparisons.
+- Drill-down.
+- Export where authorised.
+- Loading states.
+- Empty states.
+- Error states.
+
+Do not fabricate statistics or use hardcoded chart values in production.
+
+---
+
+# PART 18 — API INTEGRATION
+
+Inspect and use the backend API contracts.
+
+Build a central API client.
+
+Handle:
+
+- Authentication.
+- Authorization.
+- Token refresh.
+- Request cancellation.
+- Timeouts.
+- Retries where safe.
+- Error mapping.
+- Pagination.
+- Search.
+- Filtering.
+- Sorting.
+- Optimistic updates where appropriate.
+- Request deduplication.
+
+Do not make unnecessary API requests.
+
+Do not retry non-idempotent actions blindly.
+
+Ensure all mutations provide clear success or failure feedback.
+
+Avoid stale data overwriting newer state.
+
+---
+
+# PART 19 — COMPLETE UI STATE MANAGEMENT
+
+Every page and data component must handle:
+
+1. Initial loading.
+2. Successful loading.
+3. Empty results.
+4. API failure.
+5. Network failure.
+6. Slow response.
+7. Unauthorized access.
+8. Expired session.
+9. Partial data.
+10. Integration unavailable.
+11. Retry.
+12. Concurrent update.
+13. Stale data.
+
+Never allow infinite loading indicators.
+
+Never display success when the backend action failed.
+
+Prevent duplicate form submissions.
+
+Use confirmation for destructive or irreversible operations.
+
+---
+
+# PART 20 — RESPONSIVE AND ACCESSIBLE FUNCTIONALITY
+
+Preserve the existing design while making all modules usable on:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Pay special attention to:
+
+- Unified inbox.
+- Conversation detail.
+- Customer profiles.
+- Tables.
+- Filters.
+- Modals.
+- Forms.
+- Dashboards.
+
+On mobile, support a clear conversation-list and conversation-detail navigation pattern.
+
+Implement:
+
+- Keyboard accessibility.
+- Focus management.
+- Accessible labels.
+- Appropriate contrast.
+- Screen-reader-friendly controls.
+- Validation messages.
+- Semantic HTML.
+
+---
+
+# PART 21 — EVERY BUTTON MUST WORK
+
+Audit every visible action.
+
+For each button, menu, tab, form, modal, link and interactive component, verify:
+
+1. What it is supposed to do.
+2. Whether it is connected to an actual function.
+3. Whether it calls the correct API.
+4. Whether the current user has permission.
+5. Whether the operation succeeds.
+6. Whether failure is handled.
+7. Whether the UI updates correctly.
+8. Whether refresh preserves the correct state.
+9. Whether repeated clicks cause duplicate actions.
+
+Remove misleading interactions.
+
+Do not leave placeholder buttons.
+
+If a capability is unavailable because of a missing backend endpoint or external integration, communicate that clearly instead of simulating it.
+
+---
+
+# PART 22 — EXTREME FRONTEND TESTING
+
+Build a comprehensive automated frontend testing system.
+
+The goal is to support an enormous scenario space exceeding one trillion possible combinations where applicable.
+
+This does not mean pretending to execute one trillion tests.
+
+Use:
+
+- Unit testing.
+- Component testing.
+- Integration testing.
+- Playwright or compatible end-to-end testing.
+- Property-based testing.
+- Model-based testing.
+- Combinatorial testing.
+- Fuzz testing.
+- Accessibility testing.
+- Visual regression testing where appropriate.
+- Performance testing.
+- Cross-browser testing.
+
+Generate and execute reproducible test scenarios.
+
+Preserve random seeds and failing cases.
+
+### A. Navigation failures
+
+Test:
+
+- Every route.
+- Direct URL access.
+- Page refresh.
+- Browser back.
+- Browser forward.
+- Invalid route.
+- Missing route.
+- Expired authentication.
+- Permission changes.
+- Slow navigation.
+- Repeated navigation.
+- Network interruption.
+
+### B. Customer data failures
+
+Test:
+
+- Empty customer list.
+- Large customer list.
+- Duplicate customer.
+- Invalid contact information.
+- Missing company.
+- Deleted customer.
+- Archived customer.
+- Concurrent updates.
+- Stale customer details.
+- Cross-tenant access.
+
+### C. Unified inbox failures
+
+Test:
+
+- Wrong conversation selected.
+- Customer mismatch.
+- Incorrect message ordering.
+- Duplicate messages.
+- Delayed messages.
+- Missing messages.
+- Message send failure.
+- Provider timeout.
+- Switching conversations quickly.
+- Reconnection.
+- Incorrect unread count.
+- Permission denial.
+- Disconnected social account.
+- Unsupported message type.
+
+### D. Customer memory failures
+
+Test:
+
+- Ambiguous customer request.
+- Incorrect AI extraction.
+- Multiple products in one message.
+- Customer changes requirements.
+- Customer cancels requirements.
+- Customer purchases elsewhere.
+- Expired requirement.
+- Duplicate requirement.
+- Multiple simultaneous requirements.
+- Incorrect customer association.
+- Unverified requirement.
+- Employee correction.
+- Memory history conflict.
+
+### E. Opportunity recovery failures
+
+Test:
+
+- Exact match.
+- Partial match.
+- Alternative product.
+- Incompatible product.
+- Insufficient inventory.
+- Stock changes before approval.
+- Duplicate recovery event.
+- Already converted opportunity.
+- Already contacted customer.
+- Cancelled requirement.
+- Customer opts out.
+- Two employees act simultaneously.
+
+### F. AI failures
+
+Test:
+
+- AI provider unavailable.
+- Invalid response.
+- Malformed JSON.
+- Hallucinated information.
+- Low confidence.
+- Conflicting recommendations.
+- Prompt injection.
+- Retry.
+- Timeout.
+- Unauthorized recommendation.
+
+### G. Form and interaction failures
+
+Test:
+
+- Empty form.
+- Invalid input.
+- Maximum input length.
+- Special characters.
+- Duplicate submission.
+- Slow submission.
+- Failed submission.
+- Cancelled submission.
+- Browser refresh during submission.
+- Lost network.
+- Validation mismatch.
+
+### H. Security and privacy
+
+Test:
+
+- Unauthorized controls.
+- Direct URL access without permission.
+- Cross-tenant data.
+- Sensitive information exposure.
+- Unauthorised exports.
+- XSS.
+- CSRF where applicable.
+- Session expiration.
+- Token refresh failure.
+
+### I. Performance
+
+Test:
+
+- Large tables.
+- Large conversation histories.
+- Large customer profiles.
+- Rapid filter changes.
+- Repeated search.
+- Multiple simultaneous requests.
+- Memory leaks.
+- Excessive re-rendering.
+- Slow network.
+- Real-time event bursts.
+
+---
+
+# PART 23 — END-TO-END BUSINESS WORKFLOWS
+
+These workflows are mandatory.
+
+## Workflow 1 — Unavailable product recovery
+
+1. Customer requests a 70-inch TV.
+2. Only a 50-inch TV is available.
+3. Requirement is stored.
+4. Employee sees the pending requirement.
+5. Five days later, a 70-inch TV becomes available.
+6. Backend matches the requirement.
+7. Frontend displays a recovery opportunity.
+8. Employee opens the original customer conversation.
+9. Employee reviews and approves a message.
+10. Message is sent through an authorised channel.
+11. Customer responds.
+12. Opportunity updates.
+13. Sale is recorded.
+14. Analytics update.
+
+## Workflow 2 — Future purchase
+
+1. Customer says they plan to purchase next month.
+2. WACRM stores the expected purchase period.
+3. A follow-up is scheduled.
+4. Employee receives a reminder.
+5. Customer is contacted appropriately.
+6. Requirement and opportunity update.
+
+## Workflow 3 — Company relationship
+
+1. Purchasing manager requests a product.
+2. Finance manager discusses pricing.
+3. Technical manager confirms specifications.
+4. Director approves purchase.
+5. All interactions remain associated with the same company.
+6. Relevant opportunities and decisions remain traceable.
+
+## Workflow 4 — Complaint and retention
+
+1. Customer raises a complaint.
+2. Support case is created.
+3. Employee is assigned.
+4. Complaint is resolved.
+5. Customer receives an appropriate follow-up.
+6. Relationship status updates.
+
+## Workflow 5 — Omnichannel identity
+
+1. Customer enquires through Instagram.
+2. WACRM creates or identifies the customer.
+3. Customer later contacts through WhatsApp.
+4. Reliable identity matching associates the interaction.
+5. Both conversations remain accessible.
+6. No incorrect customer merge occurs.
+
+## Workflow 6 — Failure recovery
+
+1. A customer requirement matches newly available inventory.
+2. Background processing begins.
+3. API or network failure occurs.
+4. Frontend displays the appropriate state.
+5. Backend retries safely.
+6. Recovery opportunity appears once.
+7. Employee can continue the workflow.
+
+---
+
+# PART 24 — PERFORMANCE AND CODE QUALITY
+
+Inspect and improve:
+
+- Excessive re-rendering.
+- Duplicate API requests.
+- Unnecessary state.
+- Memory leaks.
+- Unremoved event listeners.
+- Inefficient lists.
+- Slow search.
+- Large bundle sizes.
+- Unnecessary dependencies.
+- Unhandled promises.
+- Race conditions.
+- Stale state.
+- Accessibility issues.
+
+Use pagination or virtualisation for large datasets where appropriate.
+
+Do not introduce unnecessary dependencies.
+
+Do not sacrifice correctness for optimistic performance improvements.
+
+---
+
+# PART 25 — IMPLEMENTATION ORDER
+
+Execute in this order:
+
+PHASE 1 — Complete repository inspection.
+
+PHASE 2 — Route and component audit.
+
+PHASE 3 — Authentication and authorization integration.
+
+PHASE 4 — API client and shared state reliability.
+
+PHASE 5 — Dashboard.
+
+PHASE 6 — Customers and companies.
+
+PHASE 7 — Unified omnichannel inbox.
+
+PHASE 8 — Customer intent memory.
+
+PHASE 9 — Customer requirements.
+
+PHASE 10 — Opportunity recovery.
+
+PHASE 11 — Leads and sales pipeline.
+
+PHASE 12 — Product and inventory integration.
+
+PHASE 13 — Customer success and after-sales.
+
+PHASE 14 — Marketing and campaigns.
+
+PHASE 15 — Tasks and follow-ups.
+
+PHASE 16 — AI workforce interface.
+
+PHASE 17 — Workflow automation.
+
+PHASE 18 — Analytics and reports.
+
+PHASE 19 — Responsive and accessibility validation.
+
+PHASE 20 — End-to-end testing.
+
+PHASE 21 — Performance and security testing.
+
+PHASE 22 — Final regression and production readiness.
+
+Do not stop after creating screens.
+
+Every module must connect to actual backend functionality.
+
+---
+
+# PART 26 — EXECUTION AND HANDOFF RULES
+
+Work directly in the existing frontend repository.
+
+For each phase:
+
+1. Inspect existing code.
+2. Identify dependencies.
+3. Map backend endpoints.
+4. Prepare an implementation plan.
+5. Modify actual source files.
+6. Connect actual API functionality.
+7. Implement loading and error states.
+8. Add tests.
+9. Execute tests.
+10. Fix failures.
+11. Verify integration.
+12. Update implementation documentation.
+
+Maintain a persistent implementation status document.
+
+Record:
+
+- Completed modules.
+- Incomplete modules.
+- Modified files.
+- API dependencies.
+- Test results.
+- Known bugs.
+- Missing backend endpoints.
+- External integration blockers.
+- Next steps.
+
+If interrupted, resume from the status document and inspect the current code before continuing.
+
+Do not overwrite concurrent developer changes blindly.
+
+Do not claim code was modified unless the actual changes exist.
+
+Do not claim a feature is complete merely because a page renders.
+
+Verify its complete business workflow.
+
+---
+
+# PART 27 — FINAL DELIVERY REPORT
+
+Provide:
+
+### 1. Frontend implementation
+- Pages implemented.
+- Routes fixed.
+- Components modified.
+- Buttons and actions verified.
+- API integrations completed.
+- Real-time functionality completed.
+
+### 2. Business functionality
+- Customer management.
+- Company relationships.
+- Omnichannel inbox.
+- Customer intent memory.
+- Requirement tracking.
+- Opportunity recovery.
+- Lead management.
+- Sales.
+- Marketing.
+- Customer success.
+- AI workforce.
+- Automation.
+- Analytics.
+
+### 3. Testing
+- Tests generated.
+- Tests executed.
+- Tests passed.
+- Tests failed.
+- Tests skipped.
+- Tests blocked.
+- Coverage.
+- Accessibility results.
+- Performance results.
+- Regression results.
+
+### 4. Integration status
+- Working backend endpoints.
+- Missing backend endpoints.
+- WhatsApp integration.
+- Instagram integration.
+- Facebook integration.
+- AI provider status.
+- Real-time connection status.
+
+### 5. Production readiness
+Classify findings as:
+
+- Critical blocker.
+- High-risk issue.
+- Medium-risk issue.
+- Low-risk issue.
+- Verified and working.
+- Not implemented.
+- Blocked by backend or external dependency.
+
+Never fabricate results or claim unexecuted tests passed.
+
+---
+
+# FINAL DIRECTIVE
+
+Transform the existing WACRM frontend into a fully functional, production-ready omnichannel CRM and intelligent business workforce interface.
+
+Preserve its existing design.
+
+Connect every page and action to real backend functionality.
+
+Make customer conversations, requirements, opportunities, sales, marketing, follow-ups, company relationships and AI recommendations work as one integrated system.
+
+The frontend must make the following possible:
+
+A customer requests a 70-inch television when only a 50-inch television is available.
+
+WACRM remembers the original requirement.
+
+Five days later, a matching television becomes available.
+
+The employee receives an opportunity notification, opens the customer's original conversation, understands the history, reviews the recommendation and contacts the customer.
+
+The entire workflow must work through real backend APIs, actual persisted records and verified execution.
+
+Apply the same principle throughout the business.
+
+**Do not deliver static screens, fake data, placeholder actions or disconnected demonstrations. Deliver the actual working frontend, integrated with the real WACRM backend.**

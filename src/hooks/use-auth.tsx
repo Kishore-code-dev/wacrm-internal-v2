@@ -3,14 +3,11 @@
 import {
   createContext,
   useContext,
-  useEffect,
-  useState,
   useCallback,
   useMemo,
-  useRef,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
 import {
@@ -130,35 +127,16 @@ interface AuthContextValue {
   canEditSettings: boolean;
   /** True if the caller can send messages and edit operational data (agent+). */
   canSendMessages: boolean;
+  /** True if the caller can approve campaigns and AI recommendations (admin+). */
+  canApproveWorkflows: boolean;
+  /** True if the caller can access Platform Admin governance (admin+). */
+  canAccessPlatformAdmin: boolean;
+  /** Local demo mode only: switch active persona role for testing RBAC. */
+  setDemoRole: (role: AccountRole) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/** Attempts at the profile lookup, including the first. */
-const PROFILE_FETCH_ATTEMPTS = 2;
-const PROFILE_FETCH_RETRY_MS = 1500;
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Shape of the `profiles` select below. */
-interface ProfileRow {
-  id: string;
-  full_name: string | null;
-  email: string;
-  avatar_url: string | null;
-  role: string | null;
-  beta_features: string[] | null;
-  account_id: string | null;
-  account_role: string | null;
-}
-
-/**
- * AuthProvider — wrap this around the dashboard layout.
- * Makes ONE getSession() call for the whole tree instead of one per
- * component, avoiding internal lock contention in the Supabase client.
- */
 const MOCK_USER = { id: '00000000-0000-0000-0000-000000000000', email: 'local@localhost' } as unknown as User;
 const MOCK_PROFILE: Profile = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -171,33 +149,87 @@ const MOCK_PROFILE: Profile = {
   account_role: 'owner',
 };
 const MOCK_ACCOUNT: AccountSummary = { id: '00000000-0000-0000-0000-000000000001', name: 'Local Workspace', default_currency: DEFAULT_CURRENCY };
-const MOCK_VALUE: AuthContextValue = {
-  user: MOCK_USER,
-  profile: MOCK_PROFILE,
-  loading: false,
-  profileLoading: false,
-  signOut: async () => { window.location.href = '/'; },
-  refreshProfile: async () => {},
-  accountStatus: 'ready',
-  accountStatusDetail: null,
-  accountId: MOCK_ACCOUNT.id,
-  accountRole: 'owner',
-  account: MOCK_ACCOUNT,
-  defaultCurrency: DEFAULT_CURRENCY,
-  isOwner: true,
-  isAdmin: false,
-  isAgent: false,
-  isViewer: false,
-  canManageMembers: true,
-  canEditSettings: true,
-  canSendMessages: true,
-};
+
+function readBrowserDemoRole(): AccountRole {
+  if (typeof document === 'undefined') return 'owner';
+  const match = document.cookie.match(/(?:^|;\s*)wacrm_demo_role=([^;]+)/);
+  const raw = match?.[1] ? decodeURIComponent(match[1]) : null;
+  return isAccountRole(raw) ? raw : 'owner';
+}
+
+function buildValueForRole(
+  role: AccountRole,
+  setDemoRole: (r: AccountRole) => void,
+  profileLoading = false,
+): AuthContextValue {
+  return {
+    user: MOCK_USER,
+    profile: { ...MOCK_PROFILE, role, account_role: role },
+    loading: false,
+    profileLoading,
+    signOut: async () => { window.location.href = '/'; },
+    refreshProfile: async () => {},
+    accountStatus: 'ready',
+    accountStatusDetail: null,
+    accountId: MOCK_ACCOUNT.id,
+    accountRole: role,
+    account: MOCK_ACCOUNT,
+    defaultCurrency: DEFAULT_CURRENCY,
+    isOwner: role === 'owner',
+    isAdmin: role === 'admin',
+    isAgent: role === 'agent',
+    isViewer: role === 'viewer',
+    canManageMembers: canManageMembersFor(role),
+    canEditSettings: canEditSettingsFor(role),
+    canSendMessages: canSendMessagesFor(role),
+    canApproveWorkflows: canEditSettingsFor(role),
+    canAccessPlatformAdmin: canEditSettingsFor(role),
+    setDemoRole,
+  };
+}
+
+const DEFAULT_FALLBACK_VALUE = buildValueForRole('owner', () => {}, false);
+
+const demoRoleListeners = new Set<() => void>();
+
+function subscribeDemoRole(cb: () => void) {
+  demoRoleListeners.add(cb);
+  return () => {
+    demoRoleListeners.delete(cb);
+  };
+}
+
+function getClientDemoRole(): AccountRole {
+  return readBrowserDemoRole();
+}
+
+function getServerDemoRole(): AccountRole {
+  return 'owner';
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  return <AuthContext.Provider value={MOCK_VALUE}>{children}</AuthContext.Provider>;
+  const demoRole = useSyncExternalStore(
+    subscribeDemoRole,
+    getClientDemoRole,
+    getServerDemoRole,
+  );
+
+  const setDemoRole = useCallback((nextRole: AccountRole) => {
+    if (typeof document !== 'undefined') {
+      document.cookie = `wacrm_demo_role=${encodeURIComponent(nextRole)}; path=/; max-age=86400; SameSite=Lax`;
+    }
+    demoRoleListeners.forEach((cb) => cb());
+  }, []);
+
+  const value = useMemo(
+    () => buildValueForRole(demoRole, setDemoRole, false),
+    [demoRole, setDemoRole],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  return ctx ?? MOCK_VALUE;
+  return ctx ?? DEFAULT_FALLBACK_VALUE;
 }

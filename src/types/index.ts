@@ -119,12 +119,21 @@ export interface Contact {
   ig_user_id?: string | null;
   /** Facebook-scoped user id (migration 061). */
   fb_user_id?: string | null;
+  /** Instagram public handle without leading @ (migration 066). */
+  ig_username?: string | null;
+  /** Facebook display name from Page/PSID profile (migration 066). */
+  fb_profile_name?: string | null;
+  /** Merged/linked legacy contact IDs preserved for audit/timeline (migration 066). */
+  linked_contact_ids?: string[];
   /** Preferred/primary channel for this contact (migration 061). */
   primary_channel?: ChannelType;
   name?: string;
   email?: string;
   company?: string;
   avatar_url?: string;
+  owner_user_id?: string | null;
+  lifecycle_stage?: string | null;
+  archived_at?: string | null;
   created_at: string;
   updated_at: string;
   /** Hydrated by queries that embed `contact_tags(tags(*))` (e.g. the
@@ -186,12 +195,17 @@ export interface ChannelConnection {
   config?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
   last_error?: string | null;
+  token_expires_at?: string | null;
+  permissions?: string[];
+  webhook_subscribed?: boolean;
+  eligibility_status?: 'verified' | 'review_required' | 'restricted' | string;
   connected_at?: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
+export type ConversationPriority = 'low' | 'normal' | 'high' | 'urgent';
 
 export interface Conversation {
   id: string;
@@ -201,6 +215,8 @@ export interface Conversation {
   channel_external_id?: string | null;
   channel_metadata?: Record<string, unknown>;
   status: ConversationStatus;
+  priority?: ConversationPriority;
+  archived_at?: string | null;
   assigned_agent_id?: string;
   last_message_text?: string;
   last_message_at?: string;
@@ -311,6 +327,8 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** Internal team-only note stored on the conversation; never sent to external channels. */
+  is_internal?: boolean;
 }
 
 export type ReactionActor = 'customer' | 'agent';
@@ -743,3 +761,598 @@ export interface QuickReply {
   created_at: string;
   updated_at: string;
 }
+
+// ============================================================
+// Business Operating Platform extensions (migration 065)
+// ============================================================
+
+export type LeadStage =
+  | 'new'
+  | 'discovered'
+  | 'validated'
+  | 'qualified'
+  | 'assigned'
+  | 'contacted'
+  | 'interested'
+  | 'negotiation'
+  | 'won'
+  | 'lost';
+
+export interface Lead {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  contact_id?: string | null;
+  company_id?: string | null;
+  product_id?: string | null;
+  conversation_id?: string | null;
+  deal_id?: string | null;
+  name: string;
+  company?: string | null;
+  role_title?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  industry?: string | null;
+  location?: string | null;
+  source: string;
+  source_platform?: string | null;
+  connected_account_id?: string | null;
+  enquiry_details?: Record<string, unknown> | null;
+  external_event_id?: string | null;
+  stage: LeadStage;
+  score: number;
+  score_reasons?: string[];
+  qualification_summary?: string | null;
+  assigned_to?: string | null;
+  discovery_job_id?: string | null;
+  notes?: string | null;
+  tags?: string[];
+  lost_reason?: string | null;
+  stage_history?: Array<{ stage: LeadStage; changed_at: string; changed_by?: string | null }>;
+  ai_generated?: boolean;
+  last_contacted_at?: string | null;
+  converted_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  contact?: Contact | null;
+  assignee?: Profile | null;
+}
+
+export type DiscoveryJobStatus = 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'failed';
+
+export interface LeadDiscoveryJob {
+  id: string;
+  account_id: string;
+  created_by?: string | null;
+  name: string;
+  industry?: string | null;
+  company_size?: string | null;
+  location?: string | null;
+  keywords?: string[];
+  source_provider: string;
+  status: DiscoveryJobStatus;
+  discovered_count: number;
+  qualified_count: number;
+  provider_configured: boolean;
+  notice?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LeadScoringRule {
+  id: string;
+  account_id: string;
+  name: string;
+  field: string;
+  operator: 'contains' | 'equals' | 'gte' | 'exists';
+  match_value: string;
+  points: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type TaskStatus = 'open' | 'in_progress' | 'snoozed' | 'completed' | 'cancelled';
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+
+export interface CrmTask {
+  id: string;
+  account_id: string;
+  title: string;
+  description?: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  due_at?: string | null;
+  snoozed_until?: string | null;
+  completed_at?: string | null;
+  assigned_to?: string | null;
+  created_by?: string | null;
+  escalated?: boolean;
+  escalated_at?: string | null;
+  recurrence_rule?: 'none' | 'daily' | 'weekly' | 'monthly' | null;
+  contact_id?: string | null;
+  company_id?: string | null;
+  lead_id?: string | null;
+  deal_id?: string | null;
+  conversation_id?: string | null;
+  campaign_id?: string | null;
+  requirement_id?: string | null;
+  opportunity_id?: string | null;
+  after_sales_id?: string | null;
+  ai_followup_draft?: string | null;
+  created_at: string;
+  updated_at: string;
+  contact?: Contact | null;
+  lead?: Lead | null;
+}
+
+export interface CustomerSegment {
+  id: string;
+  account_id: string;
+  name: string;
+  description?: string | null;
+  criteria: {
+    channel?: string;
+    tagIds?: string[];
+    search?: string;
+    minDealValue?: number;
+  };
+  contact_count?: number;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CampaignLifecycleStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'scheduled'
+  | 'active'
+  | 'paused'
+  | 'completed'
+  | 'cancelled';
+
+export interface Campaign {
+  id: string;
+  account_id: string;
+  name: string;
+  channel: ChannelType;
+  status: CampaignLifecycleStatus;
+  objective?: string | null;
+  audience_segment_id?: string | null;
+  audience_count?: number;
+  content_text?: string | null;
+  approval_status?: 'not_requested' | 'pending' | 'approved' | 'rejected';
+  approved_by?: string | null;
+  approved_at?: string | null;
+  budget_usd: number;
+  spent_usd: number;
+  leads_count: number;
+  qualified_enquiries?: number;
+  conversions?: number;
+  attributed_revenue?: number;
+  start_date?: string | null;
+  end_date?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MarketingStrategy {
+  id: string;
+  account_id: string;
+  title: string;
+  objective: string;
+  target_audience: string;
+  channels: string[];
+  summary: string;
+  action_plan: string[];
+  ai_generated: boolean;
+  status: 'draft' | 'approved' | 'archived';
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiRecommendation {
+  id: string;
+  account_id: string;
+  title: string;
+  category: 'leads' | 'sales' | 'marketing' | 'tasks' | 'operations' | 'recovery';
+  summary: string;
+  rationale: string;
+  confidence?: number;
+  source_context?: string | null;
+  suggested_action_type: string;
+  suggested_payload?: Record<string, unknown>;
+  impact_label?: string | null;
+  status: 'pending' | 'approved' | 'applied' | 'rejected' | 'dismissed' | 'reported_incorrect';
+  feedback_note?: string | null;
+  acted_by?: string | null;
+  acted_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiWorkforceTask {
+  id: string;
+  account_id: string;
+  user_id?: string | null;
+  prompt: string;
+  intent: string;
+  action_plan: string[];
+  executed_tools: Array<{ tool: string; summary: string; ok: boolean }>;
+  result_summary: string;
+  status: 'completed' | 'failed';
+  ai_generated: boolean;
+  confidence?: number;
+  reported_incorrect?: boolean;
+  feedback_note?: string | null;
+  created_at: string;
+}
+
+export interface AuditLog {
+  id: string;
+  account_id: string;
+  actor_user_id?: string | null;
+  actor_role?: AccountRole | string | null;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  summary: string;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+export type PriorityKind =
+  | 'reply_needed'
+  | 'high_score_lead'
+  | 'overdue_task'
+  | 'unassigned_lead'
+  | 'pending_approval'
+  | 'campaign_attention'
+  | 'recovery_opportunity'
+  | 'after_sales_urgent';
+
+export interface PriorityItem {
+  id: string;
+  kind: PriorityKind;
+  urgency: 'critical' | 'high' | 'medium';
+  title: string;
+  subtitle: string;
+  href: string;
+  entity_type: string;
+  entity_id: string;
+  assigned_to?: string | null;
+  due_at?: string | null;
+  score: number;
+}
+
+export interface GlobalSearchResult {
+  id: string;
+  type:
+    | 'contact'
+    | 'company'
+    | 'lead'
+    | 'conversation'
+    | 'campaign'
+    | 'deal'
+    | 'task'
+    | 'requirement'
+    | 'product'
+    | 'opportunity';
+  title: string;
+  subtitle: string;
+  badge?: string;
+  href: string;
+}
+
+export interface ContactMergeHistory {
+  id: string;
+  account_id: string;
+  primary_contact_id: string;
+  merged_contact_id: string;
+  merged_snapshot: Record<string, unknown>;
+  confidence: 'high_confidence' | 'uncertain_review';
+  reason: string;
+  merged_by?: string | null;
+  created_at: string;
+}
+
+export interface SocialPost {
+  id: string;
+  account_id: string;
+  channel: 'instagram' | 'facebook';
+  connection_id?: string | null;
+  title: string;
+  caption: string;
+  media_url?: string | null;
+  status: 'draft' | 'scheduled' | 'published' | 'failed';
+  scheduled_at?: string | null;
+  published_at?: string | null;
+  external_post_id?: string | null;
+  likes_count: number;
+  comments_count: number;
+  shares_count: number;
+  reach_count: number;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SocialComment {
+  id: string;
+  account_id: string;
+  channel: 'instagram' | 'facebook';
+  post_id?: string | null;
+  external_post_id?: string | null;
+  external_comment_id: string;
+  author_external_id?: string | null;
+  author_name: string;
+  comment_text: string;
+  status: 'open' | 'replied' | 'hidden';
+  reply_text?: string | null;
+  replied_at?: string | null;
+  replied_by?: string | null;
+  contact_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CapabilitySupportStatus =
+  | 'supported'
+  | 'requires_permissions'
+  | 'requires_eligibility'
+  | 'not_supported';
+
+export interface ChannelCapabilityItem {
+  id: string;
+  channel: ChannelType | 'website';
+  feature: string;
+  status: CapabilitySupportStatus;
+  details: string;
+  requiredPermissions?: string[];
+}
+
+// ============================================================
+// Companies, Products, Customer Intent Memory, Opportunity Recovery & After-Sales
+// ============================================================
+
+export type RelationshipHealth = 'healthy' | 'at_risk' | 'expansion_ready' | 'onboarding';
+
+export interface CompanyContactLink {
+  contact_id: string;
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  role: string;
+  department?: string | null;
+  designation?: string | null;
+  is_decision_maker: boolean;
+}
+
+export interface CompanyContract {
+  id: string;
+  title: string;
+  value_usd: number;
+  status: 'active' | 'renewal_due' | 'expired' | 'draft';
+  start_date: string;
+  end_date?: string | null;
+}
+
+export interface Company {
+  id: string;
+  account_id: string;
+  name: string;
+  industry?: string | null;
+  website?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  location?: string | null;
+  employee_band?: string | null;
+  annual_revenue_usd?: number;
+  owner_user_id?: string | null;
+  relationship_health: RelationshipHealth;
+  contacts_links: CompanyContactLink[];
+  contracts: CompanyContract[];
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ProductAvailabilityStatus =
+  | 'in_stock'
+  | 'low_stock'
+  | 'out_of_stock'
+  | 'discontinued'
+  | 'pre_order'
+  | 'backordered';
+
+export interface Product {
+  id: string;
+  account_id: string;
+  sku: string;
+  name: string;
+  category: string;
+  brand?: string | null;
+  model?: string | null;
+  specs: Record<string, string>;
+  keywords: string[];
+  price_usd: number;
+  currency: string;
+  stock_qty: number;
+  reserved_qty: number;
+  available_qty: number;
+  supplier_name?: string | null;
+  lead_time_days?: number | null;
+  availability_status: ProductAvailabilityStatus;
+  restocked_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type RequirementStatus =
+  | 'detected'
+  | 'pending_verification'
+  | 'qualified'
+  | 'waiting_for_stock'
+  | 'waiting_for_price'
+  | 'waiting_for_supplier'
+  | 'waiting_for_launch'
+  | 'waiting_for_customer'
+  | 'followup_scheduled'
+  | 'matching_opportunity_found'
+  | 'reengagement_recommended'
+  | 'converted'
+  | 'lost'
+  | 'cancelled'
+  | 'expired'
+  | 'on_hold';
+
+export type MemorySourceType =
+  | 'customer_stated'
+  | 'ai_extracted'
+  | 'employee_verified'
+  | 'system_inferred'
+  | 'uncertain';
+
+export interface RequirementAuditEntry {
+  id: string;
+  action: string;
+  actor_user_id?: string | null;
+  actor_name?: string | null;
+  previous_value?: string | null;
+  new_value?: string | null;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface CustomerRequirement {
+  id: string;
+  account_id: string;
+  contact_id: string;
+  company_id?: string | null;
+  conversation_id?: string | null;
+  channel: ChannelType | 'website';
+  product_id?: string | null;
+  product_category: string;
+  title: string;
+  requested_specs: Record<string, string>;
+  quantity: number;
+  max_budget_usd?: number | null;
+  urgency: 'low' | 'medium' | 'high' | 'critical';
+  desired_by?: string | null;
+  expires_at?: string | null;
+  status: RequirementStatus;
+  reason_unavailable?: string | null;
+  memory_source: MemorySourceType;
+  confidence: number;
+  source_quote?: string | null;
+  verified_by?: string | null;
+  verified_at?: string | null;
+  assigned_to?: string | null;
+  audit_history: RequirementAuditEntry[];
+  created_at: string;
+  updated_at: string;
+  contact?: Contact | null;
+  company?: Company | null;
+  product?: Product | null;
+}
+
+export type RecoveryMatchType = 'exact_match' | 'partial_match' | 'alternative_match';
+
+export type RecoveryOpportunityStatus =
+  | 'pending_verification'
+  | 'waiting_for_stock'
+  | 'waiting_for_price'
+  | 'waiting_for_supplier'
+  | 'ready_to_contact'
+  | 'approved'
+  | 'contacted'
+  | 'converted'
+  | 'rejected'
+  | 'lost'
+  | 'expired';
+
+export interface RecoveryOpportunity {
+  id: string;
+  account_id: string;
+  requirement_id: string;
+  contact_id: string;
+  company_id?: string | null;
+  conversation_id?: string | null;
+  product_id: string;
+  channel: ChannelType | 'website';
+  match_type: RecoveryMatchType;
+  match_score: number;
+  match_reason: string;
+  status: RecoveryOpportunityStatus;
+  trigger_event: string;
+  estimated_value_usd: number;
+  prepared_message?: string | null;
+  inventory_verified_at?: string | null;
+  inventory_available_qty?: number;
+  assigned_to?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  contacted_at?: string | null;
+  converted_deal_id?: string | null;
+  lost_reason?: string | null;
+  expires_at?: string | null;
+  idempotency_key: string;
+  created_at: string;
+  updated_at: string;
+  contact?: Contact | null;
+  requirement?: CustomerRequirement | null;
+  product?: Product | null;
+}
+
+export type AfterSalesType =
+  | 'purchase'
+  | 'warranty'
+  | 'maintenance'
+  | 'service_request'
+  | 'complaint'
+  | 'installation'
+  | 'renewal'
+  | 'replacement';
+
+export type AfterSalesStatus =
+  | 'active'
+  | 'scheduled'
+  | 'open'
+  | 'in_progress'
+  | 'resolved'
+  | 'closed'
+  | 'expired'
+  | 'churn_risk';
+
+export interface AfterSalesRecord {
+  id: string;
+  account_id: string;
+  contact_id: string;
+  company_id?: string | null;
+  product_id?: string | null;
+  deal_id?: string | null;
+  conversation_id?: string | null;
+  record_type: AfterSalesType;
+  title: string;
+  description?: string | null;
+  status: AfterSalesStatus;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  purchase_value_usd?: number;
+  warranty_expires_at?: string | null;
+  next_service_at?: string | null;
+  assigned_to?: string | null;
+  csat_score?: number | null;
+  resolution_notes?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  contact?: Contact | null;
+  product?: Product | null;
+  company?: Company | null;
+}
+
+
+

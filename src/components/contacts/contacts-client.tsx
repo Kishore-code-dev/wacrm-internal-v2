@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag } from '@/types';
+import type { Contact, Tag, ContactTag, CustomerSegment, AccountMember } from '@/types';
+import { addContactTag } from '@/lib/contacts/tag-api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -51,6 +52,16 @@ import {
   Filter,
   X,
   MessageSquare,
+  Download,
+  Archive,
+  BookmarkPlus,
+  UserCheck,
+  Tag as TagIcon,
+  AlertTriangle,
+  GitMerge,
+  RefreshCw,
+  ArrowLeftRight,
+  CheckCircle2,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
@@ -65,6 +76,8 @@ import {
 } from '@/lib/contacts/search-filter';
 import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds';
 import type { ContactWithTags, InitialContactsData } from '@/lib/contacts/load-contacts';
+import type { DuplicateCandidatePair } from '@/lib/contacts/identity';
+import type { ContactMergeHistory } from '@/types';
 
 const PAGE_SIZE = 25;
 
@@ -81,9 +94,19 @@ function buildTagMap(tags: Tag[]): Record<string, Tag> {
 }
 
 export function ContactsClient({ initialData }: ContactsClientProps) {
+  return (
+    <Suspense fallback={null}>
+      <ContactsClientInner initialData={initialData} />
+    </Suspense>
+  );
+}
+
+function ContactsClientInner({ initialData }: ContactsClientProps) {
   const t = useTranslations('Contacts.page');
   const locale = useLocale();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const deepLinkContactId = searchParams.get('contactId');
   const tGate = useTranslations('GatedButton');
   const supabase = createClient();
   const canEdit = useCan('send-messages');
@@ -115,6 +138,23 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
   // Bulk selection
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkWorking, setBulkWorking] = useState(false);
+
+  // Business Operating Platform extensions: segments, archived toggle, owners
+  const [showArchived, setShowArchived] = useState(false);
+  const [segments, setSegments] = useState<CustomerSegment[]>([]);
+  const [activeSegmentId, setActiveSegmentId] = useState<string>('');
+  const [saveSegmentOpen, setSaveSegmentOpen] = useState(false);
+  const [segmentName, setSegmentName] = useState('');
+  const [savingSegment, setSavingSegment] = useState(false);
+  const [members, setMembers] = useState<AccountMember[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [duplicates, setDuplicates] = useState<DuplicateCandidatePair[]>([]);
+  const [mergeHistory, setMergeHistory] = useState<ContactMergeHistory[]>([]);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [swappedPairs, setSwappedPairs] = useState<Record<string, boolean>>({});
+  const [confirmUncertainPair, setConfirmUncertainPair] = useState<Record<string, boolean>>({});
+  const [mergingKey, setMergingKey] = useState<string | null>(null);
 
   // All tags for display
   const [tagsMap, setTagsMap] = useState<Record<string, Tag>>(initialTagMap);
@@ -123,6 +163,47 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
   const fetchSeq = useRef(0);
   const skipInitialTagsRef = useRef(Boolean(initialData));
   const skipInitialContactsRef = useRef(Boolean(initialData));
+
+  useEffect(() => {
+    if (!deepLinkContactId) return;
+    const id = setTimeout(() => {
+      setDetailContactId(deepLinkContactId);
+      setDetailOpen(true);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [deepLinkContactId]);
+
+  const fetchPlatformMeta = useCallback(async () => {
+    try {
+      const [segRes, memRes, dupRes] = await Promise.all([
+        fetch('/api/segments'),
+        fetch('/api/account/members'),
+        fetch('/api/contacts/duplicates'),
+      ]);
+      if (segRes.ok) {
+        const json = await segRes.json().catch(() => ({}));
+        setSegments((json.data as CustomerSegment[]) ?? []);
+      }
+      if (memRes.ok) {
+        const json = await memRes.json().catch(() => ({}));
+        setMembers((json.members as AccountMember[]) ?? []);
+      }
+      if (dupRes.ok) {
+        const json = await dupRes.json().catch(() => ({}));
+        setDuplicates((json.duplicates as DuplicateCandidatePair[]) ?? []);
+        setMergeHistory((json.history as ContactMergeHistory[]) ?? []);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void fetchPlatformMeta();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [fetchPlatformMeta]);
 
   const fetchTags = useCallback(async () => {
     try {
@@ -152,6 +233,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
   const fetchContacts = useCallback(async () => {
     const seq = ++fetchSeq.current;
     setLoading(true);
+    setLoadError(null);
     setSelected(new Set());
 
     try {
@@ -172,6 +254,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
         });
         if (seq !== fetchSeq.current) return;
         if (error) {
+          setLoadError(t('toastFailedLoad'));
           toast.error(t('toastFailedLoad'));
           return;
         }
@@ -199,6 +282,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
           return;
         }
         if (error) {
+          setLoadError(t('toastFailedLoad'));
           toast.error(t('toastFailedLoad'));
           return;
         }
@@ -252,7 +336,11 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
         if (resolved) tagsByContact[ct.contact_id].push(resolved);
       }
 
-      const enriched: ContactWithTags[] = contactRows.map((c) => ({
+      const visibleRows = contactRows.filter((c) =>
+        showArchived ? Boolean(c.archived_at) : !c.archived_at
+      );
+
+      const enriched: ContactWithTags[] = visibleRows.map((c) => ({
         ...c,
         tags: tagsByContact[c.id] ?? [],
       }));
@@ -261,6 +349,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
     } catch (err) {
       console.error('Failed to load contacts:', err);
       if (seq === fetchSeq.current) {
+        setLoadError(t('toastFailedLoad'));
         toast.error(t('toastFailedLoad'));
       }
     } finally {
@@ -268,7 +357,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
         setLoading(false);
       }
     }
-  }, [supabase, page, search, selectedTagIds, t]);
+  }, [supabase, page, search, selectedTagIds, showArchived, t]);
 
   useEffect(() => {
     if (skipInitialTagsRef.current) {
@@ -284,7 +373,8 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
       skipInitialContactsRef.current &&
       page === 0 &&
       search === '' &&
-      selectedTagIds.length === 0
+      selectedTagIds.length === 0 &&
+      !showArchived
     ) {
       skipInitialContactsRef.current = false;
       return;
@@ -292,7 +382,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
     skipInitialContactsRef.current = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchContacts();
-  }, [fetchContacts, page, search, selectedTagIds.length]);
+  }, [fetchContacts, page, search, selectedTagIds.length, showArchived]);
 
   function openAddForm() {
     setEditContact(null);
@@ -385,6 +475,160 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
     setBulkDeleteOpen(false);
   }
 
+  async function handleBulkArchive(archive: boolean) {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkWorking(true);
+    const { error } = await supabase
+      .from('contacts')
+      .update({ archived_at: archive ? new Date().toISOString() : null })
+      .in('id', ids);
+    setBulkWorking(false);
+    if (error) {
+      toast.error('Failed to update archive status');
+      return;
+    }
+    toast.success(archive ? `Archived ${ids.length} contact(s)` : `Restored ${ids.length} contact(s)`);
+    setSelected(new Set());
+    void fetchContacts();
+  }
+
+  async function handleBulkAssignOwner(userId: string) {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkWorking(true);
+    const { error } = await supabase
+      .from('contacts')
+      .update({ owner_user_id: userId || null })
+      .in('id', ids);
+    setBulkWorking(false);
+    if (error) {
+      toast.error('Failed to assign owner');
+      return;
+    }
+    toast.success(`Updated owner on ${ids.length} contact(s)`);
+    setSelected(new Set());
+    void fetchContacts();
+  }
+
+  async function handleBulkAddTag(tagId: string) {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkWorking(true);
+    try {
+      await Promise.all(ids.map((cid) => addContactTag(cid, tagId).catch(() => null)));
+      toast.success(`Added tag to ${ids.length} contact(s)`);
+      setSelected(new Set());
+      void fetchContacts();
+    } finally {
+      setBulkWorking(false);
+    }
+  }
+
+  function handleExportCsv() {
+    const header = ['Name', 'Phone', 'Email', 'Company', 'Channel', 'Tags', 'Created At'];
+    const rows = contacts.map((c) => [
+      c.name ?? '',
+      c.phone ?? '',
+      c.email ?? '',
+      c.company ?? '',
+      c.primary_channel ?? 'whatsapp',
+      (c.tags ?? []).map((tg) => tg.name).join('; '),
+      c.created_at,
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${contacts.length} contact(s) to CSV`);
+  }
+
+  function applySegment(segmentId: string) {
+    setActiveSegmentId(segmentId);
+    if (!segmentId) {
+      setSelectedTagIds([]);
+      setSearch('');
+      setPage(0);
+      return;
+    }
+    const seg = segments.find((s) => s.id === segmentId);
+    if (!seg) return;
+    setSelectedTagIds(Array.isArray(seg.criteria?.tagIds) ? seg.criteria.tagIds : []);
+    setSearch(typeof seg.criteria?.search === 'string' ? seg.criteria.search : '');
+    setPage(0);
+  }
+
+  async function handleSaveSegment() {
+    if (!segmentName.trim()) return;
+    setSavingSegment(true);
+    try {
+      const res = await fetch('/api/segments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: segmentName.trim(),
+          criteria: {
+            tagIds: selectedTagIds,
+            search: search.trim() || undefined,
+          },
+          contact_count: contacts.length,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Failed to save segment');
+        return;
+      }
+      toast.success(`Saved segment "${segmentName.trim()}"`);
+      setSegmentName('');
+      setSaveSegmentOpen(false);
+      await fetchPlatformMeta();
+    } finally {
+      setSavingSegment(false);
+    }
+  }
+
+  async function handleMergePair(pair: DuplicateCandidatePair) {
+    const pairKey = `${pair.primary.id}:${pair.duplicate.id}`;
+    const swapped = Boolean(swappedPairs[pairKey]);
+    const primary = swapped ? pair.duplicate : pair.primary;
+    const secondary = swapped ? pair.primary : pair.duplicate;
+    const needsConfirm = pair.confidence === 'uncertain_review';
+
+    if (needsConfirm && !confirmUncertainPair[pairKey]) {
+      toast.error('Confirm uncertain match before merging');
+      return;
+    }
+
+    setMergingKey(pairKey);
+    try {
+      const res = await fetch('/api/contacts/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          primary_contact_id: primary.id,
+          secondary_contact_id: secondary.id,
+          confirm_uncertain: Boolean(confirmUncertainPair[pairKey]),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Merge failed');
+        return;
+      }
+      toast.success(`Merged "${secondary.name || secondary.phone || secondary.email}" into "${primary.name || primary.phone || primary.email}"`);
+      await Promise.all([fetchContacts(), fetchPlatformMeta()]);
+    } finally {
+      setMergingKey(null);
+    }
+  }
+
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
   const hasNext = page < totalPages - 1;
   const hasPrev = page > 0;
@@ -418,12 +662,34 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
             {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setDuplicatesOpen(true)}
+            className="border-border text-foreground hover:bg-muted whitespace-nowrap shrink-0"
+          >
+            <GitMerge className="size-4 text-primary" />
+            Duplicates
+            {duplicates.length > 0 && (
+              <span className="ml-1 inline-flex items-center justify-center rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 tabular-nums">
+                {duplicates.length}
+              </span>
+            )}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleExportCsv}
+            disabled={contacts.length === 0}
+            className="border-border text-muted-foreground hover:bg-muted whitespace-nowrap shrink-0"
+          >
+            <Download className="size-4" />
+            Export CSV
+          </Button>
           {canEditSettings && (
             <Button
               variant="outline"
               onClick={() => setCustomFieldsOpen(true)}
-              className="border-border text-muted-foreground hover:bg-muted"
+              className="border-border text-muted-foreground hover:bg-muted whitespace-nowrap shrink-0"
             >
               <SlidersHorizontal className="size-4" />
               {t('customFieldsBtn')}
@@ -434,7 +700,7 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
             canAct={canEdit}
             gateReason={tGate('reasons.addOrImportContacts')}
             onClick={() => setImportOpen(true)}
-            className="border-border text-muted-foreground hover:bg-muted"
+            className="border-border text-muted-foreground hover:bg-muted whitespace-nowrap shrink-0"
           >
             <Upload className="size-4" />
             {t('importBtn')}
@@ -443,13 +709,41 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
             canAct={canEdit}
             gateReason={tGate('reasons.addOrImportContacts')}
             onClick={openAddForm}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground whitespace-nowrap shrink-0"
           >
             <Plus className="size-4" />
             {t('addContactBtn')}
           </GatedButton>
         </div>
       </div>
+
+      {loadError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
+          <span>{loadError}</span>
+          <Button size="sm" variant="outline" onClick={() => void fetchContacts()} className="h-7 text-xs border-destructive/40">
+            <RefreshCw className="size-3 mr-1" /> Retry
+          </Button>
+        </div>
+      )}
+
+      {duplicates.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="size-4 text-amber-400 shrink-0" />
+            <span>
+              Detected <strong>{duplicates.length}</strong> potential duplicate contact pair{duplicates.length === 1 ? '' : 's'} across channels. Review before merging to keep history intact.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setDuplicatesOpen(true)}
+            className="h-7 text-xs border-amber-500/40 bg-amber-500/10 text-amber-100 hover:bg-amber-500/20 whitespace-nowrap shrink-0"
+          >
+            <GitMerge className="size-3.5 mr-1" /> Review Duplicates
+          </Button>
+        </div>
+      )}
 
       {/* Search + tag filter */}
       <div className="space-y-2">
@@ -527,6 +821,45 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
               )}
             </PopoverContent>
           </Popover>
+
+          <select
+            aria-label="Filter by segment"
+            value={activeSegmentId}
+            onChange={(e) => applySegment(e.target.value)}
+            className="h-9 rounded-lg border border-white/15 bg-white/[0.07] px-3 text-sm text-foreground outline-none focus:border-primary"
+          >
+            <option value="">All Segments ({segments.length})</option>
+            {segments.map((seg) => (
+              <option key={seg.id} value={seg.id}>
+                {seg.name} ({seg.contact_count ?? 0})
+              </option>
+            ))}
+          </select>
+
+          {canEdit && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSaveSegmentOpen(true)}
+              className="h-9 border-border text-muted-foreground hover:bg-muted shrink-0"
+            >
+              <BookmarkPlus className="size-4 mr-1.5" />
+              Save Segment
+            </Button>
+          )}
+
+          <Button
+            variant={showArchived ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => {
+              setShowArchived((prev) => !prev);
+              setPage(0);
+            }}
+            className={showArchived ? 'h-9 shrink-0' : 'h-9 border-border text-muted-foreground hover:bg-muted shrink-0'}
+          >
+            <Archive className="size-4 mr-1.5" />
+            {showArchived ? 'Showing Archived' : 'Show Archived'}
+          </Button>
         </div>
 
         {/* Active tag-filter chips */}
@@ -567,11 +900,68 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
 
       {/* Bulk action bar */}
       {selected.size > 0 && (
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/40 px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-2">
           <p className="text-sm text-foreground">
             {t('selectedCount', { count: selected.size })}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && allTags.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline" size="sm" disabled={bulkWorking} className="border-border">
+                      <TagIcon className="size-3.5 mr-1" />
+                      Add Tag
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="bg-popover border-border">
+                  {allTags.map((tg) => (
+                    <DropdownMenuItem
+                      key={tg.id}
+                      onClick={() => void handleBulkAddTag(tg.id)}
+                    >
+                      <span className="size-2 rounded-full mr-2" style={{ backgroundColor: tg.color }} />
+                      {tg.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {canEdit && members.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline" size="sm" disabled={bulkWorking} className="border-border">
+                      <UserCheck className="size-3.5 mr-1" />
+                      Assign Owner
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="bg-popover border-border">
+                  {members.map((m) => (
+                    <DropdownMenuItem
+                      key={m.user_id}
+                      onClick={() => void handleBulkAssignOwner(m.user_id)}
+                    >
+                      {m.full_name || m.email || m.role}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            <GatedButton
+              variant="outline"
+              size="sm"
+              canAct={canEdit}
+              gateReason={tGate('reasons.addOrImportContacts')}
+              disabled={bulkWorking}
+              onClick={() => void handleBulkArchive(!showArchived)}
+              className="border-border"
+            >
+              <Archive className="size-3.5 mr-1" />
+              {showArchived ? 'Restore' : 'Archive'}
+            </GatedButton>
             <Button
               variant="ghost"
               size="sm"
@@ -672,10 +1062,29 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
                     />
                   </TableCell>
                   <TableCell className="text-foreground font-medium">
-                    {contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}
+                    <div className="flex flex-col gap-1">
+                      <span>{contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}</span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {contact.phone && (
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 whitespace-nowrap shrink-0">
+                            WA
+                          </span>
+                        )}
+                        {(contact.ig_user_id || contact.ig_username) && (
+                          <span className="rounded bg-pink-500/15 px-1.5 py-0.5 text-[10px] font-medium text-pink-400 whitespace-nowrap shrink-0">
+                            IG{contact.ig_username ? ` @${contact.ig_username.replace(/^@/, '')}` : ''}
+                          </span>
+                        )}
+                        {(contact.fb_user_id || contact.fb_profile_name) && (
+                          <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium text-blue-400 whitespace-nowrap shrink-0">
+                            FB
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
-                    {contact.phone}
+                    {contact.phone || (contact.ig_username ? `@${contact.ig_username.replace(/^@/, '')}` : '-')}
                   </TableCell>
                   <TableCell className="text-muted-foreground hidden md:table-cell text-sm">
                     {contact.email || <span className="text-muted-foreground">-</span>}
@@ -908,6 +1317,194 @@ export function ContactsClient({ initialData }: ContactsClientProps) {
             >
               {deleting && <Loader2 className="size-4 animate-spin" />}
               {t('deleteBtn')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Save Segment Dialog */}
+      <Dialog open={saveSegmentOpen} onOpenChange={setSaveSegmentOpen}>
+        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-popover-foreground">Save Customer Segment</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Save the current search and tag filter criteria as a reusable marketing &amp; CRM segment.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Input
+              value={segmentName}
+              onChange={(e) => setSegmentName(e.target.value)}
+              placeholder="e.g. High-Intent WhatsApp VIPs"
+              className="bg-muted border-border text-foreground"
+            />
+          </div>
+          <DialogFooter className="bg-popover border-border">
+            <Button
+              variant="outline"
+              onClick={() => setSaveSegmentOpen(false)}
+              className="border-border text-muted-foreground hover:bg-muted"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleSaveSegment()}
+              disabled={savingSegment || !segmentName.trim()}
+            >
+              {savingSegment && <Loader2 className="size-4 animate-spin mr-1" />}
+              Save Segment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Duplicate Detection & Safe Merge Modal */}
+      <Dialog open={duplicatesOpen} onOpenChange={setDuplicatesOpen}>
+        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-2xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-popover-foreground">
+              <GitMerge className="size-4 text-primary" />
+              Duplicate Contact Review &amp; Safe Merge
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Unifies profiles across WhatsApp, Instagram, Facebook, and Website enquiries while preserving all conversation threads, deals, and audit history.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-1">
+            {duplicates.length === 0 ? (
+              <div className="rounded-xl border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+                <CheckCircle2 className="size-6 text-emerald-400 mx-auto mb-2" />
+                No unresolved duplicate contact profiles detected.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {duplicates.map((pair) => {
+                  const pairKey = `${pair.primary.id}:${pair.duplicate.id}`;
+                  const swapped = Boolean(swappedPairs[pairKey]);
+                  const primary = swapped ? pair.duplicate : pair.primary;
+                  const secondary = swapped ? pair.primary : pair.duplicate;
+                  const isUncertain = pair.confidence === 'uncertain_review';
+                  const confirmed = Boolean(confirmUncertainPair[pairKey]);
+
+                  return (
+                    <div key={pairKey} className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase whitespace-nowrap shrink-0 ${
+                              isUncertain
+                                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                            }`}
+                          >
+                            {isUncertain ? 'Needs Confirmation' : 'High Confidence'}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {pair.reasons.join(' · ')}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setSwappedPairs((prev) => ({ ...prev, [pairKey]: !prev[pairKey] }))
+                          }
+                          className="h-7 text-xs"
+                        >
+                          <ArrowLeftRight className="size-3 mr-1" /> Swap Primary
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <div className="rounded-lg border border-primary/30 bg-primary/5 p-2.5 space-y-1">
+                          <p className="text-[10px] font-semibold uppercase text-primary">Keep Primary</p>
+                          <p className="font-semibold text-foreground">{primary.name || 'Unnamed'}</p>
+                          <p className="text-muted-foreground font-mono">{primary.phone || '-'}</p>
+                          <p className="text-muted-foreground">{primary.email || '-'}</p>
+                          <p className="text-[11px] text-muted-foreground capitalize">
+                            Channel: {primary.primary_channel || 'whatsapp'}
+                            {primary.ig_username ? ` (@${primary.ig_username.replace(/^@/, '')})` : ''}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-border bg-background/40 p-2.5 space-y-1">
+                          <p className="text-[10px] font-semibold uppercase text-muted-foreground">Merge &amp; Archive</p>
+                          <p className="font-semibold text-foreground">{secondary.name || 'Unnamed'}</p>
+                          <p className="text-muted-foreground font-mono">{secondary.phone || '-'}</p>
+                          <p className="text-muted-foreground">{secondary.email || '-'}</p>
+                          <p className="text-[11px] text-muted-foreground capitalize">
+                            Channel: {secondary.primary_channel || 'whatsapp'}
+                            {secondary.ig_username ? ` (@${secondary.ig_username.replace(/^@/, '')})` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {isUncertain ? (
+                          <label className="flex items-center gap-2 text-xs text-amber-200 cursor-pointer">
+                            <Checkbox
+                              checked={confirmed}
+                              onCheckedChange={(v) =>
+                                setConfirmUncertainPair((prev) => ({ ...prev, [pairKey]: Boolean(v) }))
+                              }
+                            />
+                            Confirm these profiles belong to the same customer
+                          </label>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">
+                            Identifiers align safely for automatic merge
+                          </span>
+                        )}
+
+                        <Button
+                          size="sm"
+                          disabled={!canEdit || mergingKey === pairKey || (isUncertain && !confirmed)}
+                          onClick={() => void handleMergePair(pair)}
+                          className="h-8 text-xs whitespace-nowrap shrink-0"
+                        >
+                          {mergingKey === pairKey ? (
+                            <Loader2 className="size-3.5 animate-spin mr-1" />
+                          ) : (
+                            <GitMerge className="size-3.5 mr-1" />
+                          )}
+                          Merge Profiles
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {mergeHistory.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-border">
+                <p className="text-xs font-semibold text-foreground">Recent Merge Audit History</p>
+                <div className="space-y-1.5">
+                  {mergeHistory.slice(0, 6).map((h) => {
+                    const snap = (h.merged_snapshot ?? {}) as Record<string, unknown>;
+                    return (
+                      <div key={h.id} className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-medium text-foreground">
+                            Merged {String(snap.name || h.merged_contact_id)}
+                          </span>
+                          <span className="text-muted-foreground"> · {h.reason}</span>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground shrink-0">
+                          {new Date(h.created_at).toLocaleDateString(locale)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="bg-popover border-border">
+            <Button variant="outline" onClick={() => setDuplicatesOpen(false)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

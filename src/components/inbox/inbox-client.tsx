@@ -8,7 +8,14 @@ import {
   CONVERSATION_SELECT,
   normalizeConversation,
 } from "@/lib/inbox/conversations";
-import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
+import type {
+  Conversation,
+  Message,
+  Contact,
+  ConversationStatus,
+  ConversationPriority,
+  ChannelConnection,
+} from "@/types";
 import { useRealtime } from "@/hooks/use-realtime";
 import { useAuth } from "@/hooks/use-auth";
 import { ConversationList } from "@/components/inbox/conversation-list";
@@ -52,6 +59,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const deepLinkConvId =
     searchParams.get("c") || searchParams.get("conversationId");
   const deepLinkContactId = searchParams.get("contactId");
+  const deepLinkDraft = searchParams.get("draft");
 
   const initialMatchedConv = initialData
     ? resolveDeepLinkTarget({
@@ -78,7 +86,22 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     initialData ? initialData.whatsappConnected : null
   );
+  const [channelConnections, setChannelConnections] = useState<ChannelConnection[]>([]);
+  const [leadContactIds, setLeadContactIds] = useState<Set<string>>(() => new Set());
+  const [assigneeNames, setAssigneeNames] = useState<Map<string, string>>(() => new Map());
   const [resyncToken, setResyncToken] = useState(0);
+  const [externalDraft, setExternalDraft] = useState<{ text: string; key: number } | null>(() =>
+    deepLinkDraft ? { text: deepLinkDraft, key: 1 } : null
+  );
+  const lastAppliedUrlDraftRef = useRef<string | null>(deepLinkDraft);
+  useEffect(() => {
+    if (deepLinkDraft && deepLinkDraft !== lastAppliedUrlDraftRef.current) {
+      lastAppliedUrlDraftRef.current = deepLinkDraft;
+      queueMicrotask(() => {
+        setExternalDraft({ text: deepLinkDraft, key: Date.now() });
+      });
+    }
+  }, [deepLinkDraft]);
 
   const [contactPanelOpen, setContactPanelOpen] = useState(true);
   useEffect(() => {
@@ -197,6 +220,44 @@ function InboxClientInner({ initialData }: InboxClientProps) {
       cancelled = true;
     };
   }, [accountId]);
+
+  // Load omnichannel connection health, lead contact linkage, and teammate names for inbox badges
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const [connRes, leadsRes, profilesRes] = await Promise.all([
+          fetch("/api/channels/connections").then((r) => (r.ok ? r.json() : null)),
+          fetch("/api/leads").then((r) => (r.ok ? r.json() : null)),
+          supabase.from("profiles").select("user_id, full_name"),
+        ]);
+        if (cancelled) return;
+        if (connRes?.data && Array.isArray(connRes.data)) {
+          setChannelConnections(connRes.data as ChannelConnection[]);
+        }
+        if (leadsRes?.data && Array.isArray(leadsRes.data)) {
+          const ids = new Set<string>();
+          for (const l of leadsRes.data as Array<{ contact_id?: string | null }>) {
+            if (l.contact_id) ids.add(l.contact_id);
+          }
+          setLeadContactIds(ids);
+        }
+        if (profilesRes.data) {
+          const map = new Map<string, string>();
+          for (const p of profilesRes.data as Array<{ user_id: string; full_name: string }>) {
+            if (p.user_id) map.set(p.user_id, p.full_name);
+          }
+          setAssigneeNames(map);
+        }
+      } catch {
+        // Non-blocking enrichment
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [resyncToken]);
 
   const handleMessageEvent = useCallback(
     (event: { eventType: string; new: Message; old: Partial<Message> }) => {
@@ -650,6 +711,51 @@ function InboxClientInner({ initialData }: InboxClientProps) {
     [activeConversation]
   );
 
+  const handlePriorityChange = useCallback(
+    (conversationId: string, priority: ConversationPriority) => {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conversationId ? { ...c, priority } : c))
+      );
+      if (activeConversation?.id === conversationId) {
+        setActiveConversation((prev) => (prev ? { ...prev, priority } : prev));
+      }
+    },
+    [activeConversation]
+  );
+
+  const handleMarkUnread = useCallback(
+    (conversationId: string) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId ? { ...c, unread_count: Math.max(1, c.unread_count) } : c
+        )
+      );
+      if (activeConversation?.id === conversationId) {
+        setActiveConversation(null);
+        setActiveContact(null);
+        setMessages([]);
+      }
+    },
+    [activeConversation]
+  );
+
+  const handleArchiveConversation = useCallback(
+    (conversationId: string) => {
+      const nowIso = new Date().toISOString();
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId ? { ...c, archived_at: nowIso, status: "closed" } : c
+        )
+      );
+      if (activeConversation?.id === conversationId) {
+        setActiveConversation(null);
+        setActiveContact(null);
+        setMessages([]);
+      }
+    },
+    [activeConversation]
+  );
+
   const hasActiveConv = !!activeConversation;
 
   return (
@@ -675,6 +781,8 @@ function InboxClientInner({ initialData }: InboxClientProps) {
             onSelect={handleSelectConversation}
             conversations={conversations}
             onConversationsLoaded={handleConversationsLoaded}
+            leadContactIds={leadContactIds}
+            assigneeNames={assigneeNames}
             resyncToken={resyncToken}
             initialFilter={parseInboxFilter(searchParams.get("filter"))}
             initialTags={initialData?.tags}
@@ -698,17 +806,28 @@ function InboxClientInner({ initialData }: InboxClientProps) {
             onUpdateMessage={handleUpdateMessage}
             onStatusChange={handleStatusChange}
             onAssignChange={handleAssignChange}
+            onPriorityChange={handlePriorityChange}
+            onMarkUnread={handleMarkUnread}
+            onArchiveConversation={handleArchiveConversation}
+            channelConnections={channelConnections}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
+            externalDraft={externalDraft}
           />
         </div>
 
         {contactPanelOpen && panelFits && (
           <div className="hidden lg:block">
-            <ContactSidebar contact={activeContact} />
+            <ContactSidebar
+              contact={activeContact}
+              conversationId={activeConversation?.id ?? null}
+              onUseRecoveryDraft={(text) =>
+                setExternalDraft({ text, key: Date.now() })
+              }
+            />
           </div>
         )}
       </div>

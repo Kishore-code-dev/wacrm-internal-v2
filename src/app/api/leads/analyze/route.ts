@@ -7,13 +7,15 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireRole('agent');
     const body = await request.json().catch(() => null);
+    const rawConvId = body?.conversation_id ?? body?.conversationId;
     const conversationId =
-      typeof body?.conversation_id === 'string' && body.conversation_id.trim()
-        ? body.conversation_id.trim()
+      typeof rawConvId === 'string' && rawConvId.trim()
+        ? rawConvId.trim()
         : null;
+    const rawContactId = body?.contact_id ?? body?.contactId;
     const contactIdParam =
-      typeof body?.contact_id === 'string' && body.contact_id.trim()
-        ? body.contact_id.trim()
+      typeof rawContactId === 'string' && rawContactId.trim()
+        ? rawContactId.trim()
         : null;
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
 
