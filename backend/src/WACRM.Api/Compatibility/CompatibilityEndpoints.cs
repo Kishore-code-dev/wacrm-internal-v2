@@ -16,6 +16,26 @@ public static class CompatibilityEndpoints
         channels.MapGet("/connections", () => Results.Problem("Channels connections endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
             .WithName("ChannelsConnectionsCompat");
 
+        var whatsapp = app.MapGroup("/api/whatsapp").WithTags("Compatibility.WhatsApp");
+        whatsapp.MapPost("/send", () => Results.Problem("WhatsApp send endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("WhatsAppSendCompat");
+        whatsapp.MapGet("/health", () => Results.Problem("WhatsApp health endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("WhatsAppHealthCompat");
+
+        var ai = app.MapGroup("/api/ai").WithTags("Compatibility.AI");
+        ai.MapGet("/config", () => Results.Problem("AI config endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("AiConfigCompat");
+        ai.MapPost("/draft", () => Results.Problem("AI draft endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("AiDraftCompat");
+
+        var leads = app.MapGroup("/api/leads").WithTags("Compatibility.Leads");
+        leads.MapPost("/analyze", () => Results.Problem("Lead analyze endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("LeadsAnalyzeCompat");
+
+        var content = app.MapGroup("/api/content").WithTags("Compatibility.Content");
+        content.MapGet("/assets", () => Results.Problem("Content assets endpoint not yet migrated to .NET backend.", statusCode: StatusCodes.Status501NotImplemented))
+            .WithName("ContentAssetsCompat");
+
         return app;
     }
 }
