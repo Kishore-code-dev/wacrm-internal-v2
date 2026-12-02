@@ -15,6 +15,7 @@ export interface WidgetConfig {
   accentColor: string;
   agentGoal: string;
   autoCreateDeal: boolean;
+  position?: 'bottom-right' | 'bottom-left';
 }
 
 export function deriveDefaultWidgetKey(accountId: string): string {
@@ -39,6 +40,7 @@ export const DEFAULT_WIDGET_CONFIG: WidgetConfig = {
   agentGoal:
     'Qualify website visitors, recommend the best plan for their team size, capture high-intent leads into the CRM, and offer 1-click WhatsApp handoff.',
   autoCreateDeal: true,
+  position: 'bottom-right',
 };
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -65,6 +67,11 @@ export function normalizeWidgetConfig(
   const accentCandidate =
     typeof input.accentColor === 'string' ? input.accentColor.trim() : '';
 
+  const position =
+    input.position === 'bottom-left' || input.position === 'bottom-right'
+      ? input.position
+      : (base.position ?? 'bottom-right');
+
   return {
     widgetKey: cleanStr(input.widgetKey, base.widgetKey, 64),
     brandName: cleanStr(input.brandName, base.brandName, 80),
@@ -81,6 +88,7 @@ export function normalizeWidgetConfig(
       typeof input.autoCreateDeal === 'boolean'
         ? input.autoCreateDeal
         : base.autoCreateDeal,
+    position,
   };
 }
 

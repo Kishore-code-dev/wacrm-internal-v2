@@ -9,6 +9,12 @@ import { latestUserMessage } from '@/lib/ai/query'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
+import {
+  analyzeAndModerateText,
+  buildPoliteEscalationReply,
+  sanitizeOutboundReply,
+} from '@/lib/ai/moderation'
+import { buildSaasContextPrompt, classifyClientLifecycle } from '@/lib/contacts/lifecycle'
 
 const t = getT('Api')
 
@@ -107,26 +113,80 @@ export async function POST(request: Request) {
       )
     }
 
+    const latestMsg = latestUserMessage(messages)
+    const mod = analyzeAndModerateText({
+      text: latestMsg,
+      customBlockedTerms: config.blockedTerms,
+    })
+    if (!mod.safeToAutoReply) {
+      return NextResponse.json({
+        reply: buildPoliteEscalationReply(),
+        handoff: true,
+        moderation: mod,
+      })
+    }
+
+    const { data: acct } = await supabase
+      .from('accounts')
+      .select('name')
+      .eq('id', accountId)
+      .maybeSingle()
+    const companyName =
+      typeof acct?.name === 'string' && acct.name.trim() ? acct.name.trim() : 'Our Company'
+    const saasContext = buildSaasContextPrompt({
+      companyName,
+      companyProfile: config.companyProfile,
+      lifecycle: classifyClientLifecycle({}),
+      channel: 'playground',
+    })
+
     const knowledge = await retrieveKnowledge(
       supabase,
       accountId,
       config,
-      latestUserMessage(messages),
+      latestMsg,
     )
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      saasContext,
+      blockedTerms: config.blockedTerms,
     })
 
     try {
-      const { text, handoff } = await generateReply({ config, systemPrompt, messages })
-      return NextResponse.json({ reply: text, handoff })
+      const gen = await generateReply({
+        config,
+        systemPrompt,
+        messages,
+        taskType: 'reply',
+      })
+      const sanitized = sanitizeOutboundReply({
+        text: gen.text,
+        customBlockedTerms: config.blockedTerms,
+        companyName,
+      })
+      return NextResponse.json({
+        reply: sanitized.text,
+        handoff: gen.handoff,
+        providerUsed: gen.providerUsed ?? config.provider,
+        modelUsed: gen.modelUsed ?? config.model,
+        failoverUsed: Boolean(gen.failoverUsed),
+        failoverFrom: gen.failoverFrom,
+        moderation: mod,
+      })
     } catch (aiErr) {
       if (isDummySupabaseEnv()) {
+        const sanitized = sanitizeOutboundReply({
+          text: buildLocalPlaygroundReply(latestMsg, config.systemPrompt),
+          customBlockedTerms: config.blockedTerms,
+          companyName,
+        })
         return NextResponse.json({
-          reply: buildLocalPlaygroundReply(latestUserMessage(messages), config.systemPrompt),
+          reply: sanitized.text,
           handoff: false,
+          failoverUsed: true,
+          moderation: mod,
         })
       }
       throw aiErr

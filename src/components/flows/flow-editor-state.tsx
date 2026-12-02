@@ -53,6 +53,13 @@ import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import type { FlowNodeRow, FlowRow } from "@/lib/flows/types";
+import { isLocalDataProvider } from "@/lib/data-provider";
+import {
+  deleteLocalTableRows,
+  patchLocalTableRows,
+  upsertLocalTableRow,
+} from "@/lib/supabase/client";
+import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from "@/lib/supabase/dummy-store";
 import { NODE_META, slugify, type BuilderNode, type NodeType } from "./shared";
 
 // ============================================================
@@ -357,6 +364,52 @@ export function FlowEditorProvider({
   const save = useCallback(async () => {
     setSaving(true);
     try {
+      if (isLocalDataProvider()) {
+        const now = new Date().toISOString();
+        await upsertLocalTableRow("flows", {
+          id: initialFlow.id,
+          account_id: DUMMY_ACCOUNT_ID,
+          user_id: DUMMY_USER_ID,
+          name: state.name.trim() || initialFlow.name,
+          description: state.description || null,
+          status: state.status,
+          trigger_type: state.trigger_type,
+          trigger_config: state.trigger_config,
+          entry_node_id: state.entry_node_id,
+          updated_at: now,
+        });
+        await deleteLocalTableRows("flow_nodes", (row) => row.flow_id === initialFlow.id);
+        for (let idx = 0; idx < state.nodes.length; idx++) {
+          const n = state.nodes[idx];
+          await upsertLocalTableRow("flow_nodes", {
+            id: `fnode-${initialFlow.id}-${n.node_key}-${idx}`,
+            flow_id: initialFlow.id,
+            node_key: n.node_key,
+            node_type: n.node_type,
+            config: n.config,
+            position_x: n.position_x ?? 120 + idx * 240,
+            position_y: n.position_y ?? 120,
+            created_at: now,
+            updated_at: now,
+          });
+        }
+        void fetch(`/api/flows/${initialFlow.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: state.name,
+            description: state.description || null,
+            trigger_type: state.trigger_type,
+            trigger_config: state.trigger_config,
+            entry_node_id: state.entry_node_id,
+            nodes: state.nodes,
+          }),
+        }).catch(() => {});
+        setDirty(false);
+        toast.success(t("saved"));
+        return true;
+      }
+
       const res = await fetch(`/api/flows/${initialFlow.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -383,7 +436,7 @@ export function FlowEditorProvider({
     } finally {
       setSaving(false);
     }
-  }, [initialFlow.id, state, t]);
+  }, [initialFlow.id, initialFlow.name, state, t]);
 
   // ---- Activate / Pause / Archive ----
   const setStatus = useCallback(
@@ -400,6 +453,28 @@ export function FlowEditorProvider({
         if (next === "active" && !(await save())) {
           return;
         }
+        if (isLocalDataProvider()) {
+          await patchLocalTableRows(
+            "flows",
+            (row) => row.id === initialFlow.id,
+            { status: next, updated_at: new Date().toISOString() },
+          );
+          void fetch(`/api/flows/${initialFlow.id}/activate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: next }),
+          }).catch(() => {});
+          setStateRaw((s) => ({ ...s, status: next }));
+          toast.success(
+            next === "active"
+              ? t("statusActivated")
+              : next === "archived"
+                ? t("statusArchived")
+                : t("statusDraft")
+          );
+          return;
+        }
+
         const res = await fetch(`/api/flows/${initialFlow.id}/activate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -430,6 +505,13 @@ export function FlowEditorProvider({
   // ---- Delete ----
   const deleteFlow = useCallback(async () => {
     try {
+      if (isLocalDataProvider()) {
+        await deleteLocalTableRows("flows", (row) => row.id === initialFlow.id);
+        await deleteLocalTableRows("flow_nodes", (row) => row.flow_id === initialFlow.id);
+        void fetch(`/api/flows/${initialFlow.id}`, { method: "DELETE" }).catch(() => {});
+        router.push("/flows");
+        return;
+      }
       const res = await fetch(`/api/flows/${initialFlow.id}`, {
         method: "DELETE",
       });

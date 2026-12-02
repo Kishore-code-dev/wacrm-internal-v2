@@ -2,6 +2,7 @@ import { GoogleGenAI, Type } from '@google/genai'
 import { AiError, type AiConfig, type AiUsage, type ChatMessage } from './types'
 
 export const GEMINI_FREE_MODEL = 'gemini-4-hydrogen'
+export const GEMINI_IMAGE_MODEL = 'gemini-3.1-flash-lite-image'
 
 export function hasGeminiEnvKey(): boolean {
   const key = process.env.GEMINI_API_KEY?.trim()
@@ -46,6 +47,12 @@ export function buildServerGeminiConfig(overrides?: Partial<AiConfig>): AiConfig
     monthlyRequestBudget: overrides?.monthlyRequestBudget ?? null,
     maxContextMessages: overrides?.maxContextMessages ?? 20,
     maxOutputTokens: overrides?.maxOutputTokens ?? 1024,
+    fallbackProvider: overrides?.fallbackProvider ?? null,
+    fallbackModel: overrides?.fallbackModel ?? null,
+    fallbackBaseUrl: overrides?.fallbackBaseUrl ?? null,
+    fallbackApiKey: overrides?.fallbackApiKey ?? null,
+    blockedTerms: overrides?.blockedTerms ?? [],
+    companyProfile: overrides?.companyProfile ?? null,
   }
 }
 
@@ -198,5 +205,61 @@ export async function generateGeminiMarketingGraphicSpec(args: {
       layoutVariant,
     },
     usage,
+  }
+}
+
+export async function generateGeminiRasterImage(args: {
+  prompt: string
+  aspectRatio?: '1:1' | '16:9' | '4:3' | '3:4' | '9:16'
+  apiKey?: string | null
+  model?: string
+}): Promise<{ b64_json: string; mimeType: string; model: string }> {
+  const ai = getGeminiClient(args.apiKey)
+  const model = args.model?.trim() || GEMINI_IMAGE_MODEL
+  const aspectRatio = args.aspectRatio ?? '1:1'
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: {
+        parts: [{ text: args.prompt }],
+      },
+      config: {
+        imageConfig: { aspectRatio },
+      },
+    })
+
+    const parts = response.candidates?.[0]?.content?.parts ?? []
+    for (const part of parts) {
+      if (part.inlineData?.data) {
+        return {
+          b64_json: part.inlineData.data,
+          mimeType: part.inlineData.mimeType || 'image/png',
+          model,
+        }
+      }
+    }
+
+    throw new AiError('Gemini image model returned no image bytes', {
+      code: 'empty_response',
+      status: 502,
+    })
+  } catch (err) {
+    if (err instanceof AiError) throw err
+    let message = err instanceof Error ? err.message : 'Gemini image generation failed'
+    try {
+      const parsed = JSON.parse(message) as { error?: { message?: string } }
+      if (parsed?.error?.message) message = parsed.error.message
+    } catch {
+      // keep raw string
+    }
+    const lower = message.toLowerCase()
+    if (lower.includes('429') || lower.includes('quota') || lower.includes('rate') || lower.includes('resource_exhausted')) {
+      throw new AiError(message, { code: 'rate_limited', status: 429 })
+    }
+    if (lower.includes('api_key_invalid') || lower.includes('401') || lower.includes('403')) {
+      throw new AiError(message, { code: 'invalid_key', status: 400 })
+    }
+    throw new AiError(message, { code: 'gemini_error', status: 502 })
   }
 }

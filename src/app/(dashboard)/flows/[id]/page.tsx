@@ -8,20 +8,10 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { FlowEditorShell } from "@/components/flows/flow-editor-shell";
+import { isLocalDataProvider } from "@/lib/data-provider";
+import { listLocalTableRows } from "@/lib/supabase/client";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
 
-/**
- * Flow editor shell.
- *
- * Loads `{flow, nodes}` from `/api/flows/[id]` and hands it to
- * `<FlowBuilder>`. Owns the loading/error state so the builder can
- * focus purely on editing.
- *
- * Open to every authenticated user — the beta gate that previously
- * 404'd non-beta accounts was removed in PR #134. The API still
- * 404s on a flow id the caller doesn't own (RLS), which becomes the
- * "Flow not found" state below.
- */
 export default function FlowEditorPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
@@ -37,6 +27,21 @@ export default function FlowEditorPage() {
     let cancelled = false;
     (async () => {
       try {
+        if (isLocalDataProvider()) {
+          const [localFlows, localNodes] = await Promise.all([
+            listLocalTableRows<FlowRow>("flows"),
+            listLocalTableRows<FlowNodeRow>("flow_nodes"),
+          ]);
+          const matchedFlow = localFlows.find((f) => f.id === params.id);
+          if (matchedFlow) {
+            if (!cancelled) {
+              setFlow(matchedFlow);
+              setNodes(localNodes.filter((n) => n.flow_id === params.id));
+            }
+            return;
+          }
+        }
+
         const res = await fetch(`/api/flows/${params.id}`);
         if (res.status === 404) {
           if (!cancelled) setNotFound(true);
@@ -63,7 +68,7 @@ export default function FlowEditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [params.id]);
+  }, [params.id, t]);
 
   if (loading) {
     return (

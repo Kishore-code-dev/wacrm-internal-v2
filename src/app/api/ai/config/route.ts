@@ -11,6 +11,9 @@ import { embedTexts } from '@/lib/ai/embeddings'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
+import { hasGeminiEnvKey } from '@/lib/ai/gemini'
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
+import { parseBlockedTerms } from '@/lib/ai/moderation'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -30,15 +33,27 @@ export async function GET() {
   try {
     const { supabase, accountId } = await getCurrentAccount()
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('ai_configs')
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, fallback_provider, fallback_model, fallback_base_url, fallback_api_key, blocked_terms, company_profile',
       )
       .eq('account_id', accountId)
       .maybeSingle()
+
+    if (error) {
+      const baseRes = await supabase
+        .from('ai_configs')
+        .select(
+          'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
+        )
+        .eq('account_id', accountId)
+        .maybeSingle()
+      data = baseRes.data as typeof data
+      error = baseRes.error
+    }
 
     if (error) {
       console.error('[ai/config GET] fetch error:', error)
@@ -48,15 +63,28 @@ export async function GET() {
       )
     }
 
-    if (!data) return NextResponse.json({ configured: false })
-    // The keys are selected only to derive the has_* flags; neither is
+    const localMode = isDummySupabaseEnv()
+    const serverGeminiAvailable = hasGeminiEnvKey()
+
+    if (!data) {
+      return NextResponse.json({
+        configured: false,
+        local_mode: localMode,
+        server_gemini_available: serverGeminiAvailable,
+      })
+    }
+    // The keys are selected only to derive the has_* flags; none are
     // returned to the client.
-    const { api_key, embeddings_api_key, ...safe } = data
+    const { api_key, embeddings_api_key, fallback_api_key, ...safe } = data as Record<string, unknown>
     return NextResponse.json({
       configured: true,
       has_key: !!api_key,
       has_embeddings_key: !!embeddings_api_key,
+      has_fallback_key: !!fallback_api_key,
+      local_mode: localMode,
+      server_gemini_available: serverGeminiAvailable,
       ...safe,
+      blocked_terms: parseBlockedTerms(safe.blocked_terms as string[] | string | null | undefined),
     })
   } catch (err) {
     return toErrorResponse(err)
@@ -83,7 +111,12 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (
+      provider !== 'openai' &&
+      provider !== 'anthropic' &&
+      provider !== 'openai_compatible' &&
+      provider !== 'gemini'
+    ) {
       return bad(t('ai.providerInvalid'))
     }
     const model = typeof body.model === 'string' ? body.model.trim() : ''
@@ -105,7 +138,13 @@ export async function POST(request: Request) {
 
     // Cost optimization fields (migration 062)
     const cheapProviderRaw = typeof body.cheap_provider === 'string' ? body.cheap_provider : null
-    const cheapProvider = cheapProviderRaw === 'openai' || cheapProviderRaw === 'anthropic' || cheapProviderRaw === 'openai_compatible' ? cheapProviderRaw : null
+    const cheapProvider =
+      cheapProviderRaw === 'openai' ||
+      cheapProviderRaw === 'anthropic' ||
+      cheapProviderRaw === 'openai_compatible' ||
+      cheapProviderRaw === 'gemini'
+        ? cheapProviderRaw
+        : null
     const cheapModel = typeof body.cheap_model === 'string' && body.cheap_model.trim() ? body.cheap_model.trim() : null
     const cheapBaseUrl = typeof body.cheap_base_url === 'string' && body.cheap_base_url.trim() ? body.cheap_base_url.trim() : null
     const rawCheapKey = typeof body.cheap_api_key === 'string' ? body.cheap_api_key.trim() : ''
@@ -176,6 +215,8 @@ export async function POST(request: Request) {
       }
       baseUrl = candidate
     }
+    const localMode = isDummySupabaseEnv()
+
     if (rawKey) {
       apiKeyPlain = rawKey
     } else if (existing?.api_key && canReuseStoredAiKey(existing, provider, baseUrl)) {
@@ -184,14 +225,16 @@ export async function POST(request: Request) {
       } catch {
         return bad(t('ai.storedKeyReenter'))
       }
+    } else if (provider === 'gemini' && (hasGeminiEnvKey() || localMode)) {
+      apiKeyPlain = process.env.GEMINI_API_KEY?.trim() || ''
+    } else if (localMode) {
+      apiKeyPlain = ''
     } else {
       return bad(t('ai.apiKeyRequired'))
     }
 
     // Only spend a provider round-trip when the credentials that affect
-    // reachability actually changed. A save that just flips a toggle or
-    // edits the system prompt on an existing, already-validated config
-    // skips the call — no wasted token/latency on the account's key.
+    // reachability actually changed and a live key is being validated.
     const credentialsChanged =
       !existing ||
       rawKey !== '' ||
@@ -199,7 +242,12 @@ export async function POST(request: Request) {
       model !== existing.model ||
       baseUrl !== (existing.base_url ?? null)
 
-    if (credentialsChanged) {
+    const shouldValidateRemote =
+      credentialsChanged &&
+      Boolean(apiKeyPlain) &&
+      !(localMode && (apiKeyPlain.startsWith('dummy') || apiKeyPlain === 'test-key'))
+
+    if (shouldValidateRemote) {
       try {
         await validateAiCredentials({
           provider,
@@ -274,6 +322,50 @@ export async function POST(request: Request) {
     }
     if (rawCheapKey) shared.cheap_api_key = encryptedCheapKey
     else if (clearCheapKey) shared.cheap_api_key = null
+
+    // Multi-agent failover & SaaS guardrails (migration 064) — only applied when sent
+    if ('fallback_provider' in body) {
+      const fpRaw = typeof body.fallback_provider === 'string' ? body.fallback_provider : null
+      const fp =
+        fpRaw === 'openai' ||
+        fpRaw === 'anthropic' ||
+        fpRaw === 'openai_compatible' ||
+        fpRaw === 'gemini'
+          ? fpRaw
+          : null
+      shared.fallback_provider = fp
+      shared.fallback_model =
+        fp && typeof body.fallback_model === 'string' && body.fallback_model.trim()
+          ? body.fallback_model.trim()
+          : null
+      let fbBase: string | null = null
+      if (fp === 'openai_compatible' && typeof body.fallback_base_url === 'string' && body.fallback_base_url.trim()) {
+        try {
+          normalizeOpenAiCompatibleBaseUrl(body.fallback_base_url.trim())
+        } catch (err) {
+          return bad(err instanceof AiError ? err.message : t('ai.baseUrlInvalid'))
+        }
+        fbBase = body.fallback_base_url.trim()
+      }
+      shared.fallback_base_url = fbBase
+    }
+    if ('fallback_api_key' in body) {
+      const rawFallbackKey = typeof body.fallback_api_key === 'string' ? body.fallback_api_key.trim() : ''
+      if (rawFallbackKey) shared.fallback_api_key = encrypt(rawFallbackKey)
+      else if (body.fallback_api_key === null) shared.fallback_api_key = null
+    }
+    if ('blocked_terms' in body) {
+      shared.blocked_terms = parseBlockedTerms(
+        body.blocked_terms as string[] | string | null | undefined,
+      )
+    }
+    if ('company_profile' in body) {
+      shared.company_profile =
+        typeof body.company_profile === 'string' && body.company_profile.trim()
+          ? body.company_profile.trim()
+          : null
+    }
+
     // Only touch the handoff target when the form actually sent the field,
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.
     if (handoffProvided) shared.handoff_agent_id = handoffAgentId

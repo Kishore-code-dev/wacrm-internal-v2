@@ -3,6 +3,8 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import { buildServerGeminiConfig, hasGeminiEnvKey } from './gemini'
 import type { AiConfig, AiProvider } from './types'
 
+import { parseBlockedTerms } from './moderation'
+
 interface AiConfigRow {
   provider: AiProvider
   model: string
@@ -24,10 +26,28 @@ interface AiConfigRow {
   monthly_request_budget: number | null
   max_context_messages: number | null
   max_output_tokens: number | null
+  fallback_provider?: AiProvider | null
+  fallback_model?: string | null
+  fallback_base_url?: string | null
+  fallback_api_key?: string | null
+  blocked_terms?: string[] | string | null
+  company_profile?: string | null
 }
 
-const CONFIG_COLUMNS =
+const BASE_CONFIG_COLUMNS =
   'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, cheap_provider, cheap_model, cheap_base_url, cheap_api_key, enable_response_cache, response_cache_ttl_seconds, monthly_token_budget, monthly_request_budget, max_context_messages, max_output_tokens'
+
+const EXTENDED_CONFIG_COLUMNS = `${BASE_CONFIG_COLUMNS}, fallback_provider, fallback_model, fallback_base_url, fallback_api_key, blocked_terms, company_profile`
+
+import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
+
+function safeDecrypt(ciphertext: string): string | null {
+  try {
+    return decrypt(ciphertext)
+  } catch {
+    return null
+  }
+}
 
 export async function loadAiConfig(
   db: SupabaseClient,
@@ -35,48 +55,84 @@ export async function loadAiConfig(
   opts: { requireActive?: boolean } = {},
 ): Promise<AiConfig | null> {
   const { requireActive = true } = opts
-  const { data, error } = await db
+  let { data, error } = await db
     .from('ai_configs')
-    .select(CONFIG_COLUMNS)
+    .select(EXTENDED_CONFIG_COLUMNS)
     .eq('account_id', accountId)
     .maybeSingle()
 
-  if (error) throw error
+  if (error) {
+    // Graceful fallback if migration 064 has not been applied on a remote DB yet
+    const fallbackRes = await db
+      .from('ai_configs')
+      .select(BASE_CONFIG_COLUMNS)
+      .eq('account_id', accountId)
+      .maybeSingle()
+    if (fallbackRes.error) throw fallbackRes.error
+    data = fallbackRes.data as typeof data
+    error = null
+  }
   if (!data) return null
 
   const row = data as AiConfigRow
   if (requireActive && !row.is_active) return null
-  if (!row.api_key) return null
+
+  const dummyEnv = isDummySupabaseEnv()
+  const isGemini = row.provider === 'gemini'
+  if (!row.api_key && !isGemini && !dummyEnv) return null
+
+  let plainKey = ''
+  if (row.api_key) {
+    const decrypted = safeDecrypt(row.api_key)
+    if (decrypted === null) {
+      if (!dummyEnv) {
+        throw new Error('Failed to decrypt AI key')
+      }
+      plainKey = ''
+    } else {
+      plainKey = decrypted
+    }
+  } else if (isGemini) {
+    plainKey = process.env.GEMINI_API_KEY?.trim() || ''
+  }
 
   let embeddingsApiKey: string | null = null
   if (row.embeddings_api_key) {
-    try {
-      embeddingsApiKey = decrypt(row.embeddings_api_key)
-    } catch {
+    embeddingsApiKey = safeDecrypt(row.embeddings_api_key)
+    if (embeddingsApiKey === null) {
       console.error(
         `[ai config] embeddings key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY; semantic search is disabled until it is re-entered.`,
       )
-      embeddingsApiKey = null
     }
   }
 
   let cheapApiKey: string | null = null
   if (row.cheap_api_key) {
-    try {
-      cheapApiKey = decrypt(row.cheap_api_key)
-    } catch {
+    cheapApiKey = safeDecrypt(row.cheap_api_key)
+    if (cheapApiKey === null) {
       console.error(
         `[ai config] cheap key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY; cheap model routing disabled until it is re-entered.`,
       )
-      cheapApiKey = null
     }
+  }
+
+  let fallbackApiKey: string | null = null
+  if (row.fallback_api_key) {
+    fallbackApiKey = safeDecrypt(row.fallback_api_key)
+    if (fallbackApiKey === null) {
+      console.error(
+        `[ai config] backup failover key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY.`,
+      )
+    }
+  } else if (row.fallback_provider === 'gemini') {
+    fallbackApiKey = process.env.GEMINI_API_KEY?.trim() || null
   }
 
   return {
     provider: row.provider,
     model: row.model,
     baseUrl: row.base_url,
-    apiKey: decrypt(row.api_key),
+    apiKey: plainKey,
     systemPrompt: row.system_prompt,
     isActive: row.is_active,
     autoReplyEnabled: row.auto_reply_enabled,
@@ -93,12 +149,19 @@ export async function loadAiConfig(
     monthlyRequestBudget: row.monthly_request_budget,
     maxContextMessages: row.max_context_messages ?? 20,
     maxOutputTokens: row.max_output_tokens ?? 512,
+    fallbackProvider: row.fallback_provider ?? null,
+    fallbackModel: row.fallback_model ?? null,
+    fallbackBaseUrl: row.fallback_base_url ?? null,
+    fallbackApiKey,
+    blockedTerms: parseBlockedTerms(row.blocked_terms),
+    companyProfile: row.company_profile ?? null,
   }
 }
 
 /**
  * Loads BYO config if configured and active, otherwise falls back to
- * server-side free-tier Gemini (`GEMINI_API_KEY`) when present.
+ * server-side free-tier Gemini (`GEMINI_API_KEY`) when present while
+ * preserving the account's system prompt and routing preferences.
  */
 export async function loadEffectiveAiConfig(
   db: SupabaseClient,
@@ -106,11 +169,45 @@ export async function loadEffectiveAiConfig(
   opts: { requireActive?: boolean } = {},
 ): Promise<AiConfig | null> {
   const byo = await loadAiConfig(db, accountId, opts).catch(() => null)
-  if (byo) return byo
-  if (hasGeminiEnvKey()) {
-    return buildServerGeminiConfig()
+  if (
+    byo &&
+    (byo.apiKey ||
+      byo.fallbackApiKey ||
+      (byo.provider === 'gemini' && hasGeminiEnvKey()) ||
+      (byo.fallbackProvider === 'gemini' && hasGeminiEnvKey()))
+  ) {
+    return byo
   }
-  return null
+  if (hasGeminiEnvKey()) {
+    // Respect requireActive if an explicit config exists and is disabled
+    if (opts.requireActive !== false) {
+      const inactiveCheck = await loadAiConfig(db, accountId, { requireActive: false }).catch(() => null)
+      if (inactiveCheck && !inactiveCheck.isActive) return null
+    }
+    return buildServerGeminiConfig(
+      byo
+        ? {
+            systemPrompt: byo.systemPrompt,
+            autoReplyEnabled: byo.autoReplyEnabled,
+            autoReplyMaxPerConversation: byo.autoReplyMaxPerConversation,
+            handoffAgentId: byo.handoffAgentId,
+            enableResponseCache: byo.enableResponseCache,
+            responseCacheTtlSeconds: byo.responseCacheTtlSeconds,
+            monthlyTokenBudget: byo.monthlyTokenBudget,
+            monthlyRequestBudget: byo.monthlyRequestBudget,
+            maxContextMessages: byo.maxContextMessages,
+            maxOutputTokens: byo.maxOutputTokens,
+            fallbackProvider: byo.fallbackProvider,
+            fallbackModel: byo.fallbackModel,
+            fallbackBaseUrl: byo.fallbackBaseUrl,
+            fallbackApiKey: byo.fallbackApiKey,
+            blockedTerms: byo.blockedTerms,
+            companyProfile: byo.companyProfile,
+          }
+        : undefined,
+    )
+  }
+  return byo
 }
 
 export async function loadEmbeddingsKey(

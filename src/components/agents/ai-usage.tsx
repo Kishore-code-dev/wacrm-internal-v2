@@ -24,6 +24,8 @@ import { Skeleton } from '@/components/dashboard/skeleton';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { formatCompactNumber } from '@/lib/currency';
 import { parseISO } from 'date-fns';
+import { isLocalDataProvider } from '@/lib/data-provider';
+import { listLocalTableRows } from '@/lib/supabase/client';
 
 interface UsageResponse {
   window_days: number;
@@ -68,6 +70,73 @@ export function AiUsageCard() {
   const fetchUsage = useCallback(async (windowDays: number) => {
     setLoading(true);
     try {
+      if (isLocalDataProvider()) {
+        const rows = await listLocalTableRows<Record<string, unknown>>('ai_usage_log');
+        const cutoff = Date.now() - windowDays * 86_400_000;
+        const filtered = rows.filter((r) => {
+          const ts = new Date(String(r.created_at ?? '')).getTime();
+          return !Number.isNaN(ts) && ts >= cutoff;
+        });
+        let promptTokens = 0;
+        let completionTokens = 0;
+        let autoCalls = 0;
+        let autoTokens = 0;
+        let draftCalls = 0;
+        let draftTokens = 0;
+        const byModelMap = new Map<string, { model: string; provider: string; calls: number; tokens: number }>();
+        const dailyMap = new Map<string, { date: string; tokens: number; calls: number }>();
+
+        for (const r of filtered) {
+          const pt = Number(r.prompt_tokens ?? 0);
+          const ct = Number(r.completion_tokens ?? 0);
+          const tt = Number(r.total_tokens ?? pt + ct);
+          const mode = String(r.mode ?? 'auto_reply');
+          const prov = String(r.provider ?? 'local-simulator');
+          const mod = String(r.model ?? 'wacrm-safety-sim');
+          const day = String(r.created_at ?? new Date().toISOString()).slice(0, 10);
+
+          promptTokens += pt;
+          completionTokens += ct;
+          if (mode === 'draft') {
+            draftCalls += 1;
+            draftTokens += tt;
+          } else {
+            autoCalls += 1;
+            autoTokens += tt;
+          }
+
+          const mk = `${prov}:${mod}`;
+          const prevM = byModelMap.get(mk) ?? { model: mod, provider: prov, calls: 0, tokens: 0 };
+          prevM.calls += 1;
+          prevM.tokens += tt;
+          byModelMap.set(mk, prevM);
+
+          const prevD = dailyMap.get(day) ?? { date: day, tokens: 0, calls: 0 };
+          prevD.calls += 1;
+          prevD.tokens += tt;
+          dailyMap.set(day, prevD);
+        }
+
+        const daily = [...dailyMap.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+        setData({
+          window_days: windowDays,
+          truncated: false,
+          totals: {
+            calls: filtered.length,
+            prompt_tokens: promptTokens,
+            completion_tokens: completionTokens,
+            total_tokens: promptTokens + completionTokens,
+          },
+          by_mode: {
+            auto_reply: { calls: autoCalls, tokens: autoTokens },
+            draft: { calls: draftCalls, tokens: draftTokens },
+          },
+          by_model: [...byModelMap.values()],
+          daily,
+        });
+        return;
+      }
+
       const params = new URLSearchParams({
         days: String(windowDays),
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -128,7 +197,7 @@ export function AiUsageCard() {
             onValueChange={(v) => setDays(Number(v))}
           >
             <SelectTrigger className="w-32 flex-shrink-0">
-              <SelectValue />
+              <SelectValue>{t('window', { days })}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {WINDOWS.map((w) => (

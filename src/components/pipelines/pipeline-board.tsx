@@ -115,11 +115,13 @@ export function PipelineBoard({
             <StageColumn
               key={stage.id}
               stage={stage}
+              allStages={sortedStages}
               deals={stageDeals}
               totalValue={totalValue}
               currency={defaultCurrency}
               onAddDeal={onAddDeal}
               onEditDeal={onEditDeal}
+              onMoveDealStage={onDealMoved}
             />
           );
         })}
@@ -189,18 +191,22 @@ export function PipelineBoard({
 
 function StageColumn({
   stage,
+  allStages,
   deals,
   totalValue,
   currency,
   onAddDeal,
   onEditDeal,
+  onMoveDealStage,
 }: {
   stage: PipelineStage;
+  allStages: PipelineStage[];
   deals: Deal[];
   totalValue: number;
   currency: string;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
+  onMoveDealStage: (dealId: string, newStageId: string) => void;
 }) {
   const t = useTranslations("Pipelines.board");
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
@@ -248,7 +254,9 @@ function StageColumn({
               key={deal.id}
               deal={deal}
               stage={stage}
+              allStages={allStages}
               onEdit={onEditDeal}
+              onMoveStage={onMoveDealStage}
             />
           ))
         )}
@@ -270,11 +278,15 @@ function StageColumn({
 function DraggableDealCard({
   deal,
   stage,
+  allStages,
   onEdit,
+  onMoveStage,
 }: {
   deal: Deal;
   stage: PipelineStage;
+  allStages: PipelineStage[];
   onEdit: (deal: Deal) => void;
+  onMoveStage: (dealId: string, newStageId: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: deal.id,
@@ -295,7 +307,13 @@ function DraggableDealCard({
       }}
       style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
     >
-      <DealCard deal={deal} stage={stage} onEdit={onEdit} />
+      <DealCard
+        deal={deal}
+        stage={stage}
+        allStages={allStages}
+        onEdit={onEdit}
+        onMoveStage={onMoveStage}
+      />
     </div>
   );
 }

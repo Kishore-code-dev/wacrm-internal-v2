@@ -14,6 +14,8 @@ export interface InitialInboxData {
   initialContactId: string | null;
   initialPreloadConvId: string | null;
   initialMessages: Message[];
+  defaultConvId: string | null;
+  defaultMessages: Message[];
 }
 
 export async function loadInitialInboxData(
@@ -57,6 +59,19 @@ export async function loadInitialInboxData(
     initialMessages = (msgsRes.data ?? []) as Message[];
   }
 
+  let defaultConvId: string | null = null;
+  let defaultMessages: Message[] = [];
+  if (!initialConvId && conversations.length > 0) {
+    defaultConvId = conversations[0].id;
+    const { data: defMsgs } = await supabase
+      .from("messages")
+      .select("*, reactions:message_reactions(*)")
+      .eq("conversation_id", defaultConvId)
+      .order("created_at", { ascending: true })
+      .limit(50);
+    defaultMessages = (defMsgs ?? []) as Message[];
+  }
+
   return {
     conversations,
     tags,
@@ -65,5 +80,7 @@ export async function loadInitialInboxData(
     initialContactId,
     initialPreloadConvId: preloadConvId,
     initialMessages,
+    defaultConvId,
+    defaultMessages,
   };
 }

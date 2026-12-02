@@ -14,6 +14,12 @@ import {
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import type { AiProvider } from './types'
+import {
+  analyzeAndModerateText,
+  buildPoliteEscalationReply,
+  sanitizeOutboundReply,
+} from './moderation'
+import { loadSaasConversationContext } from './saas-context'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -140,18 +146,74 @@ export async function dispatchInboundToAiReply(
       await showTypingIndicator(db, accountId, inboundMessageId)
     }
 
+    const latestMsg = latestUserMessage(messages)
+    const saas = await loadSaasConversationContext({
+      db,
+      accountId,
+      conversationId,
+      contactId,
+      companyProfile: config.companyProfile,
+    }).catch(() => null)
+
+    const mod = analyzeAndModerateText({
+      text: latestMsg,
+      customBlockedTerms: config.blockedTerms,
+    })
+
+    if (!mod.safeToAutoReply) {
+      await db
+        .from('conversations')
+        .update({
+          ai_autoreply_disabled: true,
+          ai_handoff_summary: `[Moderation / ${mod.sentiment}]: ${mod.reason ?? 'Escalated to human'}`,
+        })
+        .eq('id', conversationId)
+
+      if (config.handoffAgentId) {
+        await db
+          .from('conversations')
+          .update({ assigned_agent_id: config.handoffAgentId })
+          .eq('id', conversationId)
+          .is('assigned_agent_id', null)
+      }
+
+      const { data: claimedEsc } = await db.rpc('claim_ai_reply_slot', {
+        conversation_id: conversationId,
+        max_replies: config.autoReplyMaxPerConversation,
+      })
+      if (claimedEsc === true) {
+        const politeEsc = sanitizeOutboundReply({
+          text: buildPoliteEscalationReply(saas?.contactName),
+          customBlockedTerms: config.blockedTerms,
+          contactName: saas?.contactName,
+          companyName: saas?.companyName,
+        })
+        await engineSendText({
+          accountId,
+          userId: configOwnerUserId,
+          conversationId,
+          contactId,
+          text: politeEsc.text,
+          aiGenerated: true,
+        })
+      }
+      return
+    }
+
     // Ground the reply in the account's knowledge base (best-effort).
     const knowledge = await retrieveKnowledge(
       db,
       accountId,
       config,
-      latestUserMessage(messages),
+      latestMsg,
     )
 
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      saasContext: saas?.saasContext,
+      blockedTerms: config.blockedTerms,
     })
 
     const { text, handoff, usage, estimatedCostUsd, cacheHit, providerUsed, modelUsed } = await generateReply({
@@ -237,12 +299,19 @@ export async function dispatchInboundToAiReply(
     }
     if (claimed !== true) return
 
+    const sanitized = sanitizeOutboundReply({
+      text,
+      customBlockedTerms: config.blockedTerms,
+      contactName: saas?.contactName,
+      companyName: saas?.companyName,
+    })
+
     await engineSendText({
       accountId,
       userId: configOwnerUserId,
       conversationId,
       contactId,
-      text,
+      text: sanitized.text,
       aiGenerated: true,
     })
   } catch (err) {

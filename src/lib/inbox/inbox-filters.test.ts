@@ -81,8 +81,10 @@ describe("applyInboxFilter", () => {
     expect(applyInboxFilter(list, "unassigned", NOW).map((c) => c.id)).toEqual(["recent", "answered"]);
   });
 
-  it("keeps the existing unread and status filters", () => {
+  it("keeps the existing unread, read, assigned, and status filters", () => {
     expect(applyInboxFilter(list, "unread", NOW).map((c) => c.id)).toEqual(["unread"]);
+    expect(applyInboxFilter(list, "read", NOW).map((c) => c.id)).toEqual(["recent", "old", "answered", "pending"]);
+    expect(applyInboxFilter(list, "assigned", NOW).map((c) => c.id)).toEqual(["old", "pending", "unread"]);
     expect(applyInboxFilter(list, "pending", NOW).map((c) => c.id)).toEqual(["pending"]);
     expect(applyInboxFilter(list, "all", NOW)).toBe(list);
   });

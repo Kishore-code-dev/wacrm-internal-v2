@@ -38,6 +38,9 @@ import {
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { isLocalDataProvider } from '@/lib/data-provider';
+import { upsertLocalTableRow } from '@/lib/supabase/client';
+import { DUMMY_ACCOUNT_ID } from '@/lib/supabase/dummy-store';
 
 type InviteRole = 'admin' | 'agent' | 'viewer';
 
@@ -105,6 +108,31 @@ export function InviteMemberDialog({
     }
     setSubmitting(true);
     try {
+      if (isLocalDataProvider()) {
+        const now = new Date();
+        const expiresInDays = Number(expiry);
+        const expiresAt = new Date(now.getTime() + expiresInDays * 86_400_000).toISOString();
+        const inviteId = `inv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+        const inviteUrl = `${origin}/invite/${inviteId}`;
+        await upsertLocalTableRow('account_invitations', {
+          id: inviteId,
+          account_id: account?.id ?? DUMMY_ACCOUNT_ID,
+          role,
+          label: trimmedLabel || null,
+          created_at: now.toISOString(),
+          expires_at: expiresAt,
+        });
+        setResult({
+          url: inviteUrl,
+          role,
+          expiresInDays,
+          accountName: account?.name ?? t('fallbackAccountName'),
+        });
+        onCreated();
+        return;
+      }
+
       const res = await fetch('/api/account/invitations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -130,11 +158,6 @@ export function InviteMemberDialog({
         url: data.url,
         role,
         expiresInDays: data.expiresInDays,
-        // Snapshot the account name into the result so the wa.me
-        // share message has team context. Falls back to a generic
-        // string if `account` hasn't loaded yet (shouldn't happen
-        // — the dialog requires admin+ which requires a loaded
-        // profile — but stay safe).
         accountName: account?.name ?? t('fallbackAccountName'),
       });
       onCreated();
@@ -294,7 +317,12 @@ export function InviteMemberDialog({
                   onValueChange={(v) => v && setExpiry(v)}
                 >
                   <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
+                    <SelectValue>
+                      {t(
+                        (EXPIRY_OPTIONS.find((o) => o.value === expiry)?.labelKey ??
+                          'days7') as Parameters<typeof t>[0],
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {EXPIRY_OPTIONS.map((opt) => (

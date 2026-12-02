@@ -97,8 +97,17 @@ function AddContactForm({
     e.preventDefault();
     const cleanName = name.trim();
     const cleanPhone = phone.trim();
+    const cleanEmail = email.trim();
     if (!cleanName || !cleanPhone) {
       setError("Full name and phone number are required.");
+      return;
+    }
+    if (cleanPhone.replace(/[^0-9]/g, "").length < 7) {
+      setError("Please enter a valid phone number with at least 7 digits.");
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
       return;
     }
     setError(null);

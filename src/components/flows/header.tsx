@@ -31,12 +31,16 @@ import {
   History,
   Loader2,
   PauseCircle,
+  Play,
   PlayCircle,
   Save,
   Trash2,
   Workflow,
+  CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
 
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,6 +50,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  simulateFlowExecution,
+  type SimulationExecutionResult,
+} from "@/lib/data-provider/local-modules";
 import { cn } from "@/lib/utils";
 import {
   useFlowEditor,
@@ -58,6 +66,8 @@ export function EditorHeader() {
   const tList = useTranslations("Flows.list");
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [simResult, setSimResult] = useState<SimulationExecutionResult | null>(null);
+  const [simulating, setSimulating] = useState(false);
   const {
     flow,
     state,
@@ -70,6 +80,21 @@ export function EditorHeader() {
     setStatus,
     deleteFlow,
   } = useFlowEditor();
+
+  async function handleSimulate() {
+    setSimulating(true);
+    try {
+      if (dirty) {
+        await save();
+      }
+      const res = await simulateFlowExecution({ flowId: flow.id });
+      setSimResult(res);
+      if (res.ok) toast.success(`Simulated flow "${state.name}"`);
+      else toast.error(res.warnings[0] ?? "Simulation completed with warnings");
+    } finally {
+      setSimulating(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-1.5 px-6 pt-5">
@@ -107,8 +132,21 @@ export function EditorHeader() {
           </span>
         )}
 
-        {/* ---- right: runs · delete · activate · save ---- */}
+        {/* ---- right: runs · test · delete · activate · save ---- */}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleSimulate()}
+            disabled={simulating}
+          >
+            {simulating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            Test Flow
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -212,6 +250,50 @@ export function EditorHeader() {
               {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
               {t("delete")}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!simResult} onOpenChange={(v) => !v && setSimResult(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {simResult?.ok ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 text-amber-400" />
+              )}
+              Simulated Flow Run · {simResult?.targetName}
+            </DialogTitle>
+            <DialogDescription>
+              Simulated local execution trace (no outbound customer messages dispatched).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 space-y-2 overflow-y-auto py-1">
+            {simResult?.steps.map((s) => (
+              <div
+                key={s.step}
+                className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-2.5 text-xs"
+              >
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-[11px] font-semibold text-primary">
+                  {s.step}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-foreground">
+                    {s.nodeKey} <span className="text-muted-foreground">({s.nodeType})</span>
+                  </div>
+                  <div className="mt-0.5 text-muted-foreground">{s.summary}</div>
+                </div>
+              </div>
+            ))}
+            {simResult?.warnings.map((w, idx) => (
+              <p key={idx} className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                {w}
+              </p>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setSimResult(null)}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

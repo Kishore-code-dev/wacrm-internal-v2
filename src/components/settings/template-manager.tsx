@@ -13,7 +13,13 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import {
+  createClient,
+  deleteLocalTableRows,
+  upsertLocalTableRow,
+} from '@/lib/supabase/client';
+import { isLocalDataProvider } from '@/lib/data-provider';
+import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from '@/lib/supabase/dummy-store';
 import {
   uploadAccountMedia,
   MEDIA_MAX_BYTES_BY_KIND,
@@ -274,9 +280,51 @@ export function TemplateManager() {
     // AUTHENTICATION is blocked by the persistent banner + disabled
     // submit button; this is a defensive second line of defense.
     if (form.category === 'Authentication') return;
+    if (!form.name.trim() || !form.body_text.trim()) {
+      toast.error('Template name and body text are required');
+      return;
+    }
     try {
       setSubmitting(true);
       const isEdit = editingId !== null;
+      if (isLocalDataProvider()) {
+        const now = new Date().toISOString();
+        const payload = buildSubmitPayload();
+        const targetId =
+          editingId ?? `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const existing = templates.find((item) => item.id === editingId);
+        await upsertLocalTableRow('message_templates', {
+          id: targetId,
+          account_id: accountId || DUMMY_ACCOUNT_ID,
+          user_id: user?.id || DUMMY_USER_ID,
+          name: payload.name,
+          category: payload.category,
+          language: payload.language,
+          header_type: payload.header_type ?? null,
+          header_content: payload.header_content ?? null,
+          header_media_url: payload.header_media_url ?? null,
+          header_handle: existing?.header_handle ?? null,
+          body_text: payload.body_text,
+          footer_text: payload.footer_text ?? null,
+          buttons: payload.buttons ?? null,
+          sample_values: payload.sample_values ?? null,
+          status: existing?.status ?? 'APPROVED',
+          meta_template_id: existing?.meta_template_id ?? `local-${targetId}`,
+          quality_score: existing?.quality_score ?? 'GREEN',
+          rejection_reason: null,
+          submission_error: null,
+          components: [{ type: 'BODY', text: payload.body_text }],
+          created_at: existing?.created_at ?? now,
+          updated_at: now,
+        });
+        if (accountId) await fetchTemplates(accountId);
+        toast.success(isEdit ? t('toastSaveEditDry') : t('toastSaveNewDry'));
+        setDialogOpen(false);
+        setForm(emptyForm);
+        setEditingId(null);
+        return;
+      }
+
       const url = isEdit
         ? `/api/whatsapp/templates/${editingId}`
         : '/api/whatsapp/templates/submit';
@@ -318,6 +366,11 @@ export function TemplateManager() {
     if (!user) return;
     setSyncing(true);
     try {
+      if (isLocalDataProvider()) {
+        if (accountId) await fetchTemplates(accountId);
+        toast.success(`Synced ${templates.length} templates in local simulation mode`);
+        return;
+      }
       const res = await fetch('/api/whatsapp/templates/sync', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
@@ -339,9 +392,6 @@ export function TemplateManager() {
         toast.error(t('toastSyncFailed', { preview: preview.join(', ') + suffix }));
       }
       if (data.truncated) {
-        // Use error (not warning) so the message survives long
-        // enough to read — sonner's `warning` auto-dismisses on
-        // the same short timer as `success`.
         toast.error(
           t('toastSyncTruncated'),
           { duration: 10000 },
@@ -361,6 +411,14 @@ export function TemplateManager() {
     if (!target || deletingId) return;
     setDeletingId(target.id);
     try {
+      if (isLocalDataProvider()) {
+        await deleteLocalTableRows('message_templates', (row) => row.id === target.id);
+        toast.success(t('toastDeleteSuccess'));
+        setTemplates((prev) => prev.filter((item) => item.id !== target.id));
+        setTemplateToDelete(null);
+        return;
+      }
+
       // Route handler scopes the Meta delete via hsm_id (so sibling
       // language variants survive) and falls through to remove the
       // local row. Local-only rows skip the Meta call.
@@ -731,7 +789,7 @@ export function TemplateManager() {
                   disabled={categoryLocked}
                 >
                   <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
+                    <SelectValue>{categoryLabel(form.category)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
                     {CATEGORIES.map((cat) => (
@@ -797,7 +855,17 @@ export function TemplateManager() {
                 }
               >
                 <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                  <SelectValue />
+                  <SelectValue>
+                    {form.header_format === 'none'
+                      ? t('headerNone')
+                      : form.header_format === 'text'
+                        ? t('headerText')
+                        : form.header_format === 'image'
+                          ? t('headerImage')
+                          : form.header_format === 'video'
+                            ? t('headerVideo')
+                            : t('headerDocument')}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border">
                   {HEADER_FORMATS.map((type) => (
@@ -1005,7 +1073,15 @@ export function TemplateManager() {
                           }}
                         >
                           <SelectTrigger className="w-40 bg-muted border-border text-foreground h-8 text-xs">
-                            <SelectValue />
+                            <SelectValue>
+                              {btn.type === 'QUICK_REPLY'
+                                ? t('btnQuickReply')
+                                : btn.type === 'URL'
+                                  ? t('btnUrl')
+                                  : btn.type === 'PHONE_NUMBER'
+                                    ? t('btnPhone')
+                                    : t('btnCopyCode')}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-popover border-border">
                             <SelectItem

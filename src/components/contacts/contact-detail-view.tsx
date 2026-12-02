@@ -343,6 +343,12 @@ export function ContactDetailView({
       return;
     }
 
+    const cleanEmail = editEmail.trim();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+
     setSavingDetails(true);
     const { error } = await supabase
       .from('contacts')

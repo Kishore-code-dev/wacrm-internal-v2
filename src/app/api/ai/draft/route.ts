@@ -12,6 +12,12 @@ import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
+import {
+  analyzeAndModerateText,
+  buildPoliteEscalationReply,
+  sanitizeOutboundReply,
+} from '@/lib/ai/moderation'
+import { loadSaasConversationContext } from '@/lib/ai/saas-context'
 
 const t = getT('Api')
 
@@ -107,51 +113,85 @@ export async function POST(request: Request) {
       )
     }
 
+    const adminDb = supabaseAdmin()
+    const latestMsg = latestUserMessage(messages)
+    const saas = await loadSaasConversationContext({
+      db: adminDb,
+      accountId,
+      conversationId,
+      companyProfile: config.companyProfile,
+    }).catch(() => null)
+
+    const mod = analyzeAndModerateText({
+      text: latestMsg,
+      customBlockedTerms: config.blockedTerms,
+    })
+
     // Ground the draft in the account's knowledge base (best-effort —
     // returns [] when there's no KB or retrieval fails).
     const knowledge = await retrieveKnowledge(
       supabase,
       accountId,
       config,
-      latestUserMessage(messages),
+      latestMsg,
     )
 
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'draft',
       knowledge,
+      saasContext: saas?.saasContext,
+      blockedTerms: config.blockedTerms,
     })
 
-    const adminDb = supabaseAdmin()
     let text = ''
     let usage = null
     let estimatedCostUsd = 0
     let cacheHit = false
     let providerUsed: string | undefined
     let modelUsed: string | undefined
+    let failoverUsed = false
+    let failoverFrom: string | undefined
 
-    try {
-      const gen = await generateReply({
-        config,
-        systemPrompt,
-        messages,
-        taskType: 'draft',
-        accountId,
-        db: adminDb,
-      })
-      text = gen.text
-      usage = gen.usage
-      estimatedCostUsd = gen.estimatedCostUsd ?? 0
-      cacheHit = gen.cacheHit ?? false
-      providerUsed = gen.providerUsed
-      modelUsed = gen.modelUsed
-    } catch (aiErr) {
-      if (isDummySupabaseEnv() || (aiErr instanceof AiError && aiErr.code === 'invalid_key' && isDummySupabaseEnv())) {
-        text = `Thanks for reaching out! We've reviewed your request${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and can get you set up right away. Would you like me to send over the details?`
-      } else {
-        throw aiErr
+    if (!mod.safeToAutoReply) {
+      text = buildPoliteEscalationReply(saas?.contactName)
+    } else {
+      try {
+        const gen = await generateReply({
+          config,
+          systemPrompt,
+          messages,
+          taskType: 'draft',
+          accountId,
+          db: adminDb,
+        })
+        text = gen.text
+        usage = gen.usage
+        estimatedCostUsd = gen.estimatedCostUsd ?? 0
+        cacheHit = gen.cacheHit ?? false
+        providerUsed = gen.providerUsed
+        modelUsed = gen.modelUsed
+        failoverUsed = Boolean(gen.failoverUsed)
+        failoverFrom = gen.failoverFrom
+      } catch (aiErr) {
+        if (isDummySupabaseEnv() || (aiErr instanceof AiError && aiErr.code === 'invalid_key' && isDummySupabaseEnv())) {
+          const clientGreeting = saas?.contactName ? `Hi ${saas.contactName}, ` : 'Hello! '
+          const companyTag = saas?.companyName ? ` from ${saas.companyName}` : ''
+          text = `${clientGreeting}thanks for reaching out to us${companyTag}. We've reviewed your note${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and would be glad to help right away. Would you like tailored pricing details or a quick walkthrough?`
+          failoverUsed = true
+        } else {
+          throw aiErr
+        }
       }
     }
+
+    const sanitized = sanitizeOutboundReply({
+      text,
+      customBlockedTerms: config.blockedTerms,
+      contactName: saas?.contactName,
+      companyName: saas?.companyName,
+    })
+    text = sanitized.text
 
     // Record spend on the account's BYO key. Best-effort + via the
     // service role (the log has no `authenticated` INSERT policy). This
@@ -176,7 +216,17 @@ export async function POST(request: Request) {
       console.error('[ai/draft] usage log skipped:', logErr)
     }
 
-    return NextResponse.json({ draft: text, cacheHit: cacheHit ?? false, estimatedCostUsd: estimatedCostUsd ?? 0 })
+    return NextResponse.json({
+      draft: text,
+      cacheHit: cacheHit ?? false,
+      estimatedCostUsd: estimatedCostUsd ?? 0,
+      providerUsed: providerUsed ?? config.provider,
+      modelUsed: modelUsed ?? config.model,
+      failoverUsed,
+      failoverFrom,
+      moderation: mod,
+      lifecycle: saas?.lifecycle ?? null,
+    })
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(

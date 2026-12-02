@@ -42,6 +42,13 @@ import {
 } from '@/lib/api-keys/scopes';
 import { useTranslations } from 'next-intl';
 import { SettingsPanelHead } from './settings-panel-head';
+import { isLocalDataProvider } from '@/lib/data-provider';
+import {
+  listLocalTableRows,
+  patchLocalTableRows,
+  upsertLocalTableRow,
+} from '@/lib/supabase/client';
+import { DUMMY_ACCOUNT_ID } from '@/lib/supabase/dummy-store';
 
 interface ApiKey {
   id: string;
@@ -80,6 +87,11 @@ export function ApiKeysSettings() {
 
   const load = useCallback(async () => {
     try {
+      if (isLocalDataProvider()) {
+        const localKeys = await listLocalTableRows<ApiKey>('api_keys');
+        setKeys(localKeys);
+        return;
+      }
       const res = await fetch('/api/account/api-keys', { cache: 'no-store' });
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
@@ -94,7 +106,7 @@ export function ApiKeysSettings() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -106,6 +118,15 @@ export function ApiKeysSettings() {
   async function handleRevoke(key: ApiKey) {
     setRevoking(key.id);
     try {
+      const revokedAt = new Date().toISOString();
+      if (isLocalDataProvider()) {
+        await patchLocalTableRows('api_keys', (r) => r.id === key.id, { revoked_at: revokedAt });
+        toast.success(t('revokeSuccess', { name: key.name }));
+        setKeys((prev) =>
+          prev.map((k) => (k.id === key.id ? { ...k, revoked_at: revokedAt } : k)),
+        );
+        return;
+      }
       const res = await fetch(`/api/account/api-keys/${key.id}`, {
         method: 'DELETE',
       });
@@ -118,7 +139,7 @@ export function ApiKeysSettings() {
       // Reflect the revoke locally without a refetch.
       setKeys((prev) =>
         prev.map((k) =>
-          k.id === key.id ? { ...k, revoked_at: new Date().toISOString() } : k
+          k.id === key.id ? { ...k, revoked_at: revokedAt } : k
         )
       );
     } catch (err) {
@@ -320,6 +341,27 @@ function CreateKeyDialog({
     }
     setSubmitting(true);
     try {
+      if (isLocalDataProvider()) {
+        const now = new Date().toISOString();
+        const suffix = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+        const plaintext = `wacrm_local_${suffix}`;
+        const keyId = `key-${Date.now().toString(36)}`;
+        await upsertLocalTableRow('api_keys', {
+          id: keyId,
+          account_id: DUMMY_ACCOUNT_ID,
+          name: trimmed,
+          key_prefix: plaintext.slice(0, 14),
+          scopes,
+          last_used_at: null,
+          expires_at: null,
+          revoked_at: null,
+          created_at: now,
+        });
+        setCreatedKey(plaintext);
+        onCreated();
+        return;
+      }
+
       const res = await fetch('/api/account/api-keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

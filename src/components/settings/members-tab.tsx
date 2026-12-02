@@ -75,6 +75,12 @@ import {
 import { InviteMemberDialog } from './invite-member-dialog';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ROLE_META } from './role-meta';
+import { isLocalDataProvider } from '@/lib/data-provider';
+import {
+  deleteLocalTableRows,
+  listLocalTableRows,
+  patchLocalTableRows,
+} from '@/lib/supabase/client';
 
 interface Member {
   user_id: string;
@@ -142,6 +148,35 @@ export function MembersTab() {
 
   const loadEverything = useCallback(async () => {
     try {
+      if (isLocalDataProvider()) {
+        const [localMembers, localInvites] = await Promise.all([
+          listLocalTableRows<Record<string, unknown>>('account_members'),
+          canManageMembers
+            ? listLocalTableRows<Record<string, unknown>>('account_invitations')
+            : Promise.resolve([]),
+        ]);
+        setMembers(
+          localMembers.map((m) => ({
+            user_id: String(m.user_id),
+            full_name: String(m.full_name ?? 'Local User'),
+            email: m.email ? String(m.email) : null,
+            avatar_url: m.avatar_url ? String(m.avatar_url) : null,
+            role: (m.role as AccountRole) ?? 'owner',
+            joined_at: String(m.joined_at ?? m.created_at ?? new Date().toISOString()),
+          })),
+        );
+        setInvitations(
+          localInvites.map((inv) => ({
+            id: String(inv.id),
+            role: (inv.role as 'admin' | 'agent' | 'viewer') ?? 'agent',
+            label: inv.label ? String(inv.label) : null,
+            created_at: String(inv.created_at ?? new Date().toISOString()),
+            expires_at: String(inv.expires_at ?? new Date().toISOString()),
+          })),
+        );
+        return;
+      }
+
       const [mres, ires] = await Promise.all([
         fetch('/api/account/members', { cache: 'no-store' }),
         canManageMembers
@@ -185,9 +220,6 @@ export function MembersTab() {
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {
     if (member.role === nextRole) return;
-    // Optimistic update — flip the dropdown immediately so the UI
-    // feels snappy. If the server PATCH fails we revert below so
-    // the dropdown doesn't lie about the persisted state.
     const previousRole = member.role;
     setPendingMemberAction(member.user_id);
     setMembers((prev) =>
@@ -196,17 +228,21 @@ export function MembersTab() {
       ),
     );
     try {
+      if (isLocalDataProvider()) {
+        await patchLocalTableRows(
+          'account_members',
+          (r) => r.user_id === member.user_id,
+          { role: nextRole },
+        );
+        toast.success(t('updatedToast', { name: member.full_name || t('unnamed'), role: tRoles(nextRole) }));
+        return;
+      }
       const res = await fetch(`/api/account/members/${member.user_id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: nextRole }),
       });
       if (!res.ok) {
-        // Revert the optimistic flip. The toast on its own wasn't
-        // enough — the dropdown was left showing the new role
-        // forever, so the next interaction operated on a wrong
-        // baseline (re-trying the same change would no-op via the
-        // `member.role === nextRole` guard at the top).
         setMembers((prev) =>
           prev.map((m) =>
             m.user_id === member.user_id ? { ...m, role: previousRole } : m,
@@ -218,7 +254,6 @@ export function MembersTab() {
       }
       toast.success(t('updatedToast', { name: member.full_name || t('unnamed'), role: tRoles(nextRole) }));
     } catch (err) {
-      // Same revert on network failure.
       setMembers((prev) =>
         prev.map((m) =>
           m.user_id === member.user_id ? { ...m, role: previousRole } : m,
@@ -235,6 +270,13 @@ export function MembersTab() {
     if (!removingMember) return;
     setPendingMemberAction(removingMember.user_id);
     try {
+      if (isLocalDataProvider()) {
+        await deleteLocalTableRows('account_members', (r) => r.user_id === removingMember.user_id);
+        toast.success(t('removedToast', { name: removingMember.full_name || t('unnamed') }));
+        setMembers((prev) => prev.filter((m) => m.user_id !== removingMember.user_id));
+        setRemovingMember(null);
+        return;
+      }
       const res = await fetch(
         `/api/account/members/${removingMember.user_id}`,
         { method: 'DELETE' },
@@ -259,6 +301,12 @@ export function MembersTab() {
 
   async function handleRevoke(invite: Invitation) {
     try {
+      if (isLocalDataProvider()) {
+        await deleteLocalTableRows('account_invitations', (r) => r.id === invite.id);
+        toast.success(t('revokedToast'));
+        setInvitations((prev) => prev.filter((i) => i.id !== invite.id));
+        return;
+      }
       const res = await fetch(`/api/account/invitations/${invite.id}`, {
         method: 'DELETE',
       });

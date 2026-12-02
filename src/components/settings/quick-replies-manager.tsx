@@ -25,6 +25,13 @@ import {
   interactivePayloadPreviewText,
   type InteractiveMessagePayload,
 } from "@/lib/whatsapp/interactive";
+import { isLocalDataProvider } from "@/lib/data-provider";
+import {
+  deleteLocalTableRows,
+  listLocalTableRows,
+  upsertLocalTableRow,
+} from "@/lib/supabase/client";
+import { DUMMY_ACCOUNT_ID } from "@/lib/supabase/dummy-store";
 import type { QuickReply, QuickReplyKind } from "@/types";
 
 interface DraftState {
@@ -56,9 +63,24 @@ export function QuickRepliesManager() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      if (isLocalDataProvider()) {
+        const localItems = await listLocalTableRows<QuickReply>("quick_replies");
+        if (localItems.length > 0) {
+          setItems(localItems);
+          return;
+        }
+      }
       const res = await fetch("/api/quick-replies", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) setItems((data.quick_replies as QuickReply[]) ?? []);
+      if (res.ok) {
+        const fetched = (data.quick_replies as QuickReply[]) ?? [];
+        setItems(fetched);
+        if (isLocalDataProvider()) {
+          for (const row of fetched) {
+            await upsertLocalTableRow("quick_replies", row as unknown as Record<string, unknown>);
+          }
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -90,11 +112,37 @@ export function QuickRepliesManager() {
     }
     const payload =
       draft.kind === "interactive"
-        ? { title: draft.title, kind: "interactive", interactive_payload: draft.interactive_payload }
-        : { title: draft.title, kind: "text", content_text: draft.content_text };
+        ? { title: draft.title.trim(), kind: "interactive" as const, interactive_payload: draft.interactive_payload }
+        : { title: draft.title.trim(), kind: "text" as const, content_text: draft.content_text };
 
     setSaving(true);
     try {
+      if (isLocalDataProvider()) {
+        const now = new Date().toISOString();
+        const itemId = draft.id ?? `qr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const record: QuickReply = {
+          id: itemId,
+          account_id: DUMMY_ACCOUNT_ID,
+          user_id: DUMMY_ACCOUNT_ID,
+          title: payload.title,
+          kind: payload.kind,
+          content_text: payload.kind === "text" ? payload.content_text : null,
+          interactive_payload: payload.kind === "interactive" ? payload.interactive_payload : null,
+          created_at: now,
+          updated_at: now,
+        };
+        await upsertLocalTableRow("quick_replies", record as unknown as Record<string, unknown>);
+        void fetch(draft.id ? `/api/quick-replies/${draft.id}` : "/api/quick-replies", {
+          method: draft.id ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+        toast.success(draft.id ? t("updated") : t("created"));
+        setDraft(null);
+        await load();
+        return;
+      }
+
       const res = await fetch(
         draft.id ? `/api/quick-replies/${draft.id}` : "/api/quick-replies",
         {
@@ -122,6 +170,14 @@ export function QuickRepliesManager() {
     if (!pendingDeleteId || deleting) return;
     setDeleting(true);
     try {
+      if (isLocalDataProvider()) {
+        await deleteLocalTableRows("quick_replies", (r) => r.id === pendingDeleteId);
+        void fetch(`/api/quick-replies/${pendingDeleteId}`, { method: "DELETE" }).catch(() => {});
+        setPendingDeleteId(null);
+        toast.success("Quick reply deleted");
+        await load();
+        return;
+      }
       const res = await fetch(`/api/quick-replies/${pendingDeleteId}`, {
         method: "DELETE",
       });

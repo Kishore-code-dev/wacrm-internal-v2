@@ -16,10 +16,25 @@ import {
   HelpCircle,
   UserPlus,
   FileText,
+  Play,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
 
 import { useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
+import { isLocalDataProvider } from "@/lib/data-provider";
+import {
+  deleteLocalTableRows,
+  listLocalTableRows,
+  upsertLocalTableRow,
+} from "@/lib/supabase/client";
+import {
+  simulateFlowExecution,
+  type SimulationExecutionResult,
+} from "@/lib/data-provider/local-modules";
+import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from "@/lib/supabase/dummy-store";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
@@ -99,7 +114,11 @@ export function FlowsClient({
   const [templates, setTemplates] = useState<TemplateSummary[]>(initialTemplates);
   const [pendingDelete, setPendingDelete] = useState<FlowRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const skipInitialFetchRef = useRef(initialLoaded);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "draft" | "archived">("all");
+  const [simResult, setSimResult] = useState<SimulationExecutionResult | null>(null);
+  const [simRunningId, setSimRunningId] = useState<string | null>(null);
+  const skipInitialFetchRef = useRef(initialLoaded && !isLocalDataProvider());
 
   useEffect(() => {
     if (skipInitialFetchRef.current) {
@@ -110,6 +129,20 @@ export function FlowsClient({
     let cancelled = false;
     (async () => {
       try {
+        if (isLocalDataProvider()) {
+          const [localFlows, tmplRes] = await Promise.all([
+            listLocalTableRows<FlowRow>("flows"),
+            fetch("/api/flows/templates").catch(() => null),
+          ]);
+          localFlows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+          if (!cancelled) setFlows(localFlows);
+          if (tmplRes?.ok) {
+            const tmplJson = (await tmplRes.json()) as { templates: TemplateSummary[] };
+            if (!cancelled) setTemplates(tmplJson.templates ?? []);
+          }
+          return;
+        }
+
         const [flowsRes, tmplRes] = await Promise.all([
           fetch("/api/flows"),
           fetch("/api/flows/templates"),
@@ -143,6 +176,45 @@ export function FlowsClient({
     if (!newName.trim()) return;
     setCreating(true);
     try {
+      if (isLocalDataProvider()) {
+        const now = new Date().toISOString();
+        const flowId = `flow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const createdFlow: FlowRow = {
+          id: flowId,
+          name: newName.trim(),
+          description: null,
+          status: "draft",
+          trigger_type: "keyword",
+          trigger_config: { keywords: [] },
+          execution_count: 0,
+          last_executed_at: null,
+          created_at: now,
+          updated_at: now,
+        };
+        await upsertLocalTableRow("flows", {
+          ...createdFlow,
+          account_id: DUMMY_ACCOUNT_ID,
+          user_id: DUMMY_USER_ID,
+          entry_node_id: "start",
+          fallback_policy: null,
+        });
+        await upsertLocalTableRow("flow_nodes", {
+          id: `fnode-${Date.now().toString(36)}`,
+          flow_id: flowId,
+          node_key: "start",
+          node_type: "start",
+          config: { next_node_key: "" },
+          position_x: 120,
+          position_y: 120,
+          created_at: now,
+          updated_at: now,
+        });
+        setCreateOpen(false);
+        setNewName("");
+        router.push(`/flows/${flowId}`);
+        return;
+      }
+
       const res = await fetch("/api/flows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -178,6 +250,21 @@ export function FlowsClient({
         throw new Error(json.error ?? t("cloneFailedStatus", { status: res.status }));
       }
       const json = (await res.json()) as { flow: FlowRow };
+      if (isLocalDataProvider()) {
+        const detailRes = await fetch(`/api/flows/${json.flow.id}`).catch(() => null);
+        if (detailRes?.ok) {
+          const detail = (await detailRes.json()) as {
+            flow: Record<string, unknown>;
+            nodes?: Array<Record<string, unknown>>;
+          };
+          await upsertLocalTableRow("flows", detail.flow);
+          for (const n of detail.nodes ?? []) {
+            await upsertLocalTableRow("flow_nodes", n);
+          }
+        } else {
+          await upsertLocalTableRow("flows", json.flow as unknown as Record<string, unknown>);
+        }
+      }
       setCreateOpen(false);
       router.push(`/flows/${json.flow.id}`);
     } catch (err) {
@@ -192,6 +279,15 @@ export function FlowsClient({
     if (!pendingDelete || deleting) return;
     setDeleting(true);
     try {
+      if (isLocalDataProvider()) {
+        await deleteLocalTableRows("flows", (r) => r.id === pendingDelete.id);
+        await deleteLocalTableRows("flow_nodes", (r) => r.flow_id === pendingDelete.id);
+        void fetch(`/api/flows/${pendingDelete.id}`, { method: "DELETE" }).catch(() => {});
+        setFlows((prev) => prev.filter((f) => f.id !== pendingDelete.id));
+        toast.success(t("deleteSuccess"));
+        setPendingDelete(null);
+        return;
+      }
       const res = await fetch(`/api/flows/${pendingDelete.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
       setFlows((prev) => prev.filter((f) => f.id !== pendingDelete.id));
@@ -205,6 +301,37 @@ export function FlowsClient({
     }
   }
 
+  async function handleTestRun(flow: FlowRow) {
+    setSimRunningId(flow.id);
+    try {
+      const result = await simulateFlowExecution({ flowId: flow.id });
+      setSimResult(result);
+      if (isLocalDataProvider()) {
+        const refreshed = await listLocalTableRows<FlowRow>("flows");
+        refreshed.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+        setFlows(refreshed);
+      }
+      if (result.ok) {
+        toast.success(`Simulated flow "${flow.name}"`);
+      } else {
+        toast.error(result.warnings[0] ?? "Flow simulation completed with warnings");
+      }
+    } finally {
+      setSimRunningId(null);
+    }
+  }
+
+  const filteredFlows = flows.filter((flow) => {
+    if (statusFilter !== "all" && flow.status !== statusFilter) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      flow.name.toLowerCase().includes(q) ||
+      (flow.description ?? "").toLowerCase().includes(q) ||
+      flow.trigger_type.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -214,6 +341,11 @@ export function FlowsClient({
             <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
               {t("beta")}
             </span>
+            {isLocalDataProvider() && (
+              <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-300">
+                Simulated Local Mode
+              </Badge>
+            )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("description")}
@@ -228,6 +360,37 @@ export function FlowsClient({
           {t("newFlow")}
         </GatedButton>
       </header>
+
+      {!loading && flows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search flows..."
+              className="pl-9 bg-muted/60"
+            />
+          </div>
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+            {(["all", "active", "draft", "archived"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={cn(
+                  "rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors",
+                  statusFilter === tab
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -248,13 +411,22 @@ export function FlowsClient({
           canCreate={canCreate}
           t={t}
         />
+      ) : filteredFlows.length === 0 ? (
+        <div className="flex h-36 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/40 text-center">
+          <p className="text-sm font-medium text-foreground">No matching flows</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Clear your search or switch status filter to see all flows.
+          </p>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {flows.map((flow) => (
+          {filteredFlows.map((flow) => (
             <FlowCard
               key={flow.id}
               flow={flow}
               onEdit={() => router.push(`/flows/${flow.id}`)}
+              onTest={() => void handleTestRun(flow)}
+              testing={simRunningId === flow.id}
               onDelete={() => setPendingDelete(flow)}
               t={t}
             />
@@ -367,6 +539,49 @@ export function FlowsClient({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={!!simResult} onOpenChange={(v) => !v && setSimResult(null)}>
+        <DialogContent className="sm:max-w-lg bg-popover text-popover-foreground">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {simResult?.ok ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 text-amber-400" />
+              )}
+              Simulated Flow Run · {simResult?.targetName}
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Simulated path traversal across your saved flow nodes (no live messages dispatched).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 space-y-2 overflow-y-auto py-1">
+            {simResult?.steps.map((s) => (
+              <div
+                key={s.step}
+                className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-2.5 text-xs"
+              >
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-[11px] font-semibold text-primary">
+                  {s.step}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-foreground">
+                    {s.nodeKey} <span className="text-muted-foreground">({s.nodeType})</span>
+                  </div>
+                  <div className="mt-0.5 text-muted-foreground">{s.summary}</div>
+                </div>
+              </div>
+            ))}
+            {simResult?.warnings.map((w, idx) => (
+              <p key={idx} className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                {w}
+              </p>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setSimResult(null)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -408,11 +623,15 @@ function EmptyState({
 function FlowCard({
   flow,
   onEdit,
+  onTest,
+  testing,
   onDelete,
   t,
 }: {
   flow: FlowRow;
   onEdit: () => void;
+  onTest: () => void;
+  testing?: boolean;
   onDelete: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
@@ -456,6 +675,10 @@ function FlowCard({
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
+        <Button variant="outline" size="sm" onClick={onTest} disabled={testing}>
+          {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+          Test Run
+        </Button>
         <Button variant="ghost" size="sm" onClick={onEdit}>
           <Pencil className="h-3.5 w-3.5" />
           {t("edit")}

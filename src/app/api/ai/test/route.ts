@@ -33,7 +33,12 @@ export async function POST(request: Request) {
     }
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (
+      provider !== 'openai' &&
+      provider !== 'anthropic' &&
+      provider !== 'openai_compatible' &&
+      provider !== 'gemini'
+    ) {
       return NextResponse.json(
         { error: t('ai.providerInvalid') },
         { status: 400 },
@@ -45,24 +50,39 @@ export async function POST(request: Request) {
     }
     const baseUrlProvided = 'base_url' in body
     const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
-    let existing: { api_key: string; provider: AiProvider; base_url: string | null } | null = null
+    const isBackupTarget = body.target === 'backup'
+    interface ExistingTestRow {
+      api_key: string
+      provider: AiProvider
+      base_url: string | null
+      fallback_api_key?: string | null
+      fallback_provider?: AiProvider | null
+      fallback_base_url?: string | null
+    }
+    let existing: ExistingTestRow | null = null
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     let apiKeyPlain = rawKey
     if (!apiKeyPlain || provider === 'openai_compatible') {
+      const selectCols = isBackupTarget
+        ? 'api_key, provider, base_url, fallback_api_key, fallback_provider, fallback_base_url'
+        : 'api_key, provider, base_url'
       const { data } = await supabase
         .from('ai_configs')
-        .select('api_key, provider, base_url')
+        .select(selectCols)
         .eq('account_id', accountId)
         .maybeSingle()
-      existing = data as unknown as { api_key: string; provider: AiProvider; base_url: string | null } | null
+      existing = (data as unknown as ExistingTestRow | null) ?? null
     }
+    const storedRowSnapshot: ExistingTestRow | null = existing
     let baseUrl: string | null = null
     if (provider === 'openai_compatible') {
+      const storedBase = isBackupTarget ? storedRowSnapshot?.fallback_base_url : storedRowSnapshot?.base_url
+      const storedProv = isBackupTarget ? storedRowSnapshot?.fallback_provider : storedRowSnapshot?.provider
       const candidate = baseUrlProvided
         ? requestedBaseUrl
-        : existing?.provider === 'openai_compatible'
-          ? (existing.base_url ?? '').trim()
+        : storedProv === 'openai_compatible'
+          ? (storedBase ?? '').trim()
           : ''
       if (!candidate) return NextResponse.json({ error: t('ai.baseUrlRequired'), code: 'invalid_base_url' }, { status: 400 })
       try {
@@ -73,18 +93,33 @@ export async function POST(request: Request) {
       baseUrl = candidate
     }
 
+    if (provider === 'gemini') {
+      const effectiveGeminiKey = apiKeyPlain || process.env.GEMINI_API_KEY?.trim() || ''
+      if (!effectiveGeminiKey && isDummySupabaseEnv()) {
+        return NextResponse.json({ ok: true, simulated: true })
+      }
+      apiKeyPlain = effectiveGeminiKey
+    }
+
     if (!apiKeyPlain) {
       if (isDummySupabaseEnv()) {
         return NextResponse.json({ ok: true, simulated: true })
       }
-      if (!existing?.api_key || !canReuseStoredAiKey(existing, provider, baseUrl)) {
+      const storedCipher = isBackupTarget ? storedRowSnapshot?.fallback_api_key : storedRowSnapshot?.api_key
+      const storedRowForReuse = isBackupTarget
+        ? {
+            provider: storedRowSnapshot?.fallback_provider ?? provider,
+            base_url: storedRowSnapshot?.fallback_base_url ?? null,
+          }
+        : storedRowSnapshot
+      if (!storedCipher || !storedRowForReuse || !canReuseStoredAiKey(storedRowForReuse, provider, baseUrl)) {
         return NextResponse.json(
           { error: t('ai.enterApiKey') },
           { status: 400 },
         )
       }
       try {
-        apiKeyPlain = decrypt(existing.api_key)
+        apiKeyPlain = decrypt(storedCipher)
       } catch {
         return NextResponse.json(
           { error: t('ai.storedKeyReenter') },

@@ -61,7 +61,9 @@ import {
   blankListPayload,
 } from "@/components/interactive/interactive-builder"
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive"
-import { createClient } from "@/lib/supabase/client"
+import { createClient, upsertLocalTableRow } from "@/lib/supabase/client"
+import { isLocalDataProvider } from "@/lib/data-provider"
+import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from "@/lib/supabase/dummy-store"
 import {
   childPath,
   insertAt,
@@ -693,13 +695,53 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   async function save() {
     setSaving(true)
     try {
+      const cleanName = state.name.trim()
+      if (!cleanName) {
+        toast.error("Automation name is required")
+        return
+      }
       const payload = {
-        name: state.name || t("untitled"),
+        name: cleanName,
         description: state.description || null,
         trigger_type: state.trigger_type,
         trigger_config: state.trigger_config,
         is_active: state.is_active,
         steps: toApiSteps(state.steps),
+      }
+
+      if (isLocalDataProvider()) {
+        const now = new Date().toISOString()
+        const targetId =
+          initial.id ??
+          `auto-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+        await upsertLocalTableRow("automations", {
+          id: targetId,
+          account_id: DUMMY_ACCOUNT_ID,
+          user_id: DUMMY_USER_ID,
+          name: cleanName,
+          description: state.description || null,
+          trigger_type: state.trigger_type,
+          trigger_config: state.trigger_config,
+          actions: payload.steps.map((s) => ({
+            type: s.step_type,
+            ...(s.step_config ?? {}),
+          })),
+          steps: payload.steps,
+          is_active: state.is_active,
+          execution_count: 0,
+          updated_at: now,
+          ...(initial.id ? {} : { created_at: now }),
+        })
+        void fetch(isEditing ? `/api/automations/${initial.id}` : "/api/automations", {
+          method: isEditing ? "PATCH" : "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => {})
+        toast.success(isEditing ? t("toasts.saved") : t("toasts.created"))
+        if (!isEditing) {
+          router.replace(`/automations/${targetId}/edit`)
+        }
+        return
       }
 
       const res = isEditing
@@ -1361,7 +1403,7 @@ function ConditionEditor({
         <FieldBlock label={t("config.timezoneLabel")}>
           <Select value={timezone} onValueChange={(v) => v && set({ timezone: v })}>
             <SelectTrigger className="w-full bg-muted text-foreground">
-              <SelectValue />
+              <SelectValue>{timezone}</SelectValue>
             </SelectTrigger>
             <SelectContent className="max-h-72">
               {listTimeZones(timezone).map((zone) => (

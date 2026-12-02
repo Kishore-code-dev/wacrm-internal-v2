@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { getDataProvider } from '@/lib/data-provider';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -113,6 +114,13 @@ export function WhatsAppConfig() {
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
   const [verifyEdited, setVerifyEdited] = useState(false);
+
+  // Local Meta App & Callback Preview (non-secret frontend workspace preview)
+  const [metaAppId, setMetaAppId] = useState('');
+  const [metaBusinessId, setMetaBusinessId] = useState('');
+  const [metaWebhookDomain, setMetaWebhookDomain] = useState('');
+  const [metaPreviewStatus, setMetaPreviewStatus] = useState<'missing_config' | 'pending_backend' | 'pending_oauth'>('missing_config');
+  const [savingMetaPreview, setSavingMetaPreview] = useState(false);
 
   // Inbound-media mirror (issue #466). Unlike everything else on this
   // page it is NOT part of handleSave: that path insists on re-entering
@@ -233,6 +241,21 @@ export function WhatsAppConfig() {
       setLoading(false);
     }
   }, [supabase, t]);
+
+  useEffect(() => {
+    void getDataProvider()
+      .getMetaPreview()
+      .then((preview) => {
+        setMetaAppId(preview.appId);
+        setMetaBusinessId(preview.businessId);
+        setMetaWebhookDomain(
+          preview.webhookDomain ||
+            (typeof window !== 'undefined' ? window.location.origin : ''),
+        );
+        setMetaPreviewStatus(preview.status);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     // Need both the auth session (`!authLoading`) AND the profile
@@ -498,6 +521,42 @@ export function WhatsAppConfig() {
   function handleCopyWebhookUrl() {
     navigator.clipboard.writeText(webhookUrl);
     toast.success(t('webhookCopied'));
+  }
+
+  const normalizedMetaDomain = metaWebhookDomain.trim().replace(/\/+$/, '');
+  const metaCallbackPreview = normalizedMetaDomain
+    ? `${normalizedMetaDomain}/api/whatsapp/webhook`
+    : webhookUrl;
+
+  async function handleSaveMetaPreview() {
+    const cleanAppId = metaAppId.trim();
+    const cleanBizId = metaBusinessId.trim();
+    if (!cleanAppId || !META_ID_RE.test(cleanAppId)) {
+      toast.error('Meta App ID must be a numeric ID');
+      return;
+    }
+    if (cleanBizId && !META_ID_RE.test(cleanBizId)) {
+      toast.error('Meta Business ID must be numeric');
+      return;
+    }
+    if (normalizedMetaDomain && !/^https?:\/\//i.test(normalizedMetaDomain)) {
+      toast.error('Webhook domain must start with https:// or http://');
+      return;
+    }
+    setSavingMetaPreview(true);
+    try {
+      const saved = await getDataProvider().saveMetaPreview({
+        appId: cleanAppId,
+        businessId: cleanBizId,
+        webhookDomain: normalizedMetaDomain || webhookUrl.replace(/\/api\/whatsapp\/webhook$/, ''),
+        status: 'pending_backend',
+        updatedAt: new Date().toISOString(),
+      });
+      setMetaPreviewStatus(saved.status);
+      toast.success('Local Meta preview saved (external Meta Cloud integration pending)');
+    } finally {
+      setSavingMetaPreview(false);
+    }
   }
 
   if (loading) {
@@ -856,6 +915,96 @@ export function WhatsAppConfig() {
                 <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
               </p>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Local Meta App & Callback URL Preview */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-foreground">Meta App &amp; Callback Preview</CardTitle>
+              <span
+                className={
+                  metaPreviewStatus === 'pending_backend'
+                    ? 'rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300'
+                    : 'rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
+                }
+              >
+                {metaPreviewStatus === 'pending_backend'
+                  ? 'Pending External Meta Backend Integration'
+                  : 'Missing Configuration'}
+              </span>
+            </div>
+            <CardDescription className="text-muted-foreground">
+              Preview your Meta App ID and callback URL locally. Live OAuth and webhook handshakes require backend Meta credentials.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="meta-app-id" className="text-muted-foreground">Meta App ID</Label>
+                <Input
+                  id="meta-app-id"
+                  placeholder="e.g. 123456789012345"
+                  value={metaAppId}
+                  onChange={(e) => setMetaAppId(e.target.value)}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="meta-business-id" className="text-muted-foreground">Meta Business ID (optional)</Label>
+                <Input
+                  id="meta-business-id"
+                  placeholder="e.g. 987654321098765"
+                  value={metaBusinessId}
+                  onChange={(e) => setMetaBusinessId(e.target.value)}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="meta-webhook-domain" className="text-muted-foreground">Webhook Base Domain</Label>
+              <Input
+                id="meta-webhook-domain"
+                placeholder="https://crm.example.com"
+                value={metaWebhookDomain}
+                onChange={(e) => setMetaWebhookDomain(e.target.value)}
+                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-muted-foreground">Generated Callback URL Preview</Label>
+              <div className="flex gap-2">
+                <Input
+                  readOnly
+                  aria-label="Generated Callback URL Preview"
+                  value={metaCallbackPreview}
+                  className="bg-muted border-border text-muted-foreground font-mono text-xs"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Copy callback URL preview"
+                  onClick={() => {
+                    navigator.clipboard.writeText(metaCallbackPreview);
+                    toast.success('Callback URL preview copied');
+                  }}
+                  className="shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                >
+                  <Copy className="size-4" />
+                </Button>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleSaveMetaPreview()}
+              disabled={savingMetaPreview}
+            >
+              {savingMetaPreview ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null}
+              Save Meta Preview
+            </Button>
           </CardContent>
         </Card>
 

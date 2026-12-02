@@ -42,6 +42,13 @@ export interface AiConfig {
   monthlyRequestBudget: number | null
   maxContextMessages: number
   maxOutputTokens: number
+  // Multi-agent failover & SaaS guardrails (migration 064)
+  fallbackProvider?: AiProvider | null
+  fallbackModel?: string | null
+  fallbackBaseUrl?: string | null
+  fallbackApiKey?: string | null
+  blockedTerms?: string[]
+  companyProfile?: string | null
 }
 
 /** A single conversation turn in the shape both providers accept. */

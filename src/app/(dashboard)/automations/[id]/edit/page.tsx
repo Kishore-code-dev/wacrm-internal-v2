@@ -11,6 +11,8 @@ import {
   type BuilderInitial,
   type ServerStepNode,
 } from "@/components/automations/automation-builder"
+import { isLocalDataProvider } from "@/lib/data-provider"
+import { listLocalTableRows } from "@/lib/supabase/client"
 import type { AutomationTriggerType } from "@/types"
 
 export default function EditAutomationPage({
@@ -27,6 +29,37 @@ export default function EditAutomationPage({
   useEffect(() => {
     let cancelled = false
     async function load() {
+      if (isLocalDataProvider()) {
+        const localRows = await listLocalTableRows<Record<string, unknown>>("automations")
+        const localAuto = localRows.find((r) => String(r.id) === id)
+        if (localAuto) {
+          const storedSteps = Array.isArray(localAuto.steps)
+            ? (localAuto.steps as ServerStepNode[])
+            : Array.isArray(localAuto.actions)
+              ? (localAuto.actions as Array<Record<string, unknown>>).map((act, idx) => ({
+                  id: `step-${idx}`,
+                  step_type: String(act.type ?? "send_message"),
+                  step_config: Object.fromEntries(
+                    Object.entries(act).filter(([k]) => k !== "type"),
+                  ),
+                  branches: { yes: [], no: [] },
+                }))
+              : []
+          if (!cancelled) {
+            setInitial({
+              id: String(localAuto.id),
+              name: String(localAuto.name ?? ""),
+              description: String(localAuto.description ?? ""),
+              trigger_type: String(localAuto.trigger_type ?? "new_message_received") as AutomationTriggerType,
+              trigger_config: (localAuto.trigger_config as Record<string, unknown>) ?? {},
+              is_active: Boolean(localAuto.is_active),
+              steps: fromServerSteps(storedSteps),
+            })
+          }
+          return
+        }
+      }
+
       const res = await fetch(`/api/automations/${id}`)
       if (!res.ok) {
         if (!cancelled) setError(t("loadError", { status: res.status }))
@@ -48,7 +81,7 @@ export default function EditAutomationPage({
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, t])
 
   if (error) {
     return (
