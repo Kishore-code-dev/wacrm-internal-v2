@@ -102,6 +102,7 @@ const nextConfig: NextConfig = {
    * has no effect on a production build.
    */
   allowedDevOrigins: [
+    "127.0.0.1",
     "*.run.app",
     "*.ngrok-free.app",
     "*.ngrok.app",

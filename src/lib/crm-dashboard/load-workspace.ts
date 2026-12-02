@@ -18,6 +18,7 @@ import {
 } from "./data";
 
 export interface WorkspaceDashboardData {
+  serverNowMs: number;
   range: OverviewRange;
   overview: DashboardOverview | null;
   activities: ActivityItem[];
@@ -76,14 +77,14 @@ export async function loadWorkspaceDashboardData(
     supabase.from("automations").select("id, name, is_active, run_count"),
     supabase
       .from("lead_signals")
-      .select("id, score, intent, status, conversation_id, contact:contacts(name, primary_channel)")
+      .select("id, score, intent, status, recommended_action, conversation_id, contact:contacts(name, primary_channel)")
       .order("score", { ascending: false })
-      .limit(4),
+      .limit(5),
     supabase
       .from("notifications")
-      .select("id, title, body, read, created_at")
+      .select("id, title, body, read, read_at, conversation_id, contact_id, type, created_at")
       .order("created_at", { ascending: false })
-      .limit(5),
+      .limit(8),
     supabase
       .from("ai_configs")
       .select("model, is_active, auto_reply_enabled, api_key")
@@ -233,6 +234,7 @@ export async function loadWorkspaceDashboardData(
     score: number | null;
     intent: string | null;
     status: string | null;
+    recommended_action: string | null;
     conversation_id: string | null;
     contact:
       | { name: string | null; primary_channel: string | null }
@@ -250,6 +252,7 @@ export async function loadWorkspaceDashboardData(
       score: Number(sig.score ?? 0),
       intent: sig.intent || "inquiry",
       status: sig.status || "new",
+      recommendedAction: sig.recommended_action ?? null,
       conversationId: sig.conversation_id,
     };
   });
@@ -259,13 +262,21 @@ export async function loadWorkspaceDashboardData(
     title: string | null;
     body: string | null;
     read: boolean | null;
+    read_at: string | null;
+    conversation_id: string | null;
+    contact_id: string | null;
+    type: string | null;
     created_at: string;
   }>;
   const notifications: WorkspaceNotificationItem[] = rawNotifs.map((n) => ({
     id: n.id,
     title: n.title || "Notification",
     body: n.body || "",
-    read: Boolean(n.read),
+    read: Boolean(n.read || n.read_at),
+    readAt: n.read_at ?? null,
+    conversationId: n.conversation_id ?? null,
+    contactId: n.contact_id ?? null,
+    type: n.type || "conversation_assigned",
     createdAt: n.created_at,
   }));
 
@@ -314,6 +325,7 @@ export async function loadWorkspaceDashboardData(
     : null;
 
   return {
+    serverNowMs: Date.now(),
     range: selectedRange,
     overview: overviewData,
     activities,

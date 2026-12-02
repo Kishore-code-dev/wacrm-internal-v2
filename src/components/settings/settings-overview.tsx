@@ -16,7 +16,7 @@ import { SECTION_META, type SettingsSection } from './settings-sections';
 import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
 
-interface OverviewCounts {
+export interface OverviewCounts {
   members: number | null;
   pendingInvites: number | null;
   templates: number | null;
@@ -25,15 +25,19 @@ interface OverviewCounts {
   customFields: number | null;
 }
 
-interface WhatsAppStatus {
+export interface WhatsAppStatus {
   configured: boolean;
   connected: boolean;
 }
 
 export function SettingsOverview({
   onSelect,
+  initialCounts = null,
+  initialWhatsapp = null,
 }: {
   onSelect: (section: SettingsSection) => void;
+  initialCounts?: OverviewCounts | null;
+  initialWhatsapp?: WhatsAppStatus | null;
 }) {
   const { user, profile, accountId, accountRole, defaultCurrency, canManageMembers } =
     useAuth();
@@ -43,23 +47,24 @@ export function SettingsOverview({
   const tSections = useTranslations('Settings.sections');
   const tAppearance = useTranslations('Settings.appearance');
 
-  const [counts, setCounts] = useState<OverviewCounts | null>(null);
-  const [countsLoading, setCountsLoading] = useState(true);
+  const [counts, setCounts] = useState<OverviewCounts | null>(initialCounts);
+  const [countsLoading, setCountsLoading] = useState(!initialCounts);
   // WhatsApp status is tracked separately: its health check decrypts the
   // token and pings Meta, which is far slower than the cheap count
   // queries. Gating it independently keeps a slow/flaky Meta round-trip
   // from blanking the rest of the landing.
-  const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(null);
-  const [whatsappLoading, setWhatsappLoading] = useState(true);
+  const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(initialWhatsapp);
+  const [whatsappLoading, setWhatsappLoading] = useState(!initialWhatsapp);
 
   useEffect(() => {
     if (!user || !accountId) return;
+    if (initialCounts && initialWhatsapp) return;
     let cancelled = false;
     const supabase = createClient();
     const acctId = accountId;
 
     // Cheap counts — resolve fast, render immediately.
-    (async () => {
+    if (!initialCounts) (async () => {
       setCountsLoading(true);
       const [membersRes, invitesRes, templatesTotal, templatesPending, tagsRes, fieldsRes] =
         await Promise.allSettled([
@@ -117,7 +122,7 @@ export function SettingsOverview({
     })();
 
     // WhatsApp connection status — slower, independent.
-    (async () => {
+    if (!initialWhatsapp) (async () => {
       setWhatsappLoading(true);
       const [row, health] = await Promise.allSettled([
         supabase
@@ -138,7 +143,7 @@ export function SettingsOverview({
     return () => {
       cancelled = true;
     };
-  }, [user?.id, accountId, canManageMembers]);
+  }, [user?.id, accountId, canManageMembers, initialCounts, initialWhatsapp]);
 
   const displayName = profile?.full_name || profile?.email || t('yourAccount');
   const initial = (profile?.full_name || profile?.email || 'U').charAt(0).toUpperCase();

@@ -14,7 +14,23 @@ interface Turn {
   handoff?: boolean;
 }
 
-export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
+interface AiPlaygroundProps {
+  onGoToSetup?: () => void;
+  isConfigured?: boolean;
+  modelLabel?: string;
+}
+
+const SAMPLE_PROMPTS = [
+  "Can you connect WhatsApp, Instagram, and Facebook?",
+  "Share pricing plans and book a 15-minute demo",
+  "Transfer me to a human sales specialist",
+];
+
+export function AiPlayground({
+  onGoToSetup,
+  isConfigured = true,
+  modelLabel,
+}: AiPlaygroundProps) {
   const t = useTranslations('Agents.playground');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
@@ -25,8 +41,8 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [turns, sending]);
 
-  const send = async () => {
-    const text = input.trim();
+  const send = async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
     if (!text || sending) return;
 
     const next: Turn[] = [...turns, { role: 'user', content: text }];
@@ -84,13 +100,18 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   return (
     <div className="flex h-[60vh] min-h-[420px] flex-col rounded-xl border border-border bg-card">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Bot className="h-4 w-4 text-primary" />
           <span className="text-sm font-medium text-foreground">{t('title')}</span>
           <span className="text-xs text-muted-foreground">
             {t('subtitle')}
           </span>
+          {isConfigured && modelLabel && (
+            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-400">
+              Active: {modelLabel}
+            </span>
+          )}
         </div>
         <Button
           variant="ghost"
@@ -107,20 +128,35 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
         {turns.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground">
-            <Bot className="mb-2 h-8 w-8 text-muted-foreground/60" />
-            <p>{t('emptyTitle')}</p>
-            <p className="mt-1 text-xs">
+            <Bot className="mb-2 h-8 w-8 text-primary/70" />
+            <p className="font-medium text-foreground">{t('emptyTitle')}</p>
+            <p className="mt-1 max-w-md text-xs">
               {t('emptyDesc')}
             </p>
-            {onGoToSetup && (
-              <Button
-                variant="link"
-                size="sm"
-                onClick={onGoToSetup}
-                className="mt-1 h-auto p-0 text-xs"
-              >
-                {t('goToSetup')} <ArrowRight className="ml-1 h-3 w-3" />
-              </Button>
+            {isConfigured ? (
+              <div className="mt-4 flex max-w-lg flex-wrap items-center justify-center gap-2">
+                {SAMPLE_PROMPTS.map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => void send(sample)}
+                    className="rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              onGoToSetup && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={onGoToSetup}
+                  className="mt-2 h-auto p-0 text-xs"
+                >
+                  {t('goToSetup')} <ArrowRight className="ml-1 h-3 w-3" />
+                </Button>
+              )
             )}
           </div>
         )}
@@ -183,7 +219,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         />
         <Button
           size="sm"
-          onClick={send}
+          onClick={() => void send()}
           disabled={!input.trim() || sending}
           aria-label="Send playground message"
           className="h-9 w-9 shrink-0 p-0"

@@ -69,19 +69,34 @@ function InboxClientInner({ initialData }: InboxClientProps) {
       })
     : null;
 
+  const hasExplicitDeepLink = Boolean(
+    initialData?.initialConvId ||
+      initialData?.initialContactId ||
+      deepLinkConvId ||
+      deepLinkContactId
+  );
+  const initialDefaultConv =
+    initialMatchedConv ??
+    (!hasExplicitDeepLink && initialData?.conversations?.[0]
+      ? initialData.conversations[0]
+      : null);
+
   const [conversations, setConversations] = useState<Conversation[]>(
     initialData?.conversations ?? []
   );
   const [activeConversation, setActiveConversation] =
-    useState<Conversation | null>(initialMatchedConv);
+    useState<Conversation | null>(initialDefaultConv);
   const [activeContact, setActiveContact] = useState<Contact | null>(
-    initialMatchedConv?.contact ?? null
+    initialDefaultConv?.contact ?? null
   );
   const [messages, setMessages] = useState<Message[]>(
-    initialMatchedConv &&
-      initialData?.initialPreloadConvId === initialMatchedConv.id
+    initialDefaultConv &&
+      initialData?.initialPreloadConvId === initialDefaultConv.id
       ? initialData.initialMessages
       : []
+  );
+  const [mobileShowThread, setMobileShowThread] = useState<boolean>(
+    Boolean(initialMatchedConv || hasExplicitDeepLink)
   );
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     initialData ? initialData.whatsappConnected : null
@@ -140,7 +155,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const autoSelectedForDeepLinkRef = useRef<string | null>(
     initialMatchedConv ? initialMatchedConv.id : null
   );
-  const autoSelectedDesktopRef = useRef<boolean>(Boolean(initialMatchedConv));
+  const autoSelectedDesktopRef = useRef<boolean>(Boolean(initialDefaultConv));
   const hydratingConvIdsRef = useRef<Set<string>>(new Set());
   const openingContactIdRef = useRef<string | null>(null);
   const skipInitialWaCheckRef = useRef(Boolean(initialData));
@@ -394,9 +409,12 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   }, []);
 
   const activateConversation = useCallback(
-    (conv: Conversation, options?: { syncUrl?: boolean }) => {
+    (conv: Conversation, options?: { syncUrl?: boolean; mobileOpen?: boolean }) => {
       setActiveConversation(conv);
       setActiveContact(conv.contact ?? null);
+      if (options?.mobileOpen !== false) {
+        setMobileShowThread(true);
+      }
       const preloaded =
         initialData?.initialPreloadConvId === conv.id
           ? initialData.initialMessages
@@ -611,18 +629,20 @@ function InboxClientInner({ initialData }: InboxClientProps) {
 
   const handleSelectConversation = useCallback(
     (conv: Conversation) => {
+      setMobileShowThread(true);
       if (activeConversation?.id === conv.id) {
         if (deepLinkConvId !== conv.id) {
           router.replace(buildInboxThreadUrl(conv.id), { scroll: false });
         }
         return;
       }
-      activateConversation(conv, { syncUrl: true });
+      activateConversation(conv, { syncUrl: true, mobileOpen: true });
     },
     [activeConversation?.id, activateConversation, deepLinkConvId, router]
   );
 
   const handleCloseConversation = useCallback(() => {
+    setMobileShowThread(false);
     setActiveConversation(null);
     setActiveContact(null);
     setMessages([]);
@@ -773,7 +793,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
         <div
           className={cn(
             "flex h-full min-w-0 flex-1 lg:flex-none",
-            hasActiveConv ? "hidden lg:flex" : "flex"
+            hasActiveConv && mobileShowThread ? "hidden lg:flex" : "flex"
           )}
         >
           <ConversationList
@@ -793,7 +813,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
         <div
           className={cn(
             "flex h-full min-w-0 flex-1 lg:flex",
-            hasActiveConv ? "flex" : "hidden lg:flex"
+            hasActiveConv && mobileShowThread ? "flex" : "hidden lg:flex"
           )}
         >
           <MessageThread

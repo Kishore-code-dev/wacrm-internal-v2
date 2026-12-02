@@ -117,23 +117,30 @@ describe('Website WhatsApp widget helpers', () => {
   });
 
   it('handles POST /api/widget/message end-to-end and returns reply + lead + handoff URL', async () => {
-    const { POST } = await import('@/app/api/widget/message/route');
-    const req = new Request('http://localhost:3000/api/widget/message', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: 'Looking for pricing and demo for 20 team members',
-        visitorName: 'Alex Morgan',
-        visitorPhone: '+15553334455',
-      }),
-    });
-    const res = await POST(req);
-    const json = await res.json();
-    expect(res.status).toBe(200);
-    expect(typeof json.reply).toBe('string');
-    expect(json.reply.length).toBeGreaterThan(10);
-    expect(json.conversationId).toBeTruthy();
-    expect(json.contactId).toBeTruthy();
-    expect(json.whatsappHandoffUrl).toContain('https://wa.me/');
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://dummy.supabase.co';
+    try {
+      const { POST } = await import('@/app/api/widget/message/route');
+      const req = new Request('http://localhost:3000/api/widget/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Looking for pricing and demo for 20 team members',
+          visitorName: 'Alex Morgan',
+          visitorPhone: '+15553334455',
+        }),
+      });
+      const res = await POST(req);
+      const json = await res.json();
+      expect(res.status).toBe(200);
+      expect(typeof json.reply).toBe('string');
+      expect(json.reply.length).toBeGreaterThan(10);
+      expect(json.conversationId).toBeTruthy();
+      expect(json.contactId).toBeTruthy();
+      expect(json.whatsappHandoffUrl).toContain('https://wa.me/');
+    } finally {
+      if (prevUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    }
   });
 });

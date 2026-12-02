@@ -40,6 +40,7 @@ export interface WorkspaceLeadSignalItem {
   score: number;
   intent: string;
   status: string;
+  recommendedAction: string | null;
   conversationId: string | null;
 }
 
@@ -64,6 +65,10 @@ export interface WorkspaceNotificationItem {
   title: string;
   body: string;
   read: boolean;
+  readAt: string | null;
+  conversationId: string | null;
+  contactId: string | null;
+  type: string;
   createdAt: string;
 }
 
@@ -170,10 +175,13 @@ export function buildWorkspaceContactsCsv(
   return [header.join(","), ...rows].join("\n");
 }
 
-export function formatRelativeTimeShort(iso: string): string {
+export function formatRelativeTimeShort(
+  iso: string,
+  nowMs: number = Date.now()
+): string {
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return "Just now";
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
   if (diffSec < 60) return "Just now";
   const mins = Math.floor(diffSec / 60);
   if (mins < 60) return `${mins}m ago`;
