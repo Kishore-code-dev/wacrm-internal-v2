@@ -305,7 +305,8 @@ function DraggableDealCard({
         }
         listeners?.onKeyDown?.(e);
       }}
-      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
+      className="touch-pan-x touch-pan-y lg:touch-none"
+      style={{ opacity: isDragging ? 0.3 : 1 }}
     >
       <DealCard
         deal={deal}

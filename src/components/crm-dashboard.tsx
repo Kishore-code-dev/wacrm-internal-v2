@@ -653,7 +653,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         className="object-cover object-center"
       />
       {/* Scrim for guaranteed AA contrast across all glass cards */}
-      <div aria-hidden="true" className="absolute inset-0 bg-black/40" />
+      <div aria-hidden="true" className="absolute inset-0 bg-black/40 in-data-[mode=light]:bg-white/75" />
 
       {/* Mobile slide-over navigation drawer */}
       {mobileNavOpen && (

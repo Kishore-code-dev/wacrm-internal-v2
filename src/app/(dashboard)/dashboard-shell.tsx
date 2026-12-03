@@ -70,7 +70,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         referrerPolicy="no-referrer"
         className="object-cover object-center"
       />
-      <div aria-hidden="true" className="absolute inset-0 bg-black/40" />
+      <div aria-hidden="true" className="absolute inset-0 bg-black/40 in-data-[mode=light]:bg-white/75" />
 
       <PresenceHeartbeat />
       <BrowserNotificationsListener />
@@ -81,7 +81,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           desktopOpen={desktopSidebarOpen}
           onClose={closeMobileSidebar}
         />
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/20 bg-white/[0.07] shadow-2xl backdrop-blur-xl">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/20 bg-white/[0.07] shadow-2xl backdrop-blur-xl in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/70">
           <Header
             onToggleSidebar={handleToggleSidebar}
             sidebarOpen={desktopSidebarOpen}
