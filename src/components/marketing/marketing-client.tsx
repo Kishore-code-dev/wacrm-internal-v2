@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ChannelRoiPanel } from './channel-roi-panel';
 import {
   Dialog,
   DialogContent,
@@ -425,6 +426,8 @@ function MarketingClientInner() {
               </CardContent>
             </Card>
           </div>
+
+          <ChannelRoiPanel campaigns={campaigns} />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card>

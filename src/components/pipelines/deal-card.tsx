@@ -8,7 +8,9 @@ import { useLocale, useTranslations } from "next-intl";
 interface DealCardProps {
   deal: Deal;
   stage: PipelineStage | null;
+  allStages?: PipelineStage[];
   onEdit: (deal: Deal) => void;
+  onMoveStage?: (dealId: string, newStageId: string) => void;
   isOverlay?: boolean;
 }
 
@@ -26,7 +28,7 @@ function initials(name?: string, fallback?: string) {
   return source.charAt(0).toUpperCase();
 }
 
-export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
+export function DealCard({ deal, stage, allStages, onEdit, onMoveStage, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const locale = useLocale();
   const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
@@ -91,6 +93,23 @@ export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
           </span>
         )}
       </div>
+
+      {!isOverlay && onMoveStage && allStages && allStages.length > 1 && (
+        <select
+          aria-label="Move deal to stage"
+          value={stage?.id ?? ""}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onChange={(e) => onMoveStage(deal.id, e.target.value)}
+          className="mt-2 w-full rounded-md border border-border/50 bg-background/60 px-2 py-1 text-[11px] text-foreground lg:hidden"
+        >
+          {allStages.map((st) => (
+            <option key={st.id} value={st.id}>
+              {st.name}
+            </option>
+          ))}
+        </select>
+      )}
 
       {assigneeLabel && (
         <div className="mt-2 flex items-center justify-end">
