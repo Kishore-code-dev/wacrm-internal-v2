@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { AsyncErrorBanner } from '@/components/ui/async-state';
 import {
   Dialog,
   DialogContent,
@@ -58,6 +59,7 @@ function TasksClientInner() {
   const [members, setMembers] = useState<AccountMember[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -80,6 +82,7 @@ function TasksClientInner() {
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const apiView = view === 'calendar' ? 'all' : view;
       const [tasksRes, memRes, contactsRes] = await Promise.all([
@@ -87,17 +90,21 @@ function TasksClientInner() {
         fetch('/api/account/members'),
         supabase.from('contacts').select('id, name, phone').order('name').limit(100),
       ]);
-      if (tasksRes.ok) {
-        const json = await tasksRes.json().catch(() => ({}));
-        setTasks((json.data as CrmTask[]) ?? []);
+      if (!tasksRes.ok) {
+        const errJson = await tasksRes.json().catch(() => ({}));
+        throw new Error(errJson.error || `Failed to load tasks (${tasksRes.status})`);
       }
+      const json = await tasksRes.json().catch(() => ({}));
+      setTasks((json.data as CrmTask[]) ?? []);
       if (memRes.ok) {
-        const json = await memRes.json().catch(() => ({}));
-        setMembers((json.members as AccountMember[]) ?? []);
+        const memJson = await memRes.json().catch(() => ({}));
+        setMembers((memJson.members as AccountMember[]) ?? []);
       }
       if (contactsRes.data) {
         setContacts(contactsRes.data as Contact[]);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load tasks');
     } finally {
       setLoading(false);
     }
@@ -271,9 +278,9 @@ function TasksClientInner() {
               className={cn(
                 'text-[10px] capitalize',
                 task.priority === 'urgent'
-                  ? 'border-red-500/40 bg-red-500/10 text-red-400'
+                  ? 'border-red-500/40 bg-red-500/10 text-red-400 in-data-[mode=light]:text-red-700'
                   : task.priority === 'high'
-                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 in-data-[mode=light]:text-amber-700'
                     : 'border-border text-muted-foreground'
               )}
             >
@@ -283,12 +290,12 @@ function TasksClientInner() {
               {task.status}
             </Badge>
             {task.escalated && (
-              <Badge variant="outline" className="text-[10px] border-red-500/40 text-red-400">
+              <Badge variant="outline" className="text-[10px] border-red-500/40 text-red-400 in-data-[mode=light]:text-red-700">
                 Escalated
               </Badge>
             )}
             {isOverdue && (
-              <span className="text-[11px] font-medium text-red-400">Overdue</span>
+              <span className="text-[11px] font-medium text-red-400 in-data-[mode=light]:text-red-600">Overdue</span>
             )}
           </div>
           {task.description && (
@@ -328,7 +335,7 @@ function TasksClientInner() {
                 variant="outline"
                 disabled={busyId === task.id}
                 onClick={() => void handleAction(task.id, 'complete')}
-                className="h-7 text-xs border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                className="h-7 text-xs border-emerald-500/30 text-emerald-400 in-data-[mode=light]:text-emerald-700 hover:bg-emerald-500/10"
               >
                 <CheckCircle2 className="size-3 mr-1" /> Complete
               </Button>
@@ -406,7 +413,7 @@ function TasksClientInner() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={view} onValueChange={(v) => setView(v as typeof view)}>
-          <TabsList>
+          <TabsList className="flex-wrap h-auto">
             <TabsTrigger value="all">All Tasks</TabsTrigger>
             <TabsTrigger value="mine">My Tasks</TabsTrigger>
             <TabsTrigger value="overdue">Overdue</TabsTrigger>
@@ -414,21 +421,21 @@ function TasksClientInner() {
           </TabsList>
         </Tabs>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-60">
+        <div className="flex w-full sm:w-auto flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-60">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tasks..."
-              className="pl-8 h-9 bg-white/[0.07] border-white/15"
+              className="pl-8 h-9 bg-muted/50 border-border"
             />
           </div>
           <select
             aria-label="Filter by priority"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-9 rounded-lg border border-white/15 bg-white/[0.07] px-3 text-sm text-foreground"
+            className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
           >
             <option value="all">All Priorities</option>
             <option value="urgent">Urgent</option>
@@ -438,6 +445,8 @@ function TasksClientInner() {
           </select>
         </div>
       </div>
+
+      {error && <AsyncErrorBanner message={error} onRetry={() => void loadTasks()} />}
 
       {loading ? (
         <div className="py-12 flex items-center justify-center gap-2 text-sm text-muted-foreground">

@@ -165,20 +165,20 @@ export function AiThreadBanner({
         )
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/50 px-3 py-1.5 text-xs sm:px-4">
         {leadAnalysis ? (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 in-data-[mode=light]:text-emerald-700 tabular-nums">
               <Target className="h-3 w-3" />
               {leadAnalysis.score}/100 · {leadAnalysis.intent} · {leadAnalysis.urgency}
             </span>
-            <span className="min-w-0 flex-1 truncate text-white/80" title={leadAnalysis.summary}>
+            <span className="min-w-0 flex-1 truncate text-foreground" title={leadAnalysis.summary}>
               {leadAnalysis.summary}
             </span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 text-white/70">
-            <Target className="h-3.5 w-3.5 text-emerald-300" />
+          <div className="flex items-center gap-1.5 text-muted-foreground">
+            <Target className="h-3.5 w-3.5 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
             <span>AI Lead Intelligence ready for this conversation</span>
           </div>
         )}
@@ -188,7 +188,7 @@ export function AiThreadBanner({
             <button
               type="button"
               onClick={() => onApplySuggestedReply(leadAnalysis.suggestedReply)}
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/30"
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-100 in-data-[mode=light]:text-emerald-800 hover:bg-emerald-500/30"
             >
               <ArrowDownLeft className="h-3 w-3" />
               Use suggested reply

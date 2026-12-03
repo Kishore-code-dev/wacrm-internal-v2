@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from 'vitest';
 import assert from "node:assert/strict";
 import { handleDummySupabaseRequest, resetDummyState } from "./dummy-store";
 import { encrypt, decrypt } from "@/lib/whatsapp/encryption";

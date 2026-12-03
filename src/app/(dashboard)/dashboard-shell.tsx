@@ -37,10 +37,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="relative flex h-screen items-center justify-center bg-[#090d16] text-white">
+      <div className="relative flex h-screen items-center justify-center bg-[#090d16] text-white in-data-[mode=light]:bg-background in-data-[mode=light]:text-foreground">
         <div className="flex flex-col items-center gap-3">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
-          <p className="text-sm text-white/75">{t("loading")}</p>
+          <p className="text-sm text-white/75 in-data-[mode=light]:text-muted-foreground">{t("loading")}</p>
         </div>
       </div>
     );
@@ -49,7 +49,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   if (!user) return null;
 
   return (
-    <div className="relative flex h-screen overflow-hidden font-sans text-white">
+    <div className="relative flex h-screen overflow-hidden font-sans text-foreground">
       {/* Fallback atmospheric mesh gradient matching / */}
       <div
         aria-hidden="true"
@@ -86,7 +86,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             onToggleSidebar={handleToggleSidebar}
             sidebarOpen={desktopSidebarOpen}
           />
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
             <AccountAccessAlert />
             {children}
           </main>

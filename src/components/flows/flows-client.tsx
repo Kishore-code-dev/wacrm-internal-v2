@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -36,6 +36,7 @@ import {
 } from "@/lib/data-provider/local-modules";
 import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from "@/lib/supabase/dummy-store";
 import { Button } from "@/components/ui/button";
+import { AsyncErrorBanner } from "@/components/ui/async-state";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
   Dialog,
@@ -72,7 +73,8 @@ const STATUS_LABELS = (
 
 const STATUS_COLORS: Record<FlowRow["status"], string> = {
   draft: "border-border bg-muted text-muted-foreground",
-  active: "border-emerald-600/40 bg-emerald-500/10 text-emerald-300",
+  active:
+    "border-emerald-600/40 bg-emerald-500/10 text-emerald-300 in-data-[mode=light]:text-emerald-700",
   archived: "border-border bg-muted/50 text-muted-foreground",
 };
 
@@ -108,6 +110,7 @@ export function FlowsClient({
   const tGate = useTranslations("GatedButton");
   const [flows, setFlows] = useState<FlowRow[]>(initialFlows);
   const [loading, setLoading] = useState(!initialLoaded);
+  const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -120,57 +123,59 @@ export function FlowsClient({
   const [simRunningId, setSimRunningId] = useState<string | null>(null);
   const skipInitialFetchRef = useRef(initialLoaded && !isLocalDataProvider());
 
+  const loadFlows = useCallback(async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      if (isLocalDataProvider()) {
+        const [localFlows, tmplRes] = await Promise.all([
+          listLocalTableRows<FlowRow>("flows"),
+          fetch("/api/flows/templates").catch(() => null),
+        ]);
+        localFlows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+        setFlows(localFlows);
+        if (tmplRes?.ok) {
+          const tmplJson = (await tmplRes.json()) as { templates: TemplateSummary[] };
+          setTemplates(tmplJson.templates ?? []);
+        }
+        return;
+      }
+
+      const [flowsRes, tmplRes] = await Promise.all([
+        fetch("/api/flows"),
+        fetch("/api/flows/templates"),
+      ]);
+      if (!flowsRes.ok) {
+        throw new Error(`Failed to load flows: ${flowsRes.status}`);
+      }
+      const flowsJson = (await flowsRes.json()) as { flows: FlowRow[] };
+      setFlows(flowsJson.flows ?? []);
+      if (tmplRes.ok) {
+        const tmplJson = (await tmplRes.json()) as {
+          templates: TemplateSummary[];
+        };
+        setTemplates(tmplJson.templates ?? []);
+      }
+    } catch (err) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : t("loadError");
+      setError(msg);
+      toast.error(t("loadError"));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
   useEffect(() => {
     if (skipInitialFetchRef.current) {
       skipInitialFetchRef.current = false;
       return;
     }
-
-    let cancelled = false;
-    (async () => {
-      try {
-        if (isLocalDataProvider()) {
-          const [localFlows, tmplRes] = await Promise.all([
-            listLocalTableRows<FlowRow>("flows"),
-            fetch("/api/flows/templates").catch(() => null),
-          ]);
-          localFlows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-          if (!cancelled) setFlows(localFlows);
-          if (tmplRes?.ok) {
-            const tmplJson = (await tmplRes.json()) as { templates: TemplateSummary[] };
-            if (!cancelled) setTemplates(tmplJson.templates ?? []);
-          }
-          return;
-        }
-
-        const [flowsRes, tmplRes] = await Promise.all([
-          fetch("/api/flows"),
-          fetch("/api/flows/templates"),
-        ]);
-        if (!flowsRes.ok) {
-          throw new Error(`Failed to load flows: ${flowsRes.status}`);
-        }
-        const flowsJson = (await flowsRes.json()) as { flows: FlowRow[] };
-        if (!cancelled) setFlows(flowsJson.flows ?? []);
-        if (tmplRes.ok) {
-          const tmplJson = (await tmplRes.json()) as {
-            templates: TemplateSummary[];
-          };
-          if (!cancelled) setTemplates(tmplJson.templates ?? []);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error(err);
-          toast.error(t("loadError"));
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
+    const timer = window.setTimeout(() => {
+      void loadFlows();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadFlows]);
 
   async function handleCreate() {
     if (!newName.trim()) return;
@@ -333,16 +338,16 @@ export function FlowsClient({
   });
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-1 sm:p-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold text-foreground">{t("title")}</h1>
-            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300 in-data-[mode=light]:text-amber-700">
               {t("beta")}
             </span>
             {isLocalDataProvider() && (
-              <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-300">
+              <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-[11px] text-amber-300 in-data-[mode=light]:text-amber-700">
                 Simulated Local Mode
               </Badge>
             )}
@@ -361,9 +366,11 @@ export function FlowsClient({
         </GatedButton>
       </header>
 
+      {error && <AsyncErrorBanner message={error} onRetry={() => void loadFlows()} />}
+
       {!loading && flows.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative min-w-[220px] flex-1 max-w-sm">
+          <div className="relative w-full sm:min-w-[220px] sm:flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
@@ -372,7 +379,7 @@ export function FlowsClient({
               className="pl-9 bg-muted/60"
             />
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1">
             {(["all", "active", "draft", "archived"] as const).map((tab) => (
               <button
                 key={tab}
@@ -397,11 +404,11 @@ export function FlowsClient({
           {Array.from({ length: 3 }).map((_, idx) => (
             <div
               key={idx}
-              className="rounded-2xl border border-white/15 bg-white/[0.06] p-4 space-y-3"
+              className="rounded-2xl border border-border bg-card p-4 space-y-3"
             >
-              <div className="h-4 w-36 animate-pulse rounded bg-white/10" />
-              <div className="h-3 w-full animate-pulse rounded bg-white/10" />
-              <div className="h-3 w-24 animate-pulse rounded bg-white/10" />
+              <div className="h-4 w-36 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-full animate-pulse rounded bg-muted" />
+              <div className="h-3 w-24 animate-pulse rounded bg-muted" />
             </div>
           ))}
         </div>
@@ -687,7 +694,7 @@ function FlowCard({
           variant="ghost"
           size="sm"
           onClick={onDelete}
-          className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          className="text-red-400 in-data-[mode=light]:text-red-600 hover:bg-red-500/10 hover:text-red-300 in-data-[mode=light]:hover:text-red-700"
         >
           <Trash2 className="h-3.5 w-3.5" />
           {t("delete")}

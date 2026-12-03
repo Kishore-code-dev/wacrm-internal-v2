@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { GlobalSearchTrigger } from "@/components/layout/global-search";
+import { ModeToggle } from "@/components/layout/mode-toggle";
 import { ACCOUNT_ROLES } from "@/lib/auth/roles";
 import {
   Bell,
@@ -90,7 +91,7 @@ export function Header({
     "U";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/15 bg-white/[0.06] px-4 lg:px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/15 bg-white/[0.06] px-3 sm:gap-3 sm:px-4 lg:px-6 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75">
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
@@ -98,38 +99,40 @@ export function Header({
           aria-label={t("openMenu")}
           aria-expanded={sidebarOpen}
           title={t("openMenu")}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white/90 transition-colors hover:bg-white/20"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white/90 transition-colors hover:bg-white/20 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
         >
           <Menu className="h-5 w-5" />
         </button>
-        <h1 className="truncate text-base font-semibold tracking-tight text-white sm:text-lg">
+        <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
           {t(titleKey as string)}
         </h1>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <GlobalSearchTrigger />
 
         <Link
           href="/priorities"
-          className="hidden h-9 items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/15 px-3 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/25 md:inline-flex"
+          className="hidden h-9 items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/15 px-3 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/25 md:inline-flex in-data-[mode=light]:border-amber-600/30 in-data-[mode=light]:bg-amber-500/10 in-data-[mode=light]:text-amber-800 in-data-[mode=light]:hover:bg-amber-500/20"
         >
-          <Flame className="h-3.5 w-3.5 text-amber-300" />
+          <Flame className="h-3.5 w-3.5 text-amber-300 in-data-[mode=light]:text-amber-600" />
           Priorities
         </Link>
 
         <Link
           href="/"
-          className="hidden h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white/90 transition-colors hover:bg-white/20 sm:inline-flex"
+          className="hidden h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white/90 transition-colors hover:bg-white/20 sm:inline-flex in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
         >
-          <LayoutDashboard className="h-3.5 w-3.5 text-emerald-300" />
+          <LayoutDashboard className="h-3.5 w-3.5 text-emerald-300 in-data-[mode=light]:text-emerald-600" />
           Overview
         </Link>
+
+        <ModeToggle className="h-9 w-9 rounded-xl border border-white/20 bg-white/10 text-white/90 hover:bg-white/20 hover:text-white in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10" />
 
         <Link
           href="/notifications"
           aria-label={t("notifications")}
-          className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white/90 transition-colors hover:bg-white/20"
+          className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white/90 transition-colors hover:bg-white/20 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
         >
           <Bell className="h-4 w-4" />
           {unreadNotifications > 0 && (
@@ -141,7 +144,7 @@ export function Header({
 
         <DropdownMenu>
           <DropdownMenuTrigger
-            className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-1.5 py-1 transition-colors hover:bg-white/20 focus:outline-none sm:gap-2.5 sm:pr-3"
+            className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-1.5 py-1 transition-colors hover:bg-white/20 focus:outline-none sm:gap-2.5 sm:pr-3 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:hover:bg-black/10"
             aria-label={t("openAccountMenu")}
           >
             <Avatar className="size-7">
@@ -151,30 +154,30 @@ export function Header({
                   alt={profile.full_name ?? t("defaultAvatar")}
                 />
               ) : null}
-              <AvatarFallback className="bg-emerald-500/20 text-xs font-semibold text-emerald-200">
+              <AvatarFallback className="bg-emerald-500/20 text-xs font-semibold text-emerald-200 in-data-[mode=light]:text-emerald-700">
                 {initial}
               </AvatarFallback>
             </Avatar>
-            <span className="hidden text-xs font-medium text-white sm:inline">
+            <span className="hidden text-xs font-medium text-foreground sm:inline">
               {profile?.full_name ?? t("defaultUser")}
             </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
             sideOffset={6}
-            className="min-w-56 border-white/20 bg-slate-950/95 text-white"
+            className="min-w-56 border-border bg-popover text-popover-foreground"
           >
             <div className="px-2 py-1.5">
-              <p className="truncate text-sm font-medium text-white">
+              <p className="truncate text-sm font-medium text-popover-foreground">
                 {profile?.full_name ?? t("defaultUser")}
               </p>
-              <p className="truncate text-xs text-white/65">
+              <p className="truncate text-xs text-muted-foreground">
                 {profile?.email ?? ""} · Role: {accountRole ?? "owner"}
               </p>
             </div>
-            <DropdownMenuSeparator className="bg-white/15" />
+            <DropdownMenuSeparator className="bg-border" />
             <div className="px-2 py-1">
-              <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+              <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <Shield className="h-3 w-3" /> Role Preview (Local)
               </p>
               <div className="grid grid-cols-2 gap-1">
@@ -188,8 +191,8 @@ export function Header({
                     }}
                     className={`rounded-lg px-2 py-1 text-left text-[11px] font-medium capitalize transition-colors ${
                       accountRole === r
-                        ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
-                        : "bg-white/5 text-white/75 hover:bg-white/15"
+                        ? "border border-primary/40 bg-primary-soft text-primary"
+                        : "bg-muted/60 text-popover-foreground/80 hover:bg-muted"
                     }`}
                   >
                     {r}
@@ -197,12 +200,12 @@ export function Header({
                 ))}
               </div>
             </div>
-            <DropdownMenuSeparator className="bg-white/15" />
+            <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem
               render={
                 <Link
                   href="/settings?tab=profile"
-                  className="text-white focus:bg-white/10 focus:text-white"
+                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                 />
               }
             >
@@ -213,17 +216,17 @@ export function Header({
               render={
                 <Link
                   href="/settings?tab=whatsapp"
-                  className="text-white focus:bg-white/10 focus:text-white"
+                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                 />
               }
             >
               <SettingsIcon className="size-4" />
               {t("menuSettings")}
             </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-white/15" />
+            <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem
               onClick={signOut}
-              className="text-white focus:bg-white/10 focus:text-white"
+              className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
             >
               <LogOut className="size-4" />
               {t("menuSignOut")}

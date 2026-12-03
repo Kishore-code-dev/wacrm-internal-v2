@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AsyncErrorBanner } from "@/components/ui/async-state";
 import {
   Card,
   CardContent,
@@ -82,17 +83,24 @@ export interface WidgetClientProps {
   initialLoaded?: boolean;
 }
 
+const emptySubscribe = () => () => {};
+
 export function WidgetClient({
   initialConfig,
   initialLoaded = false,
 }: WidgetClientProps) {
   const startConfig = initialConfig ?? FALLBACK_CONFIG;
   const [loading, setLoading] = useState(!initialLoaded);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [widgetOpen, setWidgetOpen] = useState(true);
   const [sending, setSending] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
-  const [origin, setOrigin] = useState("http://localhost:3000");
+  const origin = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.origin,
+    () => "http://localhost:3000",
+  );
 
   const [config, setConfig] = useState<WidgetConfig>(startConfig);
   const [quickRepliesDraft, setQuickRepliesDraft] = useState(
@@ -108,11 +116,7 @@ export function WidgetClient({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const turnSeqRef = useRef(0);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
-  }, []);
+  // origin synced via useSyncExternalStore
 
   useEffect(() => {
     const el = chatScrollRef.current;
@@ -125,28 +129,35 @@ export function WidgetClient({
     [origin, config.widgetKey],
   );
 
+  const loadConfig = useCallback(async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/widget/config", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || "Could not load website widget settings");
+      }
+      if (json.data) {
+        setConfig(json.data as WidgetConfig);
+        setQuickRepliesDraft((json.data.quickReplies ?? []).join(", "));
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not load website widget settings";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (initialLoaded) return;
-    let active = true;
-    fetch("/api/widget/config", { cache: "no-store" })
-      .then((res) => res.json().then((json) => ({ ok: res.ok, json })))
-      .then(({ ok, json }) => {
-        if (!active) return;
-        if (ok && json.data) {
-          setConfig(json.data as WidgetConfig);
-          setQuickRepliesDraft((json.data.quickReplies ?? []).join(", "));
-        }
-      })
-      .catch(() => {
-        if (active) toast.error("Could not load website widget settings");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [initialLoaded]);
+    const timer = window.setTimeout(() => {
+      void loadConfig();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialLoaded, loadConfig]);
 
   async function handleSaveConfig() {
     setSaving(true);
@@ -311,6 +322,8 @@ export function WidgetClient({
           Embed a floating WhatsApp icon on your website that answers visitor queries automatically with free-tier Gemini AI, scores intent, and pushes qualified leads straight into Inbox and Pipelines.
         </p>
       </div>
+
+      {error && <AsyncErrorBanner message={error} onRetry={() => void loadConfig()} />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: Widget Config & 1-Line Embed Snippet */}

@@ -145,71 +145,71 @@ export function AfterSalesClient() {
             label: "Open Service & Complaints",
             value: String(summary.openTickets),
             hint: `${summary.complaints} active complaint(s)`,
-            accent: "text-rose-300",
+            accent: "text-rose-300 in-data-[mode=light]:text-rose-700",
           },
           {
             label: "Warranties Expiring (30d)",
             value: String(summary.expiringWarranties),
             hint: "Eligible for renewal / upgrade",
-            accent: "text-amber-300",
+            accent: "text-amber-300 in-data-[mode=light]:text-amber-700",
           },
           {
             label: "Customer CSAT",
             value: summary.avgCsat !== null ? `${summary.avgCsat} / 5` : "—",
             hint: "Average resolved satisfaction",
-            accent: "text-emerald-300",
+            accent: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
           },
           {
             label: "Covered Asset Value",
             value: `$${Number(summary.totalPurchaseValueUsd).toLocaleString()}`,
             hint: "Active post-purchase accounts",
-            accent: "text-sky-300",
+            accent: "text-sky-300 in-data-[mode=light]:text-sky-700",
           },
         ].map((kpi) => (
           <Card
             key={kpi.label}
-            className="rounded-2xl border border-white/20 bg-white/[0.07] p-4 text-white backdrop-blur-xl shadow-none"
+            className="rounded-2xl border border-border bg-card p-4 text-foreground backdrop-blur-xl shadow-none"
           >
             <CardContent className="p-0">
-              <p className="text-xs text-white/65">{kpi.label}</p>
+              <p className="text-xs text-muted-foreground">{kpi.label}</p>
               <p className={`mt-1 text-2xl font-bold tabular-nums ${kpi.accent}`}>{kpi.value}</p>
-              <p className="mt-0.5 text-[11px] text-white/60">{kpi.hint}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{kpi.hint}</p>
             </CardContent>
           </Card>
         ))}
       </div>
 
       {/* Header Toolbar */}
-      <Card className="rounded-3xl border border-white/20 bg-white/[0.07] p-5 text-white backdrop-blur-xl shadow-none">
+      <Card className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none">
         <CardContent className="p-0 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-rose-400/35 bg-rose-500/20">
-              <HeartHandshake className="h-5 w-5 text-rose-300" />
+              <HeartHandshake className="h-5 w-5 text-rose-300 in-data-[mode=light]:text-rose-600" />
             </div>
             <div>
               <h1 className="text-lg font-bold">Customer Success &amp; After-Sales</h1>
-              <p className="text-xs text-white/65">
+              <p className="text-xs text-muted-foreground">
                 Purchases, warranties, maintenance schedules, complaints, renewals, and replacement upgrades
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5">
             {!canEdit && <RoleRestrictedNotice actionLabel="Updating after-sales cases" />}
-            <div className="relative w-48">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+            <div className="relative w-full sm:w-48">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search case, customer..."
-                className="h-9 rounded-xl border-white/20 bg-white/5 pl-9 text-sm text-white placeholder:text-white/50"
+                className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
             <select
               aria-label="Filter record type"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="all">All Case Types</option>
               <option value="complaint">Complaint</option>
@@ -224,7 +224,7 @@ export function AfterSalesClient() {
               aria-label="Filter status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="all">All Statuses</option>
               <option value="open">Open</option>
@@ -237,7 +237,7 @@ export function AfterSalesClient() {
               <Button
                 type="button"
                 onClick={() => setShowAdd((p) => !p)}
-                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
+                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-foreground hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
               >
                 <Plus className="mr-1.5 h-4 w-4" />
                 Log Case
@@ -249,13 +249,13 @@ export function AfterSalesClient() {
         {showAdd && canEdit && (
           <form
             onSubmit={handleCreateRecord}
-            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-t border-white/15 pt-4"
+            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-t border-border pt-4"
           >
             <select
               required
               value={newContactId}
               onChange={(e) => setNewContactId(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/90 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="">Select customer *</option>
               {contacts.map((c) => (
@@ -269,12 +269,12 @@ export function AfterSalesClient() {
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Case title *"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white lg:col-span-2"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground lg:col-span-2"
             />
             <select
               value={newType}
               onChange={(e) => setNewType(e.target.value as AfterSalesType)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/90 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="service_request">Service Request</option>
               <option value="complaint">Complaint</option>
@@ -288,7 +288,7 @@ export function AfterSalesClient() {
               <select
                 value={newPriority}
                 onChange={(e) => setNewPriority(e.target.value)}
-                className="h-9 rounded-xl border border-white/20 bg-slate-900/90 px-2 text-xs text-white"
+                className="h-9 rounded-xl border border-border bg-card px-2 text-xs text-foreground"
               >
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
@@ -325,46 +325,46 @@ export function AfterSalesClient() {
             return (
               <Card
                 key={rec.id}
-                className="rounded-3xl border border-white/20 bg-white/[0.08] p-5 text-white backdrop-blur-xl shadow-none"
+                className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none"
               >
                 <CardContent className="p-0 flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold capitalize">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-semibold capitalize">
                         {rec.record_type === "complaint" ? (
-                          <AlertTriangle className="h-3 w-3 text-rose-300" />
+                          <AlertTriangle className="h-3 w-3 text-rose-400 in-data-[mode=light]:text-rose-600" />
                         ) : (
-                          <ShieldAlert className="h-3 w-3 text-amber-300" />
+                          <ShieldAlert className="h-3 w-3 text-amber-400 in-data-[mode=light]:text-amber-600" />
                         )}
                         {rec.record_type.replace("_", " ")}
                       </span>
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
                           isResolved
-                            ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                            ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200 in-data-[mode=light]:text-emerald-700"
                             : rec.priority === "urgent" || rec.priority === "high"
-                              ? "border-rose-400/35 bg-rose-500/15 text-rose-200"
-                              : "border-amber-400/35 bg-amber-500/15 text-amber-200"
+                              ? "border-rose-400/35 bg-rose-500/15 text-rose-200 in-data-[mode=light]:text-rose-700"
+                              : "border-amber-400/35 bg-amber-500/15 text-amber-200 in-data-[mode=light]:text-amber-700"
                         }`}
                       >
                         {rec.status.replace("_", " ")} · {rec.priority}
                       </span>
                       {typeof rec.csat_score === "number" && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 tabular-nums">
-                          <Star className="h-3.5 w-3.5 fill-amber-300" />
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 in-data-[mode=light]:text-amber-700 tabular-nums">
+                          <Star className="h-3.5 w-3.5 fill-current" />
                           CSAT {rec.csat_score}/5
                         </span>
                       )}
                     </div>
 
-                    <h2 className="text-base font-bold text-white">{rec.title}</h2>
-                    {rec.description && <p className="text-xs text-white/75">{rec.description}</p>}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/65">
+                    <h2 className="text-base font-bold text-foreground">{rec.title}</h2>
+                    {rec.description && <p className="text-xs text-muted-foreground">{rec.description}</p>}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>
                         Customer:{" "}
                         <Link
                           href={`/contacts?contactId=${encodeURIComponent(rec.contact_id)}`}
-                          className="text-emerald-300 hover:underline font-semibold"
+                          className="text-emerald-300 in-data-[mode=light]:text-emerald-700 hover:underline font-semibold"
                         >
                           {rec.contact?.name || rec.contact_id}
                         </Link>
@@ -399,7 +399,7 @@ export function AfterSalesClient() {
                         variant="outline"
                         disabled={isBusy}
                         onClick={() => void handleAction(rec, "renew_warranty")}
-                        className="h-8 rounded-xl border-white/25 bg-white/10 text-xs text-white hover:bg-white/20 whitespace-nowrap"
+                        className="h-8 rounded-xl border-border bg-muted/50 text-xs text-foreground hover:bg-muted whitespace-nowrap"
                       >
                         <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
                         Renew Warranty
@@ -412,7 +412,7 @@ export function AfterSalesClient() {
                         variant="outline"
                         disabled={isBusy}
                         onClick={() => void handleAction(rec, "create_replacement_requirement")}
-                        className="h-8 rounded-xl border-amber-400/35 bg-amber-500/15 text-xs text-amber-200 hover:bg-amber-500/25 whitespace-nowrap"
+                        className="h-8 rounded-xl border-amber-400/35 bg-amber-500/15 text-xs text-amber-200 in-data-[mode=light]:text-amber-700 hover:bg-amber-500/25 whitespace-nowrap"
                       >
                         <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                         Create Upgrade Requirement
@@ -421,7 +421,7 @@ export function AfterSalesClient() {
                     {rec.conversation_id && (
                       <Link
                         href={`/inbox?c=${encodeURIComponent(rec.conversation_id)}`}
-                        className="inline-flex h-8 items-center rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs text-white hover:bg-white/20 whitespace-nowrap"
+                        className="inline-flex h-8 items-center rounded-xl border border-border bg-muted/50 px-2.5 text-xs text-foreground hover:bg-muted whitespace-nowrap"
                       >
                         Inbox
                       </Link>

@@ -50,22 +50,26 @@ const ROLE_CHIP: Record<
   owner: {
     icon: Crown,
     labelKey: "roleOwner",
-    className: "border-amber-400/40 bg-amber-500/15 text-amber-200",
+    className:
+      "border-amber-400/40 bg-amber-500/15 text-amber-200 in-data-[mode=light]:border-amber-600/30 in-data-[mode=light]:text-amber-800",
   },
   admin: {
     icon: Shield,
     labelKey: "roleAdmin",
-    className: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
+    className:
+      "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 in-data-[mode=light]:border-emerald-600/30 in-data-[mode=light]:text-emerald-800",
   },
   agent: {
     icon: UserCog,
     labelKey: "roleAgent",
-    className: "border-white/25 bg-white/10 text-white/90",
+    className:
+      "border-white/25 bg-white/10 text-white/90 in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground",
   },
   viewer: {
     icon: User,
     labelKey: "roleViewer",
-    className: "border-white/20 bg-white/5 text-white/70",
+    className:
+      "border-white/20 bg-white/5 text-white/70 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-muted-foreground",
   },
 };
 
@@ -158,7 +162,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
     if (visibleItems.length === 0) return null;
     return (
       <div className="space-y-0.5">
-        <p className="px-2 text-[10.5px] font-medium tracking-wide text-white/55">
+        <p className="px-2 text-[10.5px] font-medium tracking-wide text-white/55 in-data-[mode=light]:text-muted-foreground">
           {title}
         </p>
         <div className="space-y-0.5">
@@ -181,8 +185,8 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
                 className={cn(
                   "flex h-8 lg:h-[26px] w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150",
                   isActive
-                    ? "border border-white/30 bg-white/20 text-white shadow-sm"
-                    : "border border-transparent text-white/80 hover:bg-white/10 hover:text-white",
+                    ? "border border-white/30 bg-white/20 text-white shadow-sm in-data-[mode=light]:border-primary/30 in-data-[mode=light]:bg-primary-soft in-data-[mode=light]:text-primary"
+                    : "border border-transparent text-white/80 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground",
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -195,7 +199,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
                   {item.beta && (
                     <span
                       aria-label={t("beta")}
-                      className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200"
+                      className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200 in-data-[mode=light]:border-amber-600/30 in-data-[mode=light]:text-amber-800"
                     >
                       {t("beta")}
                     </span>
@@ -203,7 +207,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
                   {showUnread && (
                     <span
                       aria-label={t("unreadConversations", { count: totalUnread })}
-                      className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums"
+                      className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums in-data-[mode=light]:text-emerald-800"
                     >
                       {totalUnread}
                     </span>
@@ -211,7 +215,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
                   {showNotificationBadge && (
                     <span
                       aria-label={t("unreadNotifications", { count: unreadNotifications })}
-                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500/30 px-1.5 text-[10px] font-semibold text-emerald-100 tabular-nums"
+                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500/30 px-1.5 text-[10px] font-semibold text-emerald-100 tabular-nums in-data-[mode=light]:text-emerald-900"
                     >
                       {unreadNotifications > 9 ? "9+" : unreadNotifications}
                     </span>
@@ -241,21 +245,21 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex h-full w-72 flex-col gap-1.5 overflow-y-auto border-r border-white/20 bg-slate-950/90 p-4 text-white backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "fixed inset-y-0 left-0 z-50 flex h-full w-72 flex-col gap-1.5 overflow-y-auto border-r border-white/20 bg-slate-950/90 p-4 text-white backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/95 in-data-[mode=light]:text-foreground",
           "transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
           desktopOpen
-            ? "lg:static lg:z-10 lg:h-auto lg:max-h-[calc(100vh-3rem)] lg:w-60 xl:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-3xl lg:border lg:border-white/20 lg:bg-white/10 lg:p-3 xl:p-3 lg:backdrop-blur-xl lg:transition-none"
+            ? "lg:static lg:z-10 lg:h-auto lg:max-h-[calc(100vh-3rem)] lg:w-60 xl:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-3xl lg:border lg:border-white/20 lg:bg-white/10 lg:p-3 xl:p-3 lg:backdrop-blur-xl lg:transition-none in-data-[mode=light]:lg:border-black/10 in-data-[mode=light]:lg:bg-white/75"
             : "lg:hidden",
         )}
         aria-label={t("primaryNav")}
       >
         <div className="flex items-center justify-between lg:justify-center">
           <Link href="/" className="min-w-0 lg:text-center" onClick={onClose}>
-            <span className="block text-base font-bold tracking-tight text-white">
+            <span className="block text-base font-bold tracking-tight text-white in-data-[mode=light]:text-foreground">
               WACRM
             </span>
-            <span className="block truncate text-[10.5px] text-white/70">
+            <span className="block truncate text-[10.5px] text-white/70 in-data-[mode=light]:text-muted-foreground">
               {workspaceSubtitle}
             </span>
           </Link>
@@ -263,7 +267,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
             type="button"
             onClick={onClose}
             aria-label={t("closeMenu")}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white lg:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
@@ -277,13 +281,13 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
           {renderNavGroup("Intelligence", INTELLIGENCE_NAV)}
         </nav>
 
-        <div className="mt-auto space-y-1 border-t border-white/15 pt-1.5">
+        <div className="mt-auto space-y-1 border-t border-white/15 pt-1.5 in-data-[mode=light]:border-black/10">
           {accountRole ? (
             (() => {
               const meta = ROLE_CHIP[accountRole];
               const RoleIcon = meta.icon;
               return (
-                <div className="flex items-center justify-between gap-2 px-2 text-xs text-white/75">
+                <div className="flex items-center justify-between gap-2 px-2 text-xs text-white/75 in-data-[mode=light]:text-muted-foreground">
                   <span className="truncate font-medium">
                     {profile?.full_name ?? t("defaultUser")}
                   </span>
@@ -301,20 +305,20 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
             })()
           ) : null}
 
-          <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-1.5">
+          <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-1.5 in-data-[mode=light]:border-emerald-600/25 in-data-[mode=light]:from-emerald-500/15 in-data-[mode=light]:to-teal-500/10">
             <div className="flex items-center justify-between gap-2 px-0.5">
-              <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white">
-                <Plug className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+              <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white in-data-[mode=light]:text-foreground">
+                <Plug className="h-3.5 w-3.5 shrink-0 text-emerald-300 in-data-[mode=light]:text-emerald-700" />
                 Channels Live
               </span>
-              <span className="text-[10.5px] font-semibold text-emerald-200">
+              <span className="text-[10.5px] font-semibold text-emerald-200 in-data-[mode=light]:text-emerald-800">
                 WA · IG · FB
               </span>
             </div>
             <Link
               href="/channels"
               onClick={onClose}
-              className="mt-1 flex h-6.5 w-full items-center justify-center rounded-xl border border-white/25 bg-white/20 text-[11.5px] font-semibold text-white transition-all duration-150 hover:bg-white/30"
+              className="mt-1 flex h-6.5 w-full items-center justify-center rounded-xl border border-white/25 bg-white/20 text-[11.5px] font-semibold text-white transition-all duration-150 hover:bg-white/30 in-data-[mode=light]:border-emerald-700/20 in-data-[mode=light]:bg-white/80 in-data-[mode=light]:text-emerald-900 in-data-[mode=light]:hover:bg-white"
             >
               Manage Channels
             </Link>
@@ -327,8 +331,8 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
               className={cn(
                 "flex h-8 lg:h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium transition-colors",
                 pathname.startsWith("/settings")
-                  ? "border border-white/30 bg-white/20 text-white"
-                  : "text-white/80 hover:bg-white/10 hover:text-white",
+                  ? "border border-white/30 bg-white/20 text-white in-data-[mode=light]:border-primary/30 in-data-[mode=light]:bg-primary-soft in-data-[mode=light]:text-primary"
+                  : "text-white/80 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground",
               )}
             >
               <Settings className="mr-2.5 h-4 w-4 shrink-0" />
@@ -337,7 +341,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
             <button
               type="button"
               onClick={() => void signOut()}
-              className="flex h-8 lg:h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex h-8 lg:h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
             >
               <LogOut className="mr-2.5 h-4 w-4 shrink-0" />
               <span className="truncate">

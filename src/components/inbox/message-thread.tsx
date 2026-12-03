@@ -198,7 +198,7 @@ const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string 
  * if we ever switch the asset, both spots update together.
  */
 const DOODLE_BG_CLASSES =
-  "bg-slate-950/35 bg-[url('/inbox-doodle.svg')] bg-repeat";
+  "bg-slate-950/35 in-data-[mode=light]:bg-muted/40 bg-[url('/inbox-doodle.svg')] bg-repeat";
 
 export function MessageThread({
   conversation,
@@ -1176,7 +1176,7 @@ export function MessageThread({
     <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
       {/* Header — translucent glass bar sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/15 bg-white/[0.05] backdrop-blur-md px-3 py-3 sm:px-4">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-card/80 backdrop-blur-md px-3 py-3 sm:px-4">
         <div className="flex min-w-[140px] flex-1 items-center gap-2 overflow-hidden sm:gap-2.5">
           {/* Back-to-list button — mobile only. Hidden on lg+ where the
               conversation list is always visible next to the thread. */}
@@ -1222,9 +1222,9 @@ export function MessageThread({
             onClick={() => setSimDialogOpen(true)}
             aria-label="Simulate client reply"
             title="Simulate incoming client reply"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 text-[11px] font-medium text-white/80 whitespace-nowrap transition-colors hover:bg-white/15 hover:text-white"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground whitespace-nowrap transition-colors hover:bg-muted"
           >
-            <MessageSquarePlus className="h-3.5 w-3.5 text-emerald-300" />
+            <MessageSquarePlus className="h-3.5 w-3.5 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
             <span className={cn("hidden", contactPanelOpen ? "2xl:inline" : "xl:inline")}>Simulate Client</span>
           </button>
           {/* Contact-panel toggle — desktop only. The contact sidebar
@@ -1561,11 +1561,11 @@ export function MessageThread({
       />
 
       <Dialog open={archiveConfirmOpen} onOpenChange={setArchiveConfirmOpen}>
-        <DialogContent className="sm:max-w-sm border-white/20 bg-slate-950 text-white">
+        <DialogContent className="sm:max-w-sm border-border bg-popover text-popover-foreground">
           <DialogHeader>
             <DialogTitle>Archive Conversation?</DialogTitle>
           </DialogHeader>
-          <p className="text-xs text-white/75">
+          <p className="text-xs text-muted-foreground">
             This will archive the {channelLabel} thread with {displayName} and remove it from active inbox views. Contact history and CRM records remain preserved.
           </p>
           <DialogFooter>
@@ -1586,12 +1586,12 @@ export function MessageThread({
       />
 
       <Dialog open={simDialogOpen} onOpenChange={setSimDialogOpen}>
-        <DialogContent className="sm:max-w-md border-white/20 bg-slate-950 text-white">
+        <DialogContent className="sm:max-w-md border-border bg-popover text-popover-foreground">
           <DialogHeader>
             <DialogTitle>Simulate Incoming Client Reply ({channelLabel})</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-xs text-white/70">
+            <p className="text-xs text-muted-foreground">
               Send a realistic client message into this thread to verify two-way messaging and live AI lead scoring.
             </p>
             <Input
@@ -1605,7 +1605,7 @@ export function MessageThread({
               }}
               placeholder="e.g. Interested in the Growth plan for 8 agents, budget $500/mo, can we launch this week?"
               autoFocus
-              className="border-white/20 bg-white/10 text-white placeholder:text-white/45"
+              className="border-border bg-muted/50 text-foreground placeholder:text-muted-foreground"
             />
           </div>
           <DialogFooter>

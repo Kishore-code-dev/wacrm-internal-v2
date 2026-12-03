@@ -246,16 +246,16 @@ export function ConversationList({
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
   return (
-    <div className="flex h-full w-full flex-col border-r border-white/15 bg-white/[0.04] lg:w-72 xl:w-80">
+    <div className="flex h-full w-full flex-col border-r border-border bg-card/40 lg:w-72 xl:w-80">
       {/* Search + Filters */}
-      <div className="space-y-2 border-b border-white/15 p-3">
+      <div className="space-y-2 border-b border-border p-3">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={handleSearchChange}
             placeholder={t("searchPlaceholder")}
-            className="border-white/15 bg-white/[0.07] pl-9 text-sm text-foreground placeholder-muted-foreground focus:border-primary/50"
+            className="border-border bg-muted/50 pl-9 text-sm text-foreground placeholder-muted-foreground focus:border-primary/50"
           />
         </div>
 
@@ -460,10 +460,10 @@ export function ConversationList({
           <div className="space-y-2 p-3">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex items-center gap-3 rounded-xl p-2">
-                <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-white/10" />
+                <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-muted" />
                 <div className="flex-1 space-y-2">
-                  <div className="h-3.5 w-28 animate-pulse rounded bg-white/10" />
-                  <div className="h-3 w-44 animate-pulse rounded bg-white/10" />
+                  <div className="h-3.5 w-28 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-44 animate-pulse rounded bg-muted" />
                 </div>
               </div>
             ))}
@@ -534,7 +534,7 @@ function ConversationItem({
     <button
       onClick={handleClick}
       className={cn(
-        "flex w-full items-start gap-3 border-b border-white/[0.05] px-3 py-3 text-left transition-colors hover:bg-muted/50",
+        "flex w-full items-start gap-3 border-b border-border/60 px-3 py-3 text-left transition-colors hover:bg-muted/50",
         isActive && "border-l-2 border-l-primary bg-muted/70",
       )}
     >
@@ -593,13 +593,13 @@ function ConversationItem({
               </span>
             )}
             {assigneeName && (
-              <span className="inline-flex max-w-24 items-center gap-0.5 truncate rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] text-white/70">
+              <span className="inline-flex max-w-24 items-center gap-0.5 truncate rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                 <UserCheck className="h-2.5 w-2.5 shrink-0 text-primary" />
                 <span className="truncate">{assigneeName}</span>
               </span>
             )}
             {hasLead && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+              <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 in-data-[mode=light]:text-emerald-700">
                 <Target className="h-2.5 w-2.5" />
                 Lead
               </span>

@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AsyncErrorBanner, AsyncLoadingSkeleton } from '@/components/ui/async-state';
 import { ChannelRoiPanel } from './channel-roi-panel';
 import {
   Dialog,
@@ -72,6 +73,7 @@ function MarketingClientInner() {
   const [strategies, setStrategies] = useState<MarketingStrategy[]>([]);
   const [segments, setSegments] = useState<CustomerSegment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -122,6 +124,7 @@ function MarketingClientInner() {
 
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [campRes, stratRes, segRes, socialRes] = await Promise.all([
         fetch('/api/channels/campaigns'),
@@ -129,6 +132,9 @@ function MarketingClientInner() {
         fetch('/api/segments'),
         fetch('/api/channels/social'),
       ]);
+      if (!campRes.ok && !stratRes.ok && !segRes.ok && !socialRes.ok) {
+        throw new Error('Failed to load marketing workspace data');
+      }
       if (campRes.ok) {
         const json = await campRes.json().catch(() => ({}));
         const loaded = (json.data as Campaign[]) ?? [];
@@ -156,6 +162,8 @@ function MarketingClientInner() {
         setSocialComments((json.comments as SocialComment[]) ?? []);
         setSocialCapabilities((json.capabilities as ChannelCapabilityItem[]) ?? []);
       }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load marketing workspace');
     } finally {
       setLoading(false);
     }
@@ -373,6 +381,11 @@ function MarketingClientInner() {
         </div>
       </div>
 
+      {loadError && <AsyncErrorBanner message={loadError} onRetry={() => void loadAll()} />}
+
+      {loading && campaigns.length === 0 ? (
+        <AsyncLoadingSkeleton rows={4} />
+      ) : (
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="flex-wrap h-auto gap-1">
           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -390,7 +403,7 @@ function MarketingClientInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Active Campaigns</CardDescription>
-                <CardTitle className="text-3xl font-bold text-emerald-400">{metrics.active}</CardTitle>
+                <CardTitle className="text-3xl font-bold text-emerald-400 in-data-[mode=light]:text-emerald-600">{metrics.active}</CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 Live across WhatsApp, Instagram &amp; Facebook
@@ -399,7 +412,7 @@ function MarketingClientInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Pending Approval</CardDescription>
-                <CardTitle className="text-3xl font-bold text-amber-300">{metrics.pendingApproval}</CardTitle>
+                <CardTitle className="text-3xl font-bold text-amber-300 in-data-[mode=light]:text-amber-600">{metrics.pendingApproval}</CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 Awaiting Admin or Owner sign-off
@@ -496,8 +509,8 @@ function MarketingClientInner() {
                         className={cn(
                           'text-[10px] capitalize whitespace-nowrap shrink-0',
                           acc.status === 'connected'
-                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                            : 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 in-data-[mode=light]:text-emerald-700'
+                            : 'border-amber-500/40 bg-amber-500/10 text-amber-300 in-data-[mode=light]:text-amber-700',
                         )}
                       >
                         {acc.status}
@@ -510,12 +523,12 @@ function MarketingClientInner() {
                   </CardHeader>
                   <CardContent className="text-xs space-y-1.5">
                     {acc.missingPermissions.length > 0 ? (
-                      <p className="text-amber-300 flex items-center gap-1.5">
+                      <p className="text-amber-300 in-data-[mode=light]:text-amber-700 flex items-center gap-1.5">
                         <ShieldAlert className="size-3.5 shrink-0" />
                         Missing permissions: {acc.missingPermissions.join(', ')}
                       </p>
                     ) : (
-                      <p className="text-emerald-400 flex items-center gap-1.5">
+                      <p className="text-emerald-400 in-data-[mode=light]:text-emerald-700 flex items-center gap-1.5">
                         <CheckCircle2 className="size-3.5 shrink-0" />
                         Publishing &amp; comment moderation permissions granted
                       </p>
@@ -634,9 +647,9 @@ function MarketingClientInner() {
                             className={cn(
                               'text-[10px] capitalize shrink-0',
                               post.status === 'published'
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 in-data-[mode=light]:text-emerald-700'
                                 : post.status === 'scheduled'
-                                  ? 'border-blue-500/40 bg-blue-500/10 text-blue-300'
+                                  ? 'border-blue-500/40 bg-blue-500/10 text-blue-300 in-data-[mode=light]:text-blue-700'
                                   : 'border-border text-muted-foreground',
                             )}
                           >
@@ -685,10 +698,10 @@ function MarketingClientInner() {
                               className={cn(
                                 'text-[10px] capitalize',
                                 cmt.status === 'replied'
-                                  ? 'border-emerald-500/40 text-emerald-400'
+                                  ? 'border-emerald-500/40 text-emerald-400 in-data-[mode=light]:text-emerald-700'
                                   : cmt.status === 'hidden'
                                     ? 'border-border text-muted-foreground'
-                                    : 'border-amber-500/40 text-amber-300',
+                                    : 'border-amber-500/40 text-amber-300 in-data-[mode=light]:text-amber-700',
                               )}
                             >
                               {cmt.status}
@@ -716,7 +729,7 @@ function MarketingClientInner() {
                         </div>
                         <p className="text-xs text-foreground">{cmt.comment_text}</p>
                         {cmt.reply_text && (
-                          <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-xs text-emerald-200">
+                          <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-xs text-emerald-200 in-data-[mode=light]:text-emerald-800">
                             <span className="font-semibold">Team Reply:</span> {cmt.reply_text}
                           </div>
                         )}
@@ -774,12 +787,12 @@ function MarketingClientInner() {
                           className={cn(
                             'text-[10px] whitespace-nowrap shrink-0',
                             cap.status === 'supported'
-                              ? 'border-emerald-500/40 text-emerald-400'
+                              ? 'border-emerald-500/40 text-emerald-400 in-data-[mode=light]:text-emerald-700'
                               : cap.status === 'requires_permissions'
-                                ? 'border-amber-500/40 text-amber-300'
+                                ? 'border-amber-500/40 text-amber-300 in-data-[mode=light]:text-amber-700'
                                 : cap.status === 'requires_eligibility'
-                                  ? 'border-blue-500/40 text-blue-300'
-                                  : 'border-red-500/40 text-red-400',
+                                  ? 'border-blue-500/40 text-blue-300 in-data-[mode=light]:text-blue-700'
+                                  : 'border-red-500/40 text-red-400 in-data-[mode=light]:text-red-700',
                           )}
                         >
                           {cap.status.replace(/_/g, ' ')}
@@ -860,7 +873,7 @@ function MarketingClientInner() {
               </div>
 
               {stratError && (
-                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-200 in-data-[mode=light]:text-amber-800">
                   {stratError}
                 </p>
               )}
@@ -968,9 +981,9 @@ function MarketingClientInner() {
                         className={cn(
                           'capitalize text-[10px]',
                           camp.status === 'active'
-                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 in-data-[mode=light]:text-emerald-700'
                             : camp.status === 'pending_approval'
-                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 in-data-[mode=light]:text-amber-700'
                               : 'border-border text-muted-foreground'
                         )}
                       >
@@ -1093,6 +1106,7 @@ function MarketingClientInner() {
           )}
         </TabsContent>
       </Tabs>
+      )}
 
       <CampaignDetailDrawer
         campaign={selectedCampaign}

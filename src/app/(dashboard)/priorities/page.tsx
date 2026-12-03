@@ -120,29 +120,31 @@ export default function PrioritiesPage() {
   }
 
   return (
-    <div className="space-y-6 text-white">
+    <div className="space-y-6 text-foreground">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-400/35 bg-amber-500/20">
-            <Flame className="h-5 w-5 text-amber-300" />
+            <Flame className="h-5 w-5 text-amber-300 in-data-[mode=light]:text-amber-600" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-white">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
               Today&apos;s Priorities
             </h2>
-            <p className="text-sm text-white/70">
+            <p className="text-sm text-muted-foreground">
               Ranked daily execution queue across replies, leads, overdue tasks, and approvals.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl border border-white/15 bg-white/5 p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-xl border border-border bg-muted/50 p-1">
             <button
               type="button"
               onClick={() => setMineOnly(false)}
               className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                !mineOnly ? 'bg-white/20 text-white' : 'text-white/70 hover:text-white'
+                !mineOnly
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               All Priorities
@@ -151,7 +153,9 @@ export default function PrioritiesPage() {
               type="button"
               onClick={() => setMineOnly(true)}
               className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                mineOnly ? 'bg-white/20 text-white' : 'text-white/70 hover:text-white'
+                mineOnly
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Assigned / Unclaimed
@@ -163,7 +167,7 @@ export default function PrioritiesPage() {
             variant="ghost"
             size="sm"
             onClick={() => void loadPriorities()}
-            className="h-9 rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
+            className="h-9 rounded-xl border border-border bg-card text-foreground hover:bg-muted"
           >
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -180,16 +184,16 @@ export default function PrioritiesPage() {
           {[1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-20 animate-pulse rounded-2xl border border-white/15 bg-white/10"
+              className="h-20 animate-pulse rounded-2xl border border-border bg-muted/60"
             />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <Card className="rounded-3xl border border-white/20 bg-white/10 p-10 text-center text-white backdrop-blur-xl">
+        <Card className="rounded-3xl border border-border bg-card p-10 text-center text-foreground backdrop-blur-xl">
           <CardContent className="p-0 space-y-2">
-            <Sparkles className="mx-auto h-8 w-8 text-emerald-300" />
+            <Sparkles className="mx-auto h-8 w-8 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
             <p className="text-lg font-semibold">All caught up for today</p>
-            <p className="text-sm text-white/65">
+            <p className="text-sm text-muted-foreground">
               No unread replies, overdue follow-ups, unassigned leads, or pending approvals remain.
             </p>
           </CardContent>
@@ -201,7 +205,7 @@ export default function PrioritiesPage() {
             return (
               <Card
                 key={item.id}
-                className="rounded-2xl border border-white/20 bg-white/10 p-4 text-white backdrop-blur-xl transition-colors hover:bg-white/[0.13]"
+                className="rounded-2xl border border-border bg-card p-4 text-foreground backdrop-blur-xl transition-colors hover:bg-muted/30"
               >
                 <CardContent className="flex flex-col gap-3 p-0 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-1">
@@ -209,20 +213,20 @@ export default function PrioritiesPage() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                           item.urgency === 'critical'
-                            ? 'border border-rose-400/40 bg-rose-500/25 text-rose-200'
+                            ? 'border border-rose-400/40 bg-rose-500/20 text-rose-200 in-data-[mode=light]:text-rose-700'
                             : item.urgency === 'high'
-                              ? 'border border-amber-400/40 bg-amber-500/25 text-amber-200'
-                              : 'border border-sky-400/35 bg-sky-500/20 text-sky-200'
+                              ? 'border border-amber-400/40 bg-amber-500/20 text-amber-200 in-data-[mode=light]:text-amber-700'
+                              : 'border border-sky-400/35 bg-sky-500/20 text-sky-200 in-data-[mode=light]:text-sky-700'
                         }`}
                       >
                         {item.urgency}
                       </span>
-                      <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-white/75">
+                      <span className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">
                         {item.kind.replace(/_/g, ' ')}
                       </span>
                     </div>
-                    <p className="truncate text-base font-semibold text-white">{item.title}</p>
-                    <p className="truncate text-xs text-white/70">{item.subtitle}</p>
+                    <p className="truncate text-base font-semibold text-foreground">{item.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">{item.subtitle}</p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -233,7 +237,7 @@ export default function PrioritiesPage() {
                           size="sm"
                           disabled={busy}
                           onClick={() => void handleAction(item, 'complete')}
-                          className="h-8 rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-xs text-emerald-100 hover:bg-emerald-500/30"
+                          className="h-8 rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-xs text-emerald-100 in-data-[mode=light]:text-emerald-800 hover:bg-emerald-500/30"
                         >
                           {busy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="mr-1 h-3.5 w-3.5" />}
                           Complete
@@ -244,7 +248,7 @@ export default function PrioritiesPage() {
                           variant="ghost"
                           disabled={busy}
                           onClick={() => void handleAction(item, 'snooze')}
-                          className="h-8 rounded-xl border border-white/20 bg-white/10 text-xs text-white hover:bg-white/20"
+                          className="h-8 rounded-xl border border-border bg-muted/50 text-xs text-foreground hover:bg-muted"
                         >
                           <Clock className="mr-1 h-3.5 w-3.5" />
                           Snooze 24h
@@ -258,7 +262,7 @@ export default function PrioritiesPage() {
                         size="sm"
                         disabled={busy}
                         onClick={() => void handleAction(item, 'claim')}
-                        className="h-8 rounded-xl border border-sky-400/35 bg-sky-500/20 text-xs text-sky-100 hover:bg-sky-500/30"
+                        className="h-8 rounded-xl border border-sky-400/35 bg-sky-500/20 text-xs text-sky-100 in-data-[mode=light]:text-sky-800 hover:bg-sky-500/30"
                       >
                         <UserPlus className="mr-1 h-3.5 w-3.5" />
                         Assign to Me
@@ -273,7 +277,7 @@ export default function PrioritiesPage() {
                             size="sm"
                             disabled={busy}
                             onClick={() => void handleAction(item, 'approve')}
-                            className="h-8 rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-xs text-emerald-100 hover:bg-emerald-500/30"
+                            className="h-8 rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-xs text-emerald-100 in-data-[mode=light]:text-emerald-800 hover:bg-emerald-500/30"
                           >
                             <ShieldCheck className="mr-1 h-3.5 w-3.5" />
                             Approve
@@ -284,7 +288,7 @@ export default function PrioritiesPage() {
                             variant="ghost"
                             disabled={busy}
                             onClick={() => void handleAction(item, 'reject')}
-                            className="h-8 rounded-xl border border-rose-400/30 bg-rose-500/15 text-xs text-rose-200 hover:bg-rose-500/25"
+                            className="h-8 rounded-xl border border-rose-400/30 bg-rose-500/15 text-xs text-rose-200 in-data-[mode=light]:text-rose-700 hover:bg-rose-500/25"
                           >
                             <XCircle className="mr-1 h-3.5 w-3.5" />
                             Reject
@@ -298,7 +302,7 @@ export default function PrioritiesPage() {
                         size="sm"
                         disabled={busy}
                         onClick={() => void handleAction(item, 'approve')}
-                        className="h-8 rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-xs text-emerald-100 hover:bg-emerald-500/30 whitespace-nowrap"
+                        className="h-8 rounded-xl border border-emerald-400/35 bg-emerald-500/20 text-xs text-emerald-100 in-data-[mode=light]:text-emerald-800 hover:bg-emerald-500/30 whitespace-nowrap"
                       >
                         <Sparkles className="mr-1 h-3.5 w-3.5" />
                         Approve Recovery
@@ -311,7 +315,7 @@ export default function PrioritiesPage() {
                         size="sm"
                         disabled={busy}
                         onClick={() => void handleAction(item, 'resolve')}
-                        className="h-8 rounded-xl border border-sky-400/35 bg-sky-500/20 text-xs text-sky-100 hover:bg-sky-500/30 whitespace-nowrap"
+                        className="h-8 rounded-xl border border-sky-400/35 bg-sky-500/20 text-xs text-sky-100 in-data-[mode=light]:text-sky-800 hover:bg-sky-500/30 whitespace-nowrap"
                       >
                         <Wrench className="mr-1 h-3.5 w-3.5" />
                         Resolve Case
@@ -320,7 +324,7 @@ export default function PrioritiesPage() {
 
                     <Link
                       href={item.href}
-                      className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/25 bg-white/15 px-3 text-xs font-medium text-white hover:bg-white/25 whitespace-nowrap"
+                      className="inline-flex h-8 items-center gap-1 rounded-xl border border-border bg-muted/60 px-3 text-xs font-medium text-foreground hover:bg-muted whitespace-nowrap"
                     >
                       Open
                       <ArrowUpRight className="h-3.5 w-3.5" />

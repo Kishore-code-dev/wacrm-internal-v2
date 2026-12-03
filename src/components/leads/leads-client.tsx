@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowUpRight, Loader2, RefreshCw, Sparkles, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AsyncErrorBanner } from "@/components/ui/async-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -77,17 +78,22 @@ export function LeadsClient({
 }) {
   const [rows, setRows] = useState<LeadSignalRow[]>(initialRows ?? []);
   const [loading, setLoading] = useState(!initialLoaded);
+  const [error, setError] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
 
   const loadSignals = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/leads/signals", { cache: "no-store" });
       const json = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setRows((json.data as LeadSignalRow[]) ?? []);
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to load lead signals");
       }
+      setRows((json.data as LeadSignalRow[]) ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load lead signals");
     } finally {
       setLoading(false);
     }
@@ -95,7 +101,10 @@ export function LeadsClient({
 
   useEffect(() => {
     if (initialLoaded) return;
-    void loadSignals();
+    const timer = window.setTimeout(() => {
+      void loadSignals();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [initialLoaded, loadSignals]);
 
   const filteredRows = useMemo(() => {
@@ -165,6 +174,8 @@ export function LeadsClient({
           </Button>
         ))}
       </div>
+
+      {error && <AsyncErrorBanner message={error} onRetry={() => void loadSignals()} />}
 
       <Card>
         <CardHeader className="pb-3">

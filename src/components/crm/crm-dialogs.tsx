@@ -31,13 +31,13 @@ import {
 } from "@/lib/crm-dashboard/data";
 
 const GLASS_DIALOG_CLASS =
-  "backdrop-blur-2xl bg-slate-950/85 border border-white/20 rounded-3xl p-6 text-white shadow-2xl ring-0 sm:max-w-md [&_[data-slot=dialog-close]]:text-white/70 [&_[data-slot=dialog-close]]:hover:text-white [&_[data-slot=dialog-close]]:hover:bg-white/10";
+  "backdrop-blur-2xl bg-popover border border-border rounded-3xl p-6 text-popover-foreground shadow-2xl ring-0 sm:max-w-md [&_[data-slot=dialog-close]]:text-muted-foreground [&_[data-slot=dialog-close]]:hover:text-foreground [&_[data-slot=dialog-close]]:hover:bg-muted";
 
 const GLASS_INPUT_CLASS =
-  "bg-white/5 border-white/20 rounded-xl text-white placeholder:text-white/45 focus-visible:border-white/40 focus-visible:ring-white/20 h-10";
+  "bg-muted/50 border-border rounded-xl text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 h-10";
 
 const GLASS_BUTTON_CLASS =
-  "bg-white/20 hover:bg-white/30 border border-white/30 hover:border-white/40 text-white transition-all duration-200";
+  "bg-primary hover:bg-primary/90 border border-primary/40 text-primary-foreground transition-all duration-200";
 
 /* ------------------------------------------------------------------ */
 /* 1. Add Contact Dialog (writes to Supabase `contacts`)               */
@@ -131,17 +131,17 @@ function AddContactForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="text-xl font-bold text-white">
+        <DialogTitle className="text-xl font-bold text-foreground">
           Add Workspace Contact
         </DialogTitle>
-        <DialogDescription className="text-white/65">
+        <DialogDescription className="text-muted-foreground">
           Save a new contact directly to your omnichannel CRM directory.
         </DialogDescription>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         {error && (
-          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200">
+          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
             {error}
           </p>
         )}
@@ -149,7 +149,7 @@ function AddContactForm({
         <div className="space-y-1.5">
           <label
             htmlFor="wacrm-contact-name"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Full Name
           </label>
@@ -166,7 +166,7 @@ function AddContactForm({
           <div className="space-y-1.5">
             <label
               htmlFor="wacrm-contact-phone"
-              className="text-xs font-medium text-white/80"
+              className="text-xs font-medium text-foreground/85"
             >
               WhatsApp / Phone
             </label>
@@ -181,7 +181,7 @@ function AddContactForm({
           <div className="space-y-1.5">
             <label
               htmlFor="wacrm-contact-company"
-              className="text-xs font-medium text-white/80"
+              className="text-xs font-medium text-foreground/85"
             >
               Company
             </label>
@@ -198,7 +198,7 @@ function AddContactForm({
         <div className="space-y-1.5">
           <label
             htmlFor="wacrm-contact-email"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Email (optional)
           </label>
@@ -213,7 +213,7 @@ function AddContactForm({
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-white/80">
+          <span className="text-xs font-medium text-foreground/85">
             Primary Channel
           </span>
           <div className="grid grid-cols-3 gap-2">
@@ -224,8 +224,8 @@ function AddContactForm({
                 onClick={() => setChannel(ch)}
                 className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
                   channel === ch
-                    ? "border-white/40 bg-white/20 text-white"
-                    : "border-white/10 bg-white/5 text-white/65 hover:bg-white/10 hover:text-white"
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
                 {CHANNEL_LABELS[ch]}
@@ -239,7 +239,7 @@ function AddContactForm({
             type="button"
             variant="ghost"
             onClick={onCancel}
-            className="text-white/70 hover:bg-white/10 hover:text-white"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             Cancel
           </Button>
@@ -337,18 +337,18 @@ function SendMessageForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-white">
-          <MessageSquare className="h-5 w-5 text-emerald-400" />
+        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-foreground">
+          <MessageSquare className="h-5 w-5 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
           Send Omnichannel Message
         </DialogTitle>
-        <DialogDescription className="text-white/65">
+        <DialogDescription className="text-muted-foreground">
           Dispatch a reply and log it in the shared Inbox thread.
         </DialogDescription>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         {error && (
-          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200">
+          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
             {error}
           </p>
         )}
@@ -356,7 +356,7 @@ function SendMessageForm({
         <div className="space-y-1.5">
           <label
             htmlFor="send-msg-contact"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Contact
           </label>
@@ -369,10 +369,10 @@ function SendMessageForm({
               const found = contacts.find((c) => c.id === id);
               if (found) setChannel(found.channel);
             }}
-            className="h-10 w-full rounded-xl border border-white/20 bg-slate-900/90 px-3 text-sm text-white outline-none focus:border-white/40"
+            className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
           >
             {contacts.map((c) => (
-              <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+              <option key={c.id} value={c.id}>
                 {c.name} · {CHANNEL_LABELS[c.channel]}
               </option>
             ))}
@@ -380,7 +380,7 @@ function SendMessageForm({
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-white/80">Channel</span>
+          <span className="text-xs font-medium text-foreground/85">Channel</span>
           <div className="grid grid-cols-3 gap-2">
             {(["whatsapp", "instagram", "facebook"] as const).map((ch) => (
               <button
@@ -389,8 +389,8 @@ function SendMessageForm({
                 onClick={() => setChannel(ch)}
                 className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
                   channel === ch
-                    ? "border-white/40 bg-white/20 text-white"
-                    : "border-white/10 bg-white/5 text-white/65 hover:bg-white/10 hover:text-white"
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
                 {CHANNEL_LABELS[ch]}
@@ -402,7 +402,7 @@ function SendMessageForm({
         <div className="space-y-1.5">
           <label
             htmlFor="send-msg-body"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Message
           </label>
@@ -418,7 +418,7 @@ function SendMessageForm({
               }
             }}
             placeholder="Hi! Here is our pricing & live demo link..."
-            className="w-full resize-none rounded-xl border border-white/20 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-white/45 outline-none focus:border-white/40 focus:ring-2 focus:ring-white/20"
+            className="w-full resize-none rounded-xl border border-border bg-muted/50 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
         </div>
 
@@ -427,7 +427,7 @@ function SendMessageForm({
             type="button"
             variant="ghost"
             onClick={onCancel}
-            className="text-white/70 hover:bg-white/10 hover:text-white"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             Cancel
           </Button>
@@ -542,18 +542,18 @@ function CreateDealForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-white">
-          <Briefcase className="h-5 w-5 text-amber-400" />
+        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-foreground">
+          <Briefcase className="h-5 w-5 text-amber-400 in-data-[mode=light]:text-amber-600" />
           Create Pipeline Deal
         </DialogTitle>
-        <DialogDescription className="text-white/65">
+        <DialogDescription className="text-muted-foreground">
           Add an opportunity directly to your Omnichannel Sales Pipeline.
         </DialogDescription>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         {error && (
-          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200">
+          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
             {error}
           </p>
         )}
@@ -561,7 +561,7 @@ function CreateDealForm({
         <div className="space-y-1.5">
           <label
             htmlFor="deal-title"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Deal Title
           </label>
@@ -577,7 +577,7 @@ function CreateDealForm({
         <div className="space-y-1.5">
           <label
             htmlFor="deal-contact"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Contact
           </label>
@@ -585,10 +585,10 @@ function CreateDealForm({
             id="deal-contact"
             value={contactId}
             onChange={(e) => setContactId(e.target.value)}
-            className="h-10 w-full rounded-xl border border-white/20 bg-slate-900/90 px-3 text-sm text-white outline-none focus:border-white/40"
+            className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
           >
             {contacts.map((c) => (
-              <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+              <option key={c.id} value={c.id}>
                 {c.name} {c.company ? `(${c.company})` : ""}
               </option>
             ))}
@@ -599,7 +599,7 @@ function CreateDealForm({
           <div className="space-y-1.5">
             <label
               htmlFor="deal-stage"
-              className="text-xs font-medium text-white/80"
+              className="text-xs font-medium text-foreground/85"
             >
               Stage
             </label>
@@ -607,10 +607,10 @@ function CreateDealForm({
               id="deal-stage"
               value={stageId}
               onChange={(e) => setStageId(e.target.value)}
-              className="h-10 w-full rounded-xl border border-white/20 bg-slate-900/90 px-3 text-sm text-white outline-none focus:border-white/40"
+              className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
             >
               {stages.map((s) => (
-                <option key={s.id} value={s.id} className="bg-slate-900 text-white">
+                <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
@@ -619,7 +619,7 @@ function CreateDealForm({
           <div className="space-y-1.5">
             <label
               htmlFor="deal-value"
-              className="text-xs font-medium text-white/80"
+              className="text-xs font-medium text-foreground/85"
             >
               Value ({currency})
             </label>
@@ -639,7 +639,7 @@ function CreateDealForm({
             type="button"
             variant="ghost"
             onClick={onCancel}
-            className="text-white/70 hover:bg-white/10 hover:text-white"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             Cancel
           </Button>
@@ -744,22 +744,22 @@ export function WorkspaceAiDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={GLASS_DIALOG_CLASS}>
         <DialogHeader>
-          <DialogTitle className="flex items-center justify-between gap-2 text-xl font-bold text-white pr-6">
+          <DialogTitle className="flex items-center justify-between gap-2 text-xl font-bold text-foreground pr-6">
             <span className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/20 border border-white/30">
-                <Bot className="h-4 w-4 text-white" />
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-muted border border-border">
+                <Bot className="h-4 w-4 text-foreground" />
               </span>
               AI Agent Assistant
             </span>
             <Link
               href="/agents"
-              className="inline-flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white/85 hover:bg-white/20"
+              className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
             >
               Configure
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </DialogTitle>
-          <DialogDescription className="text-white/65">
+          <DialogDescription className="text-muted-foreground">
             Test your live agent prompt & knowledge base or inspect workspace metrics.
           </DialogDescription>
         </DialogHeader>
@@ -770,8 +770,8 @@ export function WorkspaceAiDialog({
               key={m.id}
               className={`rounded-2xl border px-3.5 py-2.5 text-sm leading-relaxed ${
                 m.role === "assistant"
-                  ? "border-white/15 bg-white/10 text-white"
-                  : "ml-6 border-white/25 bg-white/20 text-white"
+                  ? "border-border bg-muted/50 text-foreground"
+                  : "ml-6 border-primary/35 bg-primary/15 text-foreground"
               }`}
             >
               {m.text}
@@ -873,11 +873,11 @@ function WorkspaceTargetsForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-white">
-          <SlidersHorizontal className="h-5 w-5 text-blue-400" />
+        <DialogTitle className="flex items-center gap-2 text-xl font-bold text-foreground">
+          <SlidersHorizontal className="h-5 w-5 text-blue-400 in-data-[mode=light]:text-blue-600" />
           Workspace SLA & Goal Settings
         </DialogTitle>
-        <DialogDescription className="text-white/65">
+        <DialogDescription className="text-muted-foreground">
           Set your team reply target (saved to your account) and pipeline goal.
         </DialogDescription>
       </DialogHeader>
@@ -886,7 +886,7 @@ function WorkspaceTargetsForm({
         <div className="space-y-1.5">
           <label
             htmlFor="sla-reply-minutes"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Reply SLA Target (minutes)
           </label>
@@ -903,7 +903,7 @@ function WorkspaceTargetsForm({
         <div className="space-y-1.5">
           <label
             htmlFor="pipeline-revenue-goal"
-            className="text-xs font-medium text-white/80"
+            className="text-xs font-medium text-foreground/85"
           >
             Monthly Pipeline Goal ({currency})
           </label>
@@ -922,7 +922,7 @@ function WorkspaceTargetsForm({
             type="button"
             variant="ghost"
             onClick={onCancel}
-            className="text-white/70 hover:bg-white/10 hover:text-white"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             Cancel
           </Button>

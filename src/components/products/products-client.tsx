@@ -29,27 +29,27 @@ import type { Product, ProductAvailabilityStatus } from "@/types";
 const STOCK_BADGE: Record<ProductAvailabilityStatus, { label: string; cls: string }> = {
   in_stock: {
     label: "In Stock",
-    cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+    cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200 in-data-[mode=light]:text-emerald-700",
   },
   low_stock: {
     label: "Low Stock",
-    cls: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+    cls: "border-amber-400/35 bg-amber-500/15 text-amber-200 in-data-[mode=light]:text-amber-700",
   },
   out_of_stock: {
     label: "Out of Stock",
-    cls: "border-rose-400/35 bg-rose-500/15 text-rose-200",
+    cls: "border-rose-400/35 bg-rose-500/15 text-rose-200 in-data-[mode=light]:text-rose-700",
   },
   backordered: {
     label: "Backordered",
-    cls: "border-orange-400/35 bg-orange-500/15 text-orange-200",
+    cls: "border-orange-400/35 bg-orange-500/15 text-orange-200 in-data-[mode=light]:text-orange-700",
   },
   pre_order: {
     label: "Pre-Order",
-    cls: "border-sky-400/35 bg-sky-500/15 text-sky-200",
+    cls: "border-sky-400/35 bg-sky-500/15 text-sky-200 in-data-[mode=light]:text-sky-700",
   },
   discontinued: {
     label: "Discontinued",
-    cls: "border-white/25 bg-white/10 text-white/60",
+    cls: "border-border bg-muted text-muted-foreground",
   },
 };
 
@@ -171,36 +171,36 @@ export function ProductsClient() {
 
   return (
     <div className="space-y-5">
-      <Card className="rounded-3xl border border-white/20 bg-white/[0.07] p-5 text-white backdrop-blur-xl shadow-none">
+      <Card className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none">
         <CardContent className="p-0 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-400/35 bg-sky-500/20">
-              <Package className="h-5 w-5 text-sky-300" />
+              <Package className="h-5 w-5 text-sky-300 in-data-[mode=light]:text-sky-600" />
             </div>
             <div>
               <h1 className="text-lg font-bold">Products &amp; Live Inventory</h1>
-              <p className="text-xs text-white/65">
+              <p className="text-xs text-muted-foreground">
                 Restocking or repricing SKUs automatically surfaces exact &amp; alternative matches for waiting customers
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5">
             {!canEdit && <RoleRestrictedNotice actionLabel="Updating inventory" />}
-            <div className="relative w-52">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+            <div className="relative w-full sm:w-52">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search SKU, size, model..."
-                className="h-9 rounded-xl border-white/20 bg-white/5 pl-9 text-sm text-white placeholder:text-white/50"
+                className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
             <select
               aria-label="Filter by availability"
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-3 text-xs font-medium text-white"
+              className="h-9 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground"
             >
               <option value="all">All Stock States</option>
               <option value="in_stock">In Stock</option>
@@ -211,7 +211,7 @@ export function ProductsClient() {
               <Button
                 type="button"
                 onClick={() => setShowAdd((p) => !p)}
-                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
+                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-foreground hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
               >
                 <Plus className="mr-1.5 h-4 w-4" />
                 Add Product
@@ -223,34 +223,34 @@ export function ProductsClient() {
         {showAdd && canEdit && (
           <form
             onSubmit={handleCreateProduct}
-            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-white/15 pt-4"
+            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-border pt-4"
           >
             <Input
               required
               value={sku}
               onChange={(e) => setSku(e.target.value)}
               placeholder="SKU *"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground"
             />
             <Input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Product name *"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white lg:col-span-2"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground lg:col-span-2"
             />
             <Input
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               placeholder="Category"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground"
             />
             <Input
               type="number"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="Price USD"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white tabular-nums"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
             />
             <div className="flex gap-2">
               <Input
@@ -258,7 +258,7 @@ export function ProductsClient() {
                 value={stockQty}
                 onChange={(e) => setStockQty(e.target.value)}
                 placeholder="Stock"
-                className="h-9 w-20 rounded-xl border-white/20 bg-white/5 text-sm text-white tabular-nums"
+                className="h-9 w-20 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
               />
               <Button
                 type="submit"
@@ -273,9 +273,9 @@ export function ProductsClient() {
       </Card>
 
       {lastMatchCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-100 in-data-[mode=light]:text-emerald-900">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-300 shrink-0" />
+            <Sparkles className="h-4 w-4 text-emerald-300 in-data-[mode=light]:text-emerald-700 shrink-0" />
             <span>
               Inventory update triggered <strong>{lastMatchCount}</strong> new recovery match
               {lastMatchCount === 1 ? "" : "es"} against waiting Customer Intent Memory.
@@ -309,20 +309,20 @@ export function ProductsClient() {
             return (
               <Card
                 key={prod.id}
-                className="rounded-3xl border border-white/20 bg-white/[0.08] p-5 text-white backdrop-blur-xl shadow-none"
+                className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none"
               >
                 <CardContent className="p-0 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-white/60">{prod.sku}</span>
-                        <span className="text-[11px] text-white/50">· {prod.category}</span>
+                        <span className="text-[11px] font-mono text-muted-foreground">{prod.sku}</span>
+                        <span className="text-[11px] text-muted-foreground">· {prod.category}</span>
                       </div>
-                      <h2 className="mt-0.5 text-base font-bold text-white truncate">
+                      <h2 className="mt-0.5 text-base font-bold text-foreground truncate">
                         {prod.name}
                       </h2>
                       {Object.keys(prod.specs ?? {}).length > 0 && (
-                        <p className="mt-1 text-xs text-white/70">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {Object.entries(prod.specs)
                             .map(([k, v]) => `${k}: ${v}`)
                             .join(" · ")}
@@ -336,26 +336,30 @@ export function ProductsClient() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 rounded-2xl border border-white/10 bg-white/5 p-3 text-center tabular-nums">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-border bg-muted/40 p-3 text-center tabular-nums">
                     <div>
-                      <p className="text-[10px] text-white/55 uppercase">Price</p>
-                      <p className="text-sm font-bold text-white">
+                      <p className="text-[10px] text-muted-foreground uppercase">Price</p>
+                      <p className="text-sm font-bold text-foreground">
                         ${Number(prod.price_usd).toLocaleString()}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-white/55 uppercase">On Hand</p>
-                      <p className="text-sm font-bold text-white">{prod.stock_qty}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase">On Hand</p>
+                      <p className="text-sm font-bold text-foreground">{prod.stock_qty}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-white/55 uppercase">Reserved</p>
-                      <p className="text-sm font-bold text-amber-300">{prod.reserved_qty}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase">Reserved</p>
+                      <p className="text-sm font-bold text-amber-300 in-data-[mode=light]:text-amber-700">
+                        {prod.reserved_qty}
+                      </p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-white/55 uppercase">Available</p>
+                      <p className="text-[10px] text-muted-foreground uppercase">Available</p>
                       <p
                         className={`text-sm font-bold ${
-                          prod.available_qty > 0 ? "text-emerald-300" : "text-rose-300"
+                          prod.available_qty > 0
+                            ? "text-emerald-300 in-data-[mode=light]:text-emerald-700"
+                            : "text-rose-300 in-data-[mode=light]:text-rose-700"
                         }`}
                       >
                         {prod.available_qty}
@@ -364,27 +368,27 @@ export function ProductsClient() {
                   </div>
 
                   {isEditing ? (
-                    <div className="flex flex-wrap items-end gap-2 border-t border-white/15 pt-3">
+                    <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
                       <div className="space-y-1">
-                        <label className="text-[10px] text-white/65 uppercase">New Stock Qty</label>
+                        <label className="text-[10px] text-muted-foreground uppercase">New Stock Qty</label>
                         <Input
                           type="number"
                           min="0"
                           aria-label={`New stock quantity for ${prod.name}`}
                           value={editStock}
                           onChange={(e) => setEditStock(e.target.value)}
-                          className="h-8 w-28 rounded-lg border-white/25 bg-white/10 text-xs text-white tabular-nums"
+                          className="h-8 w-28 rounded-lg border-border bg-muted/50 text-xs text-foreground tabular-nums"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] text-white/65 uppercase">Price USD</label>
+                        <label className="text-[10px] text-muted-foreground uppercase">Price USD</label>
                         <Input
                           type="number"
                           min="0"
                           aria-label={`New price for ${prod.name}`}
                           value={editPrice}
                           onChange={(e) => setEditPrice(e.target.value)}
-                          className="h-8 w-28 rounded-lg border-white/25 bg-white/10 text-xs text-white tabular-nums"
+                          className="h-8 w-28 rounded-lg border-border bg-muted/50 text-xs text-foreground tabular-nums"
                         />
                       </div>
                       <Button
@@ -400,14 +404,14 @@ export function ProductsClient() {
                         type="button"
                         variant="ghost"
                         onClick={() => setEditingId(null)}
-                        className="h-8 rounded-lg px-2.5 text-xs text-white/70 hover:text-white"
+                        className="h-8 rounded-lg px-2.5 text-xs text-muted-foreground hover:text-foreground"
                       >
                         Cancel
                       </Button>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-                      <span className="text-xs text-white/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                      <span className="text-xs text-muted-foreground">
                         Supplier: {prod.supplier_name || "Direct Catalog"}
                       </span>
                       {canEdit && (
@@ -415,7 +419,7 @@ export function ProductsClient() {
                           type="button"
                           size="sm"
                           onClick={() => openRestockEditor(prod)}
-                          className="h-8 rounded-xl border border-white/25 bg-white/15 px-3 text-xs font-medium text-white hover:bg-white/25 whitespace-nowrap shrink-0"
+                          className="h-8 rounded-xl border border-border bg-muted/60 px-3 text-xs font-medium text-foreground hover:bg-muted whitespace-nowrap shrink-0"
                         >
                           <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
                           {prod.available_qty === 0 ? "Restock Inventory" : "Update Stock / Price"}

@@ -525,14 +525,14 @@ function LeadsCommandCenter() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name, company, email, industry..."
-                className="pl-8 bg-white/[0.07] border-white/15"
+                className="pl-8 bg-muted/50 border-border"
               />
             </div>
             <select
               aria-label="Filter by stage"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/[0.07] px-3 text-sm text-foreground capitalize"
+              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground capitalize"
             >
               <option value="all">All Stages</option>
               {STAGE_OPTIONS.map((st) => (
@@ -545,7 +545,7 @@ function LeadsCommandCenter() {
               aria-label="Filter by source"
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/[0.07] px-3 text-sm text-foreground"
+              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
             >
               <option value="all">All Sources</option>
               {uniqueSources.map((src) => (
@@ -558,7 +558,7 @@ function LeadsCommandCenter() {
               aria-label="Filter by owner"
               value={assigneeFilter}
               onChange={(e) => setAssigneeFilter(e.target.value)}
-              className="h-9 rounded-lg border border-white/15 bg-white/[0.07] px-3 text-sm text-foreground"
+              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
             >
               <option value="all">All Owners</option>
               <option value="unassigned">Unassigned</option>
@@ -570,7 +570,7 @@ function LeadsCommandCenter() {
             </select>
           </div>
 
-          <div className="rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-sm overflow-hidden">
+          <div className="rounded-2xl border border-border bg-card backdrop-blur-sm overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="border-border hover:bg-transparent">

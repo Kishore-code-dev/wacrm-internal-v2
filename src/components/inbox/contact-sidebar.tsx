@@ -368,7 +368,7 @@ export function ContactSidebar({
 
   if (!contact) {
     return (
-      <div className="flex h-full w-60 xl:w-64 2xl:w-72 items-center justify-center border-l border-white/15 bg-white/[0.04]">
+      <div className="flex h-full w-60 xl:w-64 2xl:w-72 items-center justify-center border-l border-border bg-card/40">
         <p className="text-sm text-muted-foreground">{tThread("selectConversation")}</p>
       </div>
     );
@@ -378,7 +378,7 @@ export function ContactSidebar({
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-full w-60 xl:w-64 2xl:w-72 flex-col border-l border-white/15 bg-white/[0.04]">
+    <div className="flex h-full w-60 xl:w-64 2xl:w-72 flex-col border-l border-border bg-card/40">
       <ScrollArea className="flex-1">
         <div className="p-4">
           {/* Contact Info */}
@@ -437,17 +437,17 @@ export function ContactSidebar({
 
             <div className="flex flex-wrap gap-1 px-2">
               {contact.phone && (
-                <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 in-data-[mode=light]:text-emerald-700">
                   WA
                 </span>
               )}
               {(contact.ig_user_id || contact.ig_username) && (
-                <span className="rounded border border-pink-500/25 bg-pink-500/10 px-1.5 py-0.5 text-[10px] font-medium text-pink-300">
+                <span className="rounded border border-pink-500/25 bg-pink-500/10 px-1.5 py-0.5 text-[10px] font-medium text-pink-300 in-data-[mode=light]:text-pink-700">
                   IG {contact.ig_username ? `@${contact.ig_username}` : ""}
                 </span>
               )}
               {(contact.fb_user_id || contact.fb_profile_name) && (
-                <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
+                <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-300 in-data-[mode=light]:text-sky-700">
                   FB
                 </span>
               )}
@@ -462,7 +462,7 @@ export function ContactSidebar({
                 variant="outline"
                 disabled={creatingLead}
                 onClick={() => void handleQuickCreateLead()}
-                className="h-7 text-[11px] border-white/15 bg-white/[0.05] hover:bg-white/10"
+                className="h-7 text-[11px] border-border bg-muted/40 hover:bg-muted"
               >
                 <Target className="mr-1 h-3 w-3 text-primary" />
                 Create Lead
@@ -473,7 +473,7 @@ export function ContactSidebar({
                 variant="outline"
                 disabled={creatingTask}
                 onClick={() => void handleQuickCreateTask()}
-                className="h-7 text-[11px] border-white/15 bg-white/[0.05] hover:bg-white/10"
+                className="h-7 text-[11px] border-border bg-muted/40 hover:bg-muted"
               >
                 <CheckSquare className="mr-1 h-3 w-3 text-primary" />
                 Follow-Up
@@ -484,14 +484,14 @@ export function ContactSidebar({
                 variant="outline"
                 disabled={creatingDeal}
                 onClick={() => void handleQuickCreateDeal()}
-                className="h-7 text-[11px] border-white/15 bg-white/[0.05] hover:bg-white/10"
+                className="h-7 text-[11px] border-border bg-muted/40 hover:bg-muted"
               >
                 <Briefcase className="mr-1 h-3 w-3 text-primary" />
                 Create Deal
               </Button>
               <Link
                 href={`/contacts?contactId=${encodeURIComponent(contact.id)}`}
-                className="inline-flex h-7 items-center justify-center rounded-md border border-white/15 bg-white/[0.05] px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-white/10"
+                className="inline-flex h-7 items-center justify-center rounded-md border border-border bg-muted/40 px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
               >
                 <ExternalLink className="mr-1 h-3 w-3 text-primary" />
                 Profile
@@ -600,7 +600,7 @@ export function ContactSidebar({
                 deals.map((deal) => (
                   <div
                     key={deal.id}
-                    className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2"
+                    className="rounded-xl border border-border bg-muted/40 px-3 py-2"
                   >
                     <p className="text-sm font-medium text-foreground">
                       {deal.title}
@@ -629,7 +629,7 @@ export function ContactSidebar({
           </div>
 
           {/* Divider */}
-          <div className="my-4 border-t border-white/15" />
+          <div className="my-4 border-t border-border" />
 
           {/* Customer Intent Memory & Requirements */}
           <div>
@@ -650,18 +650,18 @@ export function ContactSidebar({
             </div>
 
             {captureOpen && (
-              <div className="mt-2 space-y-2 rounded-xl border border-white/15 bg-white/[0.06] p-2.5">
+              <div className="mt-2 space-y-2 rounded-xl border border-border bg-muted/40 p-2.5">
                 <input
                   value={reqTitle}
                   onChange={(e) => setReqTitle(e.target.value)}
                   placeholder="Product / requirement title..."
-                  className="w-full rounded-md border border-white/15 bg-white/[0.07] px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
+                  className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
                 />
                 <input
                   value={reqSummary}
                   onChange={(e) => setReqSummary(e.target.value)}
                   placeholder="Budget, size, specs or urgency..."
-                  className="w-full rounded-md border border-white/15 bg-white/[0.07] px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
+                  className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
                 />
                 <div className="flex justify-end gap-1.5">
                   <Button
@@ -693,11 +693,11 @@ export function ContactSidebar({
                 requirements.slice(0, 3).map((req) => (
                   <div
                     key={req.id}
-                    className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 space-y-1"
+                    className="rounded-xl border border-border bg-muted/40 px-3 py-2 space-y-1"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-xs font-medium text-foreground leading-snug">{req.title}</p>
-                      <span className="shrink-0 rounded-full border border-white/15 bg-white/[0.08] px-1.5 py-0.5 text-[9px] capitalize text-white/80">
+                      <span className="shrink-0 rounded-full border border-border bg-card px-1.5 py-0.5 text-[9px] capitalize text-muted-foreground">
                         {req.status.replace(/_/g, " ")}
                       </span>
                     </div>
@@ -705,7 +705,7 @@ export function ContactSidebar({
                       {req.source_quote || Object.entries(req.requested_specs ?? {}).map(([k, v]) => `${k}: ${v}`).join(" · ") || req.product_category}
                     </p>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-[10px] text-amber-300/90">
+                      <span className="text-[10px] text-amber-300/90 in-data-[mode=light]:text-amber-700">
                         {SOURCE_SHORT_LABEL[req.memory_source]}
                       </span>
                       {canManageContactTags && !req.verified_at && (
@@ -713,7 +713,7 @@ export function ContactSidebar({
                           type="button"
                           disabled={verifyingReqId === req.id}
                           onClick={() => void handleVerifyRequirement(req.id)}
-                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-400 hover:underline"
+                          className="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-400 in-data-[mode=light]:text-emerald-700 hover:underline"
                         >
                           <ShieldCheck className="h-2.5 w-2.5" />
                           Verify
@@ -737,10 +737,10 @@ export function ContactSidebar({
           {/* Recovery Matches */}
           {recoveries.length > 0 && (
             <>
-              <div className="my-4 border-t border-white/15" />
+              <div className="my-4 border-t border-border" />
               <div>
                 <div className="flex items-center gap-1.5 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  <Sparkles className="h-3 w-3 text-emerald-400" />
+                  <Sparkles className="h-3 w-3 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
                   Recovery Matches ({recoveries.length})
                 </div>
                 <div className="mt-2 space-y-2">
@@ -750,27 +750,27 @@ export function ContactSidebar({
                       className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-medium text-emerald-200 truncate">
+                        <span className="text-xs font-medium text-emerald-200 in-data-[mode=light]:text-emerald-800 truncate">
                           {opp.product?.name ?? "Matched Product"}
                         </span>
-                        <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-emerald-300">
+                        <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-emerald-300 in-data-[mode=light]:text-emerald-800">
                           {opp.match_type.replace(/_/g, " ")}
                         </span>
                       </div>
-                      <p className="text-[11px] text-white/75 line-clamp-2">{opp.match_reason}</p>
+                      <p className="text-[11px] text-muted-foreground line-clamp-2">{opp.match_reason}</p>
                       <div className="flex items-center justify-between gap-2 pt-0.5">
                         {onUseRecoveryDraft && opp.prepared_message && (
                           <button
                             type="button"
                             onClick={() => onUseRecoveryDraft(opp.prepared_message!)}
-                            className="text-[11px] font-medium text-emerald-300 hover:underline"
+                            className="text-[11px] font-medium text-emerald-300 in-data-[mode=light]:text-emerald-700 hover:underline"
                           >
                             Insert Draft
                           </button>
                         )}
                         <Link
                           href={`/recovery?oppId=${encodeURIComponent(opp.id)}`}
-                          className="text-[11px] font-medium text-white/80 hover:underline ml-auto"
+                          className="text-[11px] font-medium text-foreground hover:underline ml-auto"
                         >
                           Manage →
                         </Link>
@@ -785,11 +785,11 @@ export function ContactSidebar({
           {/* After-Sales Summary */}
           {afterSales.length > 0 && (
             <>
-              <div className="my-4 border-t border-white/15" />
+              <div className="my-4 border-t border-border" />
               <div>
                 <div className="flex items-center justify-between px-1">
                   <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    <Wrench className="h-3 w-3 text-sky-400" />
+                    <Wrench className="h-3 w-3 text-sky-400 in-data-[mode=light]:text-sky-600" />
                     After-Sales ({afterSales.length})
                   </span>
                   <Link href="/after-sales" className="text-[11px] text-primary hover:underline">
@@ -798,7 +798,7 @@ export function ContactSidebar({
                 </div>
                 <div className="mt-2 space-y-1.5">
                   {afterSales.slice(0, 2).map((rec) => (
-                    <div key={rec.id} className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5">
+                    <div key={rec.id} className="rounded-xl border border-border bg-muted/40 px-3 py-1.5">
                       <p className="text-xs font-medium text-foreground truncate">{rec.title}</p>
                       <p className="text-[10px] capitalize text-muted-foreground">
                         {rec.record_type.replace(/_/g, " ")} · {rec.status.replace(/_/g, " ")}
@@ -811,7 +811,7 @@ export function ContactSidebar({
           )}
 
           {/* Divider */}
-          <div className="my-4 border-t border-white/15" />
+          <div className="my-4 border-t border-border" />
 
           {/* Notes */}
           <div>
@@ -826,7 +826,7 @@ export function ContactSidebar({
                   onChange={(e) => setNewNote(e.target.value)}
                   placeholder={tSidebar("addNotePlaceholder")}
                   rows={2}
-                  className="flex-1 resize-none rounded-lg border border-white/15 bg-white/[0.07] px-3 py-2 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
+                  className="flex-1 resize-none rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
                 />
                 <Button
                   size="sm"
@@ -843,7 +843,7 @@ export function ContactSidebar({
                 {notes.map((note) => (
                   <div
                     key={note.id}
-                    className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2"
+                    className="rounded-xl border border-border bg-muted/40 px-3 py-2"
                   >
                     <p className="whitespace-pre-wrap text-xs text-muted-foreground">
                       {note.note_text}

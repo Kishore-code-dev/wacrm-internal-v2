@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { buildFailoverCandidates, isLimitOrTransientError } from './failover';
 import type { AiConfig } from './types';

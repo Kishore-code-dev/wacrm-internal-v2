@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AsyncErrorBanner } from "@/components/ui/async-state";
 import {
   Card,
   CardContent,
@@ -90,17 +91,24 @@ export interface ChannelsClientProps {
   initialLoaded?: boolean;
 }
 
+const emptySubscribe = () => () => {};
+
 export function ChannelsClient({
   initialConnections = [],
   initialLoaded = false,
 }: ChannelsClientProps) {
   const [rows, setRows] = useState<ChannelConnection[]>(initialConnections);
   const [loading, setLoading] = useState(!initialLoaded);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState<string | null>(null);
-  const [origin, setOrigin] = useState("http://localhost:3000");
+  const origin = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.origin,
+    () => "http://localhost:3000",
+  );
 
   const [form, setForm] = useState<ConnectionFormState>({
     channel: "whatsapp",
@@ -120,21 +128,21 @@ export function ChannelsClient({
   const [simulating, setSimulating] = useState(false);
   const [lastSimConvId, setLastSimConvId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
-  }, []);
+  // origin synced via useSyncExternalStore
 
   const loadConnections = useCallback(async () => {
+    setError(null);
     try {
       const res = await fetch("/api/channels/connections", { cache: "no-store" });
       const json = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setRows((json.data as ChannelConnection[]) ?? []);
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to load Meta channel connections");
       }
-    } catch {
-      toast.error("Failed to load Meta channel connections");
+      setRows((json.data as ChannelConnection[]) ?? []);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to load Meta channel connections";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -142,7 +150,10 @@ export function ChannelsClient({
 
   useEffect(() => {
     if (initialLoaded) return;
-    void loadConnections();
+    const timer = window.setTimeout(() => {
+      void loadConnections();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [initialLoaded, loadConnections]);
 
   async function handleCopyWebhook(channel: ChannelType) {
@@ -270,6 +281,16 @@ export function ChannelsClient({
           Connect all three Meta messaging channels into one shared CRM inbox with encrypted credentials, webhook routing, and automatic lead scoring.
         </p>
       </div>
+
+      {error && (
+        <AsyncErrorBanner
+          message={error}
+          onRetry={() => {
+            setLoading(true);
+            void loadConnections();
+          }}
+        />
+      )}
 
       {/* 3-Channel Overview Strip */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

@@ -10,6 +10,10 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function getSinceIso(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
 export default async function ContentStudioPage() {
   let assets: ContentAssetRow[] = [];
   let costSummary: CostSummaryData | null = null;
@@ -18,7 +22,7 @@ export default async function ContentStudioPage() {
   try {
     const { accountId, supabase } = await getCurrentAccount();
     const days = 30;
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const since = getSinceIso(days);
 
     const [loadedAssets, usageRes, settingsRes] = await Promise.allSettled([
       listContentAssets(accountId),

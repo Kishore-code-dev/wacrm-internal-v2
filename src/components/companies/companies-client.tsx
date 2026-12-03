@@ -44,19 +44,19 @@ import type {
 const HEALTH_STYLE: Record<RelationshipHealth, { label: string; cls: string }> = {
   healthy: {
     label: "Healthy",
-    cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+    cls: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200 in-data-[mode=light]:text-emerald-700",
   },
   expansion_ready: {
     label: "Expansion Ready",
-    cls: "border-sky-400/35 bg-sky-500/15 text-sky-200",
+    cls: "border-sky-400/35 bg-sky-500/15 text-sky-200 in-data-[mode=light]:text-sky-700",
   },
   onboarding: {
     label: "Onboarding",
-    cls: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+    cls: "border-amber-400/35 bg-amber-500/15 text-amber-200 in-data-[mode=light]:text-amber-700",
   },
   at_risk: {
     label: "At Risk",
-    cls: "border-rose-400/35 bg-rose-500/15 text-rose-200",
+    cls: "border-rose-400/35 bg-rose-500/15 text-rose-200 in-data-[mode=light]:text-rose-700",
   },
 };
 
@@ -250,36 +250,36 @@ export function CompaniesClient() {
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
-      <Card className="rounded-3xl border border-white/20 bg-white/[0.07] p-5 text-white backdrop-blur-xl shadow-none">
+      <Card className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none">
         <CardContent className="p-0 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/20">
-              <Building2 className="h-5 w-5 text-emerald-300" />
+              <Building2 className="h-5 w-5 text-emerald-300 in-data-[mode=light]:text-emerald-600" />
             </div>
             <div>
               <h1 className="text-lg font-bold">Companies &amp; Multi-Contact Accounts</h1>
-              <p className="text-xs text-white/65">
+              <p className="text-xs text-muted-foreground">
                 Track business hierarchy, decision-makers, active contracts, and relationship health
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5">
             {!canEdit && <RoleRestrictedNotice actionLabel="Editing companies" />}
-            <div className="relative w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+            <div className="relative w-full sm:w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search company, industry..."
-                className="h-9 rounded-xl border-white/20 bg-white/5 pl-9 text-sm text-white placeholder:text-white/50"
+                className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
             <select
               aria-label="Filter by relationship health"
               value={healthFilter}
               onChange={(e) => setHealthFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-3 text-xs font-medium text-white focus:outline-none"
+              className="h-9 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground focus:outline-none"
             >
               <option value="all">All Health States</option>
               <option value="healthy">Healthy</option>
@@ -291,7 +291,7 @@ export function CompaniesClient() {
               <Button
                 type="button"
                 onClick={() => setShowCreate((p) => !p)}
-                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
+                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-foreground hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
               >
                 <Plus className="mr-1.5 h-4 w-4" />
                 Add Company
@@ -303,32 +303,32 @@ export function CompaniesClient() {
         {showCreate && canEdit && (
           <form
             onSubmit={handleCreateCompany}
-            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-white/15 pt-4"
+            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-border pt-4"
           >
             <Input
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Company name *"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground"
             />
             <Input
               value={newIndustry}
               onChange={(e) => setNewIndustry(e.target.value)}
               placeholder="Industry"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground"
             />
             <Input
               value={newLocation}
               onChange={(e) => setNewLocation(e.target.value)}
               placeholder="City, Country"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground"
             />
             <Input
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="billing@company.io"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground"
             />
             <Input
               value={newRevenue}
@@ -336,7 +336,7 @@ export function CompaniesClient() {
               min="0"
               onChange={(e) => setNewRevenue(e.target.value)}
               placeholder="Annual revenue USD"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white tabular-nums"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
             />
             <div className="flex gap-2">
               <Button
@@ -364,7 +364,7 @@ export function CompaniesClient() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Company Directory */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className="lg:col-span-5 space-y-3 min-w-0">
             {filtered.map((co) => {
               const hs = HEALTH_STYLE[co.relationship_health] ?? HEALTH_STYLE.healthy;
               const isSelected = co.id === selectedId;
@@ -376,14 +376,14 @@ export function CompaniesClient() {
                   onClick={() => setSelectedId(co.id)}
                   className={`w-full text-left rounded-2xl border p-4 transition-all ${
                     isSelected
-                      ? "border-emerald-400/45 bg-white/15"
-                      : "border-white/15 bg-white/[0.06] hover:border-white/30 hover:bg-white/10"
+                      ? "border-emerald-400/50 bg-primary/10"
+                      : "border-border bg-card hover:bg-muted/50"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-white">{co.name}</p>
-                      <p className="mt-0.5 text-xs text-white/65 truncate">
+                      <p className="truncate text-sm font-bold text-foreground">{co.name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground truncate">
                         {[co.industry, co.location].filter(Boolean).join(" · ") || "Business Account"}
                       </p>
                     </div>
@@ -393,17 +393,17 @@ export function CompaniesClient() {
                       {hs.label}
                     </span>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-white/75 tabular-nums">
+                  <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-sky-300" />
+                      <Users className="h-3.5 w-3.5 text-sky-400 in-data-[mode=light]:text-sky-600" />
                       {(co.contacts_links ?? []).length} contacts ({dmCount} DM)
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <FileText className="h-3.5 w-3.5 text-amber-300" />
+                      <FileText className="h-3.5 w-3.5 text-amber-400 in-data-[mode=light]:text-amber-600" />
                       {(co.contracts ?? []).length} contracts
                     </span>
                     {Number(co.annual_revenue_usd ?? 0) > 0 && (
-                      <span className="font-semibold text-emerald-300">
+                      <span className="font-semibold text-emerald-300 in-data-[mode=light]:text-emerald-700">
                         ${Number(co.annual_revenue_usd).toLocaleString()}/yr
                       </span>
                     )}
@@ -414,37 +414,37 @@ export function CompaniesClient() {
           </div>
 
           {/* Right Company Hierarchy & Activity Detail */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 min-w-0">
             {detailLoading || !detailData ? (
               <AsyncLoadingSkeleton rows={3} />
             ) : (
-              <Card className="rounded-3xl border border-white/20 bg-white/[0.08] p-5 text-white backdrop-blur-xl shadow-none">
+              <Card className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none">
                 <CardContent className="p-0 space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/15 pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                     <div>
                       <h2 className="text-xl font-bold">{detailData.company.name}</h2>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/70">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                         {detailData.company.location && (
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-white/50" />
+                            <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
                             {detailData.company.location}
                           </span>
                         )}
                         {detailData.company.website && (
                           <span className="inline-flex items-center gap-1">
-                            <Globe className="h-3.5 w-3.5 text-white/50" />
+                            <Globe className="h-3.5 w-3.5 text-muted-foreground" />
                             {detailData.company.website}
                           </span>
                         )}
                         {detailData.company.email && (
                           <span className="inline-flex items-center gap-1">
-                            <Mail className="h-3.5 w-3.5 text-white/50" />
+                            <Mail className="h-3.5 w-3.5 text-muted-foreground" />
                             {detailData.company.email}
                           </span>
                         )}
                         {detailData.company.phone && (
                           <span className="inline-flex items-center gap-1 tabular-nums">
-                            <Phone className="h-3.5 w-3.5 text-white/50" />
+                            <Phone className="h-3.5 w-3.5 text-muted-foreground" />
                             {detailData.company.phone}
                           </span>
                         )}
@@ -458,7 +458,7 @@ export function CompaniesClient() {
                         onChange={(e) =>
                           void handleUpdateHealth(e.target.value as RelationshipHealth)
                         }
-                        className="h-8 rounded-xl border border-white/20 bg-slate-900/90 px-2.5 text-xs font-medium text-white"
+                        className="h-8 rounded-xl border border-border bg-card px-2.5 text-xs font-medium text-foreground"
                       >
                         <option value="healthy">Healthy</option>
                         <option value="expansion_ready">Expansion Ready</option>
@@ -471,10 +471,10 @@ export function CompaniesClient() {
                   {/* Linked Stakeholders & Decision-Makers */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-white">
+                      <h3 className="text-sm font-semibold text-foreground">
                         Account Hierarchy &amp; Stakeholders
                       </h3>
-                      <span className="text-xs text-white/60 tabular-nums">
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {(detailData.company.contacts_links ?? []).length} linked
                       </span>
                     </div>
@@ -483,21 +483,21 @@ export function CompaniesClient() {
                       {(detailData.company.contacts_links ?? []).map((link) => (
                         <div
                           key={link.contact_id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-white/5 px-3.5 py-2.5"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-muted/40 px-3.5 py-2.5"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-white">
+                              <span className="text-sm font-semibold text-foreground">
                                 {link.name}
                               </span>
                               {link.is_decision_maker && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 in-data-[mode=light]:text-amber-700">
                                   <ShieldCheck className="h-3 w-3" />
                                   Decision Maker
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-white/65">
+                            <p className="text-xs text-muted-foreground">
                               {[link.designation, link.department, link.role]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -505,7 +505,7 @@ export function CompaniesClient() {
                           </div>
                           <Link
                             href={`/contacts?contactId=${encodeURIComponent(link.contact_id)}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs text-white hover:bg-white/20 whitespace-nowrap"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs text-foreground hover:bg-muted whitespace-nowrap"
                           >
                             Profile
                             <ExternalLink className="h-3 w-3" />
@@ -517,12 +517,12 @@ export function CompaniesClient() {
                     {canEdit && contacts.length > 0 && (
                       <form
                         onSubmit={handleLinkContact}
-                        className="grid grid-cols-1 sm:grid-cols-5 gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3"
+                        className="grid grid-cols-1 sm:grid-cols-5 gap-2 rounded-2xl border border-border bg-muted/30 p-3"
                       >
                         <select
                           value={linkContactId}
                           onChange={(e) => setLinkContactId(e.target.value)}
-                          className="h-8 rounded-lg border border-white/20 bg-slate-900/90 px-2 text-xs text-white sm:col-span-2"
+                          className="h-8 rounded-lg border border-border bg-card px-2 text-xs text-foreground sm:col-span-2"
                         >
                           <option value="">Link existing contact...</option>
                           {contacts.map((c) => (
@@ -535,14 +535,14 @@ export function CompaniesClient() {
                           value={linkDesignation}
                           onChange={(e) => setLinkDesignation(e.target.value)}
                           placeholder="Designation"
-                          className="h-8 rounded-lg border-white/20 bg-white/5 text-xs text-white"
+                          className="h-8 rounded-lg border-border bg-card text-xs text-foreground"
                         />
-                        <label className="flex items-center gap-1.5 text-xs text-white/80 cursor-pointer">
+                        <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
                           <input
                             type="checkbox"
                             checked={linkDecisionMaker}
                             onChange={(e) => setLinkDecisionMaker(e.target.checked)}
-                            className="rounded border-white/30"
+                            className="rounded border-border"
                           />
                           Decision Maker
                         </label>
@@ -550,7 +550,7 @@ export function CompaniesClient() {
                           type="submit"
                           disabled={!linkContactId || savingLink}
                           size="sm"
-                          className="h-8 rounded-lg bg-white/20 text-xs text-white hover:bg-white/30 whitespace-nowrap"
+                          className="h-8 rounded-lg bg-primary text-xs text-primary-foreground hover:bg-primary/90 whitespace-nowrap"
                         >
                           <UserPlus className="mr-1 h-3.5 w-3.5" />
                           Link
@@ -560,26 +560,26 @@ export function CompaniesClient() {
                   </div>
 
                   {/* Contracts */}
-                  <div className="space-y-2 border-t border-white/15 pt-4">
-                    <h3 className="text-sm font-semibold text-white">Contracts &amp; Terms</h3>
+                  <div className="space-y-2 border-t border-border pt-4">
+                    <h3 className="text-sm font-semibold text-foreground">Contracts &amp; Terms</h3>
                     {(detailData.company.contracts ?? []).length === 0 ? (
-                      <p className="text-xs text-white/60">No active contracts logged yet.</p>
+                      <p className="text-xs text-muted-foreground">No active contracts logged yet.</p>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {detailData.company.contracts.map((ctr) => (
                           <div
                             key={ctr.id}
-                            className="rounded-xl border border-white/15 bg-white/5 p-3 text-xs"
+                            className="rounded-xl border border-border bg-muted/40 p-3 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white truncate">
+                              <span className="font-semibold text-foreground truncate">
                                 {ctr.title}
                               </span>
-                              <span className="font-bold text-emerald-300 tabular-nums shrink-0">
+                              <span className="font-bold text-emerald-300 in-data-[mode=light]:text-emerald-700 tabular-nums shrink-0">
                                 ${Number(ctr.value_usd).toLocaleString()}
                               </span>
                             </div>
-                            <p className="mt-1 text-white/60 capitalize">
+                            <p className="mt-1 text-muted-foreground capitalize">
                               Status: {ctr.status.replace("_", " ")}
                             </p>
                           </div>
@@ -589,40 +589,40 @@ export function CompaniesClient() {
                   </div>
 
                   {/* Cross-Module Footprint */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-white/15 pt-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-border pt-4">
                     <Link
                       href="/requirements"
-                      className="rounded-2xl border border-white/15 bg-white/5 p-3 hover:bg-white/10"
+                      className="rounded-2xl border border-border bg-muted/40 p-3 hover:bg-muted/70"
                     >
-                      <p className="text-[11px] text-white/65">Requirements</p>
+                      <p className="text-[11px] text-muted-foreground">Requirements</p>
                       <p className="mt-0.5 text-lg font-bold tabular-nums">
                         {detailData.requirements.length}
                       </p>
                     </Link>
                     <Link
                       href="/recovery"
-                      className="rounded-2xl border border-white/15 bg-white/5 p-3 hover:bg-white/10"
+                      className="rounded-2xl border border-border bg-muted/40 p-3 hover:bg-muted/70"
                     >
-                      <p className="text-[11px] text-white/65">Recovery Matches</p>
-                      <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-300">
+                      <p className="text-[11px] text-muted-foreground">Recovery Matches</p>
+                      <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-300 in-data-[mode=light]:text-emerald-700">
                         {detailData.opportunities.length}
                       </p>
                     </Link>
                     <Link
                       href="/pipelines"
-                      className="rounded-2xl border border-white/15 bg-white/5 p-3 hover:bg-white/10"
+                      className="rounded-2xl border border-border bg-muted/40 p-3 hover:bg-muted/70"
                     >
-                      <p className="text-[11px] text-white/65">Linked Deals</p>
+                      <p className="text-[11px] text-muted-foreground">Linked Deals</p>
                       <p className="mt-0.5 text-lg font-bold tabular-nums">
                         {detailData.deals.length}
                       </p>
                     </Link>
                     <Link
                       href="/after-sales"
-                      className="rounded-2xl border border-white/15 bg-white/5 p-3 hover:bg-white/10"
+                      className="rounded-2xl border border-border bg-muted/40 p-3 hover:bg-muted/70"
                     >
-                      <p className="text-[11px] text-white/65">After-Sales Cases</p>
-                      <p className="mt-0.5 text-lg font-bold tabular-nums text-amber-300">
+                      <p className="text-[11px] text-muted-foreground">After-Sales Cases</p>
+                      <p className="mt-0.5 text-lg font-bold tabular-nums text-amber-300 in-data-[mode=light]:text-amber-700">
                         {detailData.afterSales.length}
                       </p>
                     </Link>

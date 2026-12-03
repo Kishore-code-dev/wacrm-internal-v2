@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { AsyncErrorBanner, AsyncLoadingSkeleton } from '@/components/ui/async-state';
 import {
   AlertTriangle,
   Bot,
@@ -32,6 +33,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
   const [history, setHistory] = useState<AiWorkforceTask[]>([]);
   const [recommendations, setRecommendations] = useState<AiRecommendation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [prompt, setPrompt] = useState('');
   const [running, setRunning] = useState(false);
@@ -46,11 +48,15 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [histRes, recRes] = await Promise.all([
         fetch('/api/ai/workforce/assistant'),
         fetch('/api/ai/recommendations'),
       ]);
+      if (!histRes.ok && !recRes.ok) {
+        throw new Error('Failed to load AI Workforce history and recommendations');
+      }
       if (histRes.ok) {
         const json = await histRes.json().catch(() => ({}));
         const rows = (json.data as AiWorkforceTask[]) ?? [];
@@ -61,6 +67,8 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
         const json = await recRes.json().catch(() => ({}));
         setRecommendations((json.data as AiRecommendation[]) ?? []);
       }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load AI Workforce data');
     } finally {
       setLoading(false);
     }
@@ -203,6 +211,12 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
         </Button>
       </div>
 
+      {loadError && <AsyncErrorBanner message={loadError} onRetry={() => void loadData()} />}
+
+      {loading && history.length === 0 && recommendations.length === 0 ? (
+        <AsyncLoadingSkeleton rows={3} />
+      ) : (
+        <>
       {/* Assistant Section */}
       {section === 'assistant' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -230,8 +244,8 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                   onClick={() => void runAssistant({ presetAction: 'surface_recovery_matches', prompt: 'Surface top restock recovery opportunities' })}
                   className="h-auto py-2.5 px-3 justify-start text-left flex-col items-start gap-1 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20"
                 >
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-                    <Sparkles className="size-3.5 text-emerald-400" /> Recovery Matches
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300 in-data-[mode=light]:text-emerald-700">
+                    <Sparkles className="size-3.5 text-emerald-400 in-data-[mode=light]:text-emerald-600" /> Recovery Matches
                   </span>
                   <span className="text-[11px] text-muted-foreground font-normal">
                     Scan waiting intents vs inventory
@@ -306,7 +320,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
               </form>
 
               {assistantError && (
-                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 in-data-[mode=light]:text-amber-800">
                   {assistantError}
                 </p>
               )}
@@ -408,7 +422,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                           {rec.category}
                         </Badge>
                         {typeof rec.confidence === 'number' && (
-                          <Badge variant="outline" className="text-[10px] border-sky-500/30 text-sky-300 tabular-nums">
+                          <Badge variant="outline" className="text-[10px] border-sky-500/30 text-sky-300 in-data-[mode=light]:text-sky-700 tabular-nums">
                             {rec.confidence}% confidence
                           </Badge>
                         )}
@@ -489,7 +503,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                           variant="outline"
                           disabled={actingRecId === rec.id}
                           onClick={() => void handleRecAction(rec.id, 'report_incorrect')}
-                          className="h-7 text-xs text-amber-300 border-amber-500/30 whitespace-nowrap"
+                          className="h-7 text-xs text-amber-300 in-data-[mode=light]:text-amber-700 border-amber-500/30 whitespace-nowrap"
                         >
                           <AlertTriangle className="size-3 mr-1" /> Report Incorrect
                         </Button>
@@ -499,7 +513,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                             variant="outline"
                             disabled={actingRecId === rec.id}
                             onClick={() => void handleRecAction(rec.id, 'reject')}
-                            className="h-7 text-xs text-red-400 whitespace-nowrap"
+                            className="h-7 text-xs text-red-400 in-data-[mode=light]:text-red-600 whitespace-nowrap"
                           >
                             <XCircle className="size-3 mr-1" /> Reject
                           </Button>
@@ -540,7 +554,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                     <span className="text-sm font-semibold text-foreground">{item.prompt}</span>
                     <div className="flex flex-wrap items-center gap-2">
                       {typeof item.confidence === 'number' && (
-                        <Badge variant="outline" className="text-[10px] border-sky-500/30 text-sky-300 tabular-nums">
+                        <Badge variant="outline" className="text-[10px] border-sky-500/30 text-sky-300 in-data-[mode=light]:text-sky-700 tabular-nums">
                           {item.confidence}% conf
                         </Badge>
                       )}
@@ -550,7 +564,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                         </Badge>
                       )}
                       {item.reported_incorrect && (
-                        <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/15 text-amber-300">
+                        <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/15 text-amber-300 in-data-[mode=light]:text-amber-700">
                           Flagged Incorrect
                         </Badge>
                       )}
@@ -571,7 +585,7 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
                           variant="ghost"
                           disabled={reportingTaskId === item.id}
                           onClick={() => void handleReportTaskIncorrect(item.id)}
-                          className="h-6 px-2 text-[11px] text-amber-300 hover:bg-amber-500/10"
+                          className="h-6 px-2 text-[11px] text-amber-300 in-data-[mode=light]:text-amber-700 hover:bg-amber-500/10"
                         >
                           <AlertTriangle className="size-3 mr-1" /> Report Incorrect Result
                         </Button>
@@ -592,6 +606,8 @@ export function WorkforceCenter({ defaultSection = 'assistant' }: { defaultSecti
             ))
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

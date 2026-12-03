@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
 import { GlobalSearchTrigger } from "@/components/layout/global-search";
+import { ModeToggle } from "@/components/layout/mode-toggle";
 import { hasMinRole, type AccountRole } from "@/lib/auth/roles";
 import type { PriorityItem } from "@/types";
 import glassBackdrop from "@/assets/images/wacrm_glass_backdrop_1796023478404.jpg";
@@ -144,10 +145,10 @@ const INTELLIGENCE_NAV: NavLinkItem[] = [
 ];
 
 const CHANNEL_ACCENT: Record<WorkspaceChannel, string> = {
-  whatsapp: "text-emerald-300",
-  instagram: "text-pink-300",
-  facebook: "text-sky-300",
-  widget: "text-violet-300",
+  whatsapp: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
+  instagram: "text-pink-300 in-data-[mode=light]:text-pink-700",
+  facebook: "text-sky-300 in-data-[mode=light]:text-sky-700",
+  widget: "text-violet-300 in-data-[mode=light]:text-violet-700",
 };
 
 const FILTER_CYCLE: ChannelFilter[] = ["all", "whatsapp", "instagram", "facebook"];
@@ -510,7 +511,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
     if (visible.length === 0) return null;
     return (
       <div className="space-y-0.5">
-        <p className="px-2 text-[11px] font-medium tracking-wide text-white/55">
+        <p className="px-2 text-[11px] font-medium tracking-wide text-white/55 in-data-[mode=light]:text-muted-foreground">
           {title}
         </p>
         <div className="space-y-0.5">
@@ -526,8 +527,8 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 onClick={() => setMobileNavOpen(false)}
                 className={`flex h-7 w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150 ${
                   isDashboard
-                    ? "border border-white/30 bg-white/20 text-white"
-                    : "border border-transparent text-white/80 hover:bg-white/10 hover:text-white"
+                    ? "border border-white/30 bg-white/20 text-white in-data-[mode=light]:border-primary/30 in-data-[mode=light]:bg-primary-soft in-data-[mode=light]:text-primary"
+                    : "border border-transparent text-white/80 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -536,12 +537,12 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 </span>
                 <span className="ml-2 flex shrink-0 items-center gap-1">
                   {item.badge && (
-                    <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200">
+                    <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200 in-data-[mode=light]:border-amber-600/30 in-data-[mode=light]:text-amber-800">
                       {item.badge}
                     </span>
                   )}
                   {showUnread && (
-                    <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums">
+                    <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums in-data-[mode=light]:text-emerald-800">
                       {unreadMessagesCount}
                     </span>
                   )}
@@ -558,10 +559,10 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
     <>
       <div className="flex items-center justify-between lg:justify-center">
         <div className="lg:text-center">
-          <h2 className="text-lg xl:text-xl font-bold tracking-tight text-white">
+          <h2 className="text-lg xl:text-xl font-bold tracking-tight text-white in-data-[mode=light]:text-foreground">
             WACRM
           </h2>
-          <p className="mt-0.5 truncate text-[11px] text-white/70">
+          <p className="mt-0.5 truncate text-[11px] text-white/70 in-data-[mode=light]:text-muted-foreground">
             {workspaceTitle}
           </p>
         </div>
@@ -571,7 +572,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           size="icon"
           aria-label="Close navigation menu"
           onClick={() => setMobileNavOpen(false)}
-          className="h-9 w-9 rounded-xl text-white/80 hover:bg-white/10 lg:hidden"
+          className="h-9 w-9 rounded-xl text-white/80 hover:bg-white/10 in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground lg:hidden"
         >
           <X className="h-5 w-5" />
         </Button>
@@ -585,23 +586,23 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         {renderNavGroup("Intelligence", INTELLIGENCE_NAV)}
       </nav>
 
-      <div className="mt-auto border-t border-white/15 pt-2 space-y-1.5">
-        <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-2">
+      <div className="mt-auto border-t border-white/15 pt-2 space-y-1.5 in-data-[mode=light]:border-black/10">
+        <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 p-2 in-data-[mode=light]:border-emerald-600/25 in-data-[mode=light]:from-emerald-500/15 in-data-[mode=light]:to-teal-500/10">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
-              <Plug className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-white in-data-[mode=light]:text-foreground">
+              <Plug className="h-3.5 w-3.5 text-emerald-300 shrink-0 in-data-[mode=light]:text-emerald-700" />
               Channels Live
             </span>
-            <span className="text-xs font-semibold text-emerald-200 tabular-nums">
+            <span className="text-xs font-semibold text-emerald-200 tabular-nums in-data-[mode=light]:text-emerald-800">
               {connectedChannelsCount}/{Math.max(channels.length, 3)}
             </span>
           </div>
-          <p className="mt-0.5 text-[10px] text-white/75">
+          <p className="mt-0.5 text-[10px] text-white/75 in-data-[mode=light]:text-muted-foreground">
             WhatsApp · Instagram · Facebook
           </p>
           <Link
             href="/channels"
-            className="mt-1.5 flex h-7 w-full items-center justify-center rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-semibold text-white transition-all duration-150"
+            className="mt-1.5 flex h-7 w-full items-center justify-center rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-semibold text-white transition-all duration-150 in-data-[mode=light]:border-emerald-700/20 in-data-[mode=light]:bg-white/80 in-data-[mode=light]:text-emerald-900 in-data-[mode=light]:hover:bg-white"
           >
             Manage Channels
           </Link>
@@ -610,7 +611,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         <div className="space-y-0.5">
           <Link
             href="/settings"
-            className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
           >
             <Settings className="mr-2.5 h-4 w-4 shrink-0" />
             <span className="truncate">Settings</span>
@@ -618,7 +619,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           <button
             type="button"
             onClick={() => void signOut()}
-            className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
           >
             <LogOut className="mr-2.5 h-4 w-4 shrink-0" />
             <span className="truncate">
@@ -631,7 +632,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
   );
 
   return (
-    <div className="min-h-screen lg:h-screen relative lg:overflow-hidden font-sans text-white">
+    <div className="min-h-screen lg:h-screen relative lg:overflow-hidden font-sans text-white in-data-[mode=light]:text-foreground">
       {/* Fallback deep atmospheric mesh gradient */}
       <div
         aria-hidden="true"
@@ -664,7 +665,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
             onClick={() => setMobileNavOpen(false)}
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
           />
-          <aside className="relative z-10 flex h-full w-72 flex-col gap-3 overflow-y-auto backdrop-blur-2xl bg-slate-950/90 border-r border-white/20 p-5">
+          <aside className="relative z-10 flex h-full w-72 flex-col gap-3 overflow-y-auto backdrop-blur-2xl bg-slate-950/90 border-r border-white/20 p-5 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/95">
             {sidebarContent}
           </aside>
         </div>
@@ -682,7 +683,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         <aside
           className={`${
             desktopNavOpen ? "hidden lg:flex" : "hidden"
-          } lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3 xl:p-3.5 flex-col gap-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+          } lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3 xl:p-3.5 flex-col gap-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75`}
         >
           {sidebarContent}
         </aside>
@@ -690,7 +691,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         {/* 2. Center Scrollable Workspace (renders first on mobile!) */}
         <main className="order-1 lg:order-2 lg:overflow-y-auto lg:pr-1 pb-4 space-y-5 lg:space-y-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Header Card */}
-          <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none overflow-visible">
+          <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none overflow-visible in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
             <CardContent className="p-0 flex flex-col gap-3.5 2xl:flex-row 2xl:items-center 2xl:justify-between">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -701,15 +702,15 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     aria-label="Toggle navigation menu"
                     aria-expanded={desktopNavOpen}
                     onClick={handleToggleMenu}
-                    className="h-10 w-10 shrink-0 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                    className="h-10 w-10 shrink-0 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                   >
                     <Menu className="h-5 w-5" />
                   </Button>
                   <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white in-data-[mode=light]:text-foreground">
                       {workspaceTitle}
                     </h1>
-                    <p className="mt-0.5 text-sm text-white/70">
+                    <p className="mt-0.5 text-sm text-white/70 in-data-[mode=light]:text-muted-foreground">
                       Omnichannel WhatsApp, Instagram &amp; Facebook overview
                     </p>
                   </div>
@@ -723,7 +724,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 <div
                   role="group"
                   aria-label="Date range"
-                  className="flex items-center rounded-xl border border-white/15 bg-white/5 p-1"
+                  className="flex items-center rounded-xl border border-white/15 bg-white/5 p-1 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5"
                 >
                   {OVERVIEW_RANGES.map((r) => (
                     <button
@@ -732,8 +733,8 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       onClick={() => setRange(r)}
                       className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                         range === r
-                          ? "bg-white/25 text-white"
-                          : "text-white/65 hover:text-white"
+                          ? "bg-white/25 text-white in-data-[mode=light]:bg-white in-data-[mode=light]:text-foreground in-data-[mode=light]:shadow-xs"
+                          : "text-white/65 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
                       }`}
                     >
                       {RANGE_LABELS[r]}
@@ -742,16 +743,18 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 </div>
 
                 <div className="relative w-full sm:w-48">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50 in-data-[mode=light]:text-muted-foreground" />
                   <Input
                     type="search"
                     aria-label="Filter contacts"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter contacts..."
-                    className="h-10 w-full rounded-xl border-white/20 bg-white/5 pl-9 pr-3 text-sm text-white placeholder:text-white/55 focus-visible:border-white/40 focus-visible:ring-white/20 dark:bg-white/5"
+                    className="h-10 w-full rounded-xl border-white/20 bg-white/5 pl-9 pr-3 text-sm text-white placeholder:text-white/55 focus-visible:border-white/40 focus-visible:ring-white/20 dark:bg-white/5 in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-white/80 in-data-[mode=light]:text-foreground in-data-[mode=light]:placeholder:text-muted-foreground"
                   />
                 </div>
+
+                <ModeToggle className="h-10 w-10 rounded-xl border border-white/20 bg-white/10 text-white/90 hover:bg-white/20 hover:text-white in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10" />
 
                 <div className="relative">
                   <Button
@@ -760,7 +763,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     size="icon"
                     aria-label="Notifications"
                     onClick={() => setNotificationsOpen((prev) => !prev)}
-                    className="h-10 w-10 rounded-xl text-white/85 hover:bg-white/10 hover:text-white"
+                    className="h-10 w-10 rounded-xl text-white/85 hover:bg-white/10 hover:text-white in-data-[mode=light]:border in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                   >
                     <Bell className="h-5 w-5" />
                     {unreadNotifCount > 0 && (
@@ -769,21 +772,21 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                   </Button>
 
                   {notificationsOpen && (
-                    <div className="absolute right-0 top-12 z-30 w-80 backdrop-blur-2xl bg-slate-950/90 border border-white/20 rounded-2xl p-4 shadow-2xl">
-                      <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                        <span className="text-xs font-semibold tracking-wide text-white/80">
+                    <div className="absolute left-0 sm:left-auto sm:right-0 top-12 z-30 w-72 sm:w-80 max-w-[calc(100vw-3rem)] backdrop-blur-2xl bg-slate-950/90 border border-white/20 rounded-2xl p-4 shadow-2xl in-data-[mode=light]:border-border in-data-[mode=light]:bg-popover in-data-[mode=light]:text-popover-foreground">
+                      <div className="flex items-center justify-between border-b border-white/10 pb-2 in-data-[mode=light]:border-border">
+                        <span className="text-xs font-semibold tracking-wide text-white/80 in-data-[mode=light]:text-foreground">
                           Workspace Notifications
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleMarkAllRead()}
-                          className="text-xs text-emerald-300 hover:text-emerald-200"
+                          className="text-xs text-emerald-300 hover:text-emerald-200 in-data-[mode=light]:text-emerald-700 in-data-[mode=light]:hover:text-emerald-800"
                         >
                           Mark all read
                         </button>
                       </div>
                       {notifications.length === 0 ? (
-                        <p className="py-4 text-center text-xs text-white/60">
+                        <p className="py-4 text-center text-xs text-white/60 in-data-[mode=light]:text-muted-foreground">
                           You are all caught up.
                         </p>
                       ) : (
@@ -791,18 +794,18 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                           {notifications.map((n) => (
                             <li
                               key={n.id}
-                              className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                              className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted/50"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-white">
+                                <span className="font-semibold text-white in-data-[mode=light]:text-foreground">
                                   {n.title}
                                 </span>
-                                <span className="text-white/55 tabular-nums">
+                                <span className="text-white/55 tabular-nums in-data-[mode=light]:text-muted-foreground">
                                   {formatRelativeTimeShort(n.createdAt)}
                                 </span>
                               </div>
                               {n.body && (
-                                <p className="mt-0.5 text-white/70 line-clamp-2">
+                                <p className="mt-0.5 text-white/70 line-clamp-2 in-data-[mode=light]:text-muted-foreground">
                                   {n.body}
                                 </p>
                               )}
@@ -812,7 +815,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       )}
                       <Link
                         href="/notifications"
-                        className="mt-3 block text-center text-xs font-medium text-white/80 hover:text-white"
+                        className="mt-3 block text-center text-xs font-medium text-white/80 hover:text-white in-data-[mode=light]:text-primary in-data-[mode=light]:hover:underline"
                       >
                         View all notifications →
                       </Link>
@@ -823,7 +826,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 <Button
                   type="button"
                   onClick={() => setAddContactOpen(true)}
-                  className="h-10 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 hover:border-white/40 px-4 text-sm font-medium text-white transition-all duration-150 whitespace-nowrap shrink-0"
+                  className="h-10 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 hover:border-white/40 px-4 text-sm font-medium text-white transition-all duration-150 whitespace-nowrap shrink-0 in-data-[mode=light]:border-primary in-data-[mode=light]:bg-primary in-data-[mode=light]:text-primary-foreground in-data-[mode=light]:hover:bg-primary-hover"
                 >
                   <Plus className="mr-1.5 h-4 w-4" />
                   Add Contact
@@ -843,7 +846,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 value: String(openConversationsCount),
                 subtext: `${unreadMessagesCount} unread awaiting reply`,
                 icon: MessageSquare,
-                colorClass: "text-emerald-400",
+                colorClass: "text-emerald-400 in-data-[mode=light]:text-emerald-700",
                 href: "/inbox",
               },
               {
@@ -851,7 +854,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 value: contacts.length.toLocaleString("en-US"),
                 subtext: `${connectedChannelsCount} active channels`,
                 icon: Users,
-                colorClass: "text-sky-400",
+                colorClass: "text-sky-400 in-data-[mode=light]:text-sky-700",
                 href: "/contacts",
               },
               {
@@ -859,7 +862,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 value: formatCurrencyShort(pipelineTotalValue, defaultCurrency),
                 subtext: `${totalDealsCount} total deals`,
                 icon: DollarSign,
-                colorClass: "text-amber-400",
+                colorClass: "text-amber-400 in-data-[mode=light]:text-amber-700",
                 href: "/pipelines",
               },
               {
@@ -867,24 +870,24 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 value: String(priorities.length),
                 subtext: `${priorities.filter((p) => p.urgency === "critical").length} critical · ${overview?.replies.medianHuman ?? 6}m SLA`,
                 icon: Flame,
-                colorClass: "text-violet-400",
+                colorClass: "text-violet-400 in-data-[mode=light]:text-violet-700",
                 href: "/priorities",
               },
             ].map((stat) => {
               const Icon = stat.icon;
               return (
                 <Link key={stat.title} href={stat.href} className="block group">
-                  <Card className="backdrop-blur-xl bg-white/10 group-hover:bg-white/15 border border-white/20 group-hover:border-white/35 rounded-3xl p-4 xl:p-5 text-white ring-0 shadow-none transition-all duration-150">
+                  <Card className="backdrop-blur-xl bg-white/10 group-hover:bg-white/15 border border-white/20 group-hover:border-white/35 rounded-3xl p-4 xl:p-5 text-white ring-0 shadow-none transition-all duration-150 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground in-data-[mode=light]:group-hover:border-black/20 in-data-[mode=light]:group-hover:bg-white/90">
                     <CardContent className="p-0 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-medium text-white/75 truncate">
+                        <p className="text-xs font-medium text-white/75 truncate in-data-[mode=light]:text-muted-foreground">
                           {stat.title}
                         </p>
                         <Icon className={`h-4 w-4 shrink-0 ${stat.colorClass}`} />
                       </div>
-                      <p className="text-2xl xl:text-3xl font-bold tracking-tight text-white tabular-nums">
+                      <p className="text-2xl xl:text-3xl font-bold tracking-tight text-white tabular-nums in-data-[mode=light]:text-foreground">
                         {loading ? (
-                          <span className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/15 align-middle" />
+                          <span className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/15 align-middle in-data-[mode=light]:bg-muted" />
                         ) : (
                           stat.value
                         )}
@@ -893,7 +896,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                         className={`text-xs font-medium truncate tabular-nums ${stat.colorClass}`}
                       >
                         {loading ? (
-                          <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-white/10 align-middle" />
+                          <span className="inline-block h-3.5 w-28 animate-pulse rounded bg-white/10 align-middle in-data-[mode=light]:bg-muted" />
                         ) : (
                           stat.subtext
                         )}
@@ -906,17 +909,17 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           </section>
 
           {/* Today's Priorities & AI Insights Strip */}
-          <section className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 text-white">
+          <section className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 text-white in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/20">
-                  <Flame className="h-4 w-4 text-amber-300" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/20 in-data-[mode=light]:border-amber-600/30 in-data-[mode=light]:bg-amber-500/15">
+                  <Flame className="h-4 w-4 text-amber-300 in-data-[mode=light]:text-amber-700" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-white">
+                  <h2 className="text-base font-bold text-white in-data-[mode=light]:text-foreground">
                     Today&apos;s Priorities &amp; AI Insights
                   </h2>
-                  <p className="text-xs text-white/65">
+                  <p className="text-xs text-white/65 in-data-[mode=light]:text-muted-foreground">
                     Ranked replies, overdue follow-ups, unassigned leads, and approvals
                   </p>
                 </div>
@@ -927,18 +930,18 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                   size="sm"
                   disabled={generatingInsights}
                   onClick={() => void handleGenerateInsights()}
-                  className="h-8 rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 text-xs font-medium text-white"
+                  className="h-8 rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 text-xs font-medium text-white in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                 >
                   {generatingInsights ? (
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5 text-emerald-300" />
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5 text-emerald-300 in-data-[mode=light]:text-emerald-700" />
                   )}
                   Generate Business Insights
                 </Button>
                 <Link
                   href="/priorities"
-                  className="inline-flex h-8 items-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3 text-xs font-medium text-white"
+                  className="inline-flex h-8 items-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3 text-xs font-medium text-white in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                 >
                   Open Queue →
                 </Link>
@@ -947,7 +950,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
 
             <div className="mt-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
               {priorities.length === 0 ? (
-                <div className="col-span-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-white/70">
+                <div className="col-span-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-white/70 in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted/50 in-data-[mode=light]:text-muted-foreground">
                   No urgent operational priorities right now. Use &ldquo;Generate Business Insights&rdquo; or open Leads/Tasks to review pipeline items.
                 </div>
               ) : (
@@ -955,27 +958,27 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                   <Link
                     key={item.id}
                     href={item.href}
-                    className="flex flex-col justify-between gap-2 rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 transition-colors hover:border-white/30 hover:bg-white/10"
+                    className="flex flex-col justify-between gap-2 rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 transition-colors hover:border-white/30 hover:bg-white/10 in-data-[mode=light]:border-border in-data-[mode=light]:bg-card in-data-[mode=light]:hover:border-black/20 in-data-[mode=light]:hover:bg-accent"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                           item.urgency === "critical"
-                            ? "bg-rose-500/25 text-rose-200 border border-rose-400/35"
+                            ? "bg-rose-500/25 text-rose-200 border border-rose-400/35 in-data-[mode=light]:bg-rose-500/15 in-data-[mode=light]:text-rose-700 in-data-[mode=light]:border-rose-600/30"
                             : item.urgency === "high"
-                              ? "bg-amber-500/25 text-amber-200 border border-amber-400/35"
-                              : "bg-sky-500/20 text-sky-200 border border-sky-400/30"
+                              ? "bg-amber-500/25 text-amber-200 border border-amber-400/35 in-data-[mode=light]:bg-amber-500/15 in-data-[mode=light]:text-amber-800 in-data-[mode=light]:border-amber-600/30"
+                              : "bg-sky-500/20 text-sky-200 border border-sky-400/30 in-data-[mode=light]:bg-sky-500/15 in-data-[mode=light]:text-sky-800 in-data-[mode=light]:border-sky-600/30"
                         }`}
                       >
                         {item.urgency}
                       </span>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-white/60" />
+                      <ArrowUpRight className="h-3.5 w-3.5 text-white/60 in-data-[mode=light]:text-muted-foreground" />
                     </div>
                     <div>
-                      <p className="truncate text-sm font-semibold text-white">
+                      <p className="truncate text-sm font-semibold text-white in-data-[mode=light]:text-foreground">
                         {item.title}
                       </p>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-white/65">
+                      <p className="mt-0.5 line-clamp-1 text-xs text-white/65 in-data-[mode=light]:text-muted-foreground">
                         {item.subtitle}
                       </p>
                     </div>
@@ -997,7 +1000,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 hint: "Tracked customer requirements",
                 href: "/requirements",
                 icon: Lightbulb,
-                accent: "text-amber-300",
+                accent: "text-amber-300 in-data-[mode=light]:text-amber-700",
               },
               {
                 label: "Recovery Ready",
@@ -1005,7 +1008,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 hint: `${formatCurrencyShort(opsSummary.recoverableUsd, defaultCurrency)} recoverable`,
                 href: "/recovery",
                 icon: RotateCcw,
-                accent: "text-emerald-300",
+                accent: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
               },
               {
                 label: "Stock Alerts",
@@ -1013,7 +1016,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 hint: "Out-of-stock SKUs to restock",
                 href: "/products",
                 icon: Package,
-                accent: "text-sky-300",
+                accent: "text-sky-300 in-data-[mode=light]:text-sky-700",
               },
               {
                 label: "After-Sales Cases",
@@ -1021,7 +1024,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 hint: "Open tickets & warranties",
                 href: "/after-sales",
                 icon: HeartHandshake,
-                accent: "text-rose-300",
+                accent: "text-rose-300 in-data-[mode=light]:text-rose-700",
               },
             ].map((item) => {
               const Icon = item.icon;
@@ -1029,10 +1032,10 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 <Link
                   key={item.label}
                   href={item.href}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-3 text-white transition-colors hover:border-white/30 hover:bg-white/[0.11]"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-3 text-white transition-colors hover:border-white/30 hover:bg-white/[0.11] in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:border-black/20 in-data-[mode=light]:hover:bg-white/95"
                 >
                   <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-white/65 truncate">{item.label}</p>
+                    <p className="text-[11px] font-medium text-white/65 truncate in-data-[mode=light]:text-muted-foreground">{item.label}</p>
                     <p className="mt-0.5 text-lg font-bold tabular-nums">{item.value}</p>
                     <p className={`text-[11px] truncate tabular-nums ${item.accent}`}>{item.hint}</p>
                   </div>
@@ -1045,16 +1048,16 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           {/* Two-Column Row: Recent Contacts + Pipeline & Campaign Progress */}
           <section className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {/* Recent Contacts Card */}
-            <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none">
+            <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
               <CardContent className="p-0 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <h2 className="text-xl font-bold text-white">
+                    <h2 className="text-xl font-bold text-white in-data-[mode=light]:text-foreground">
                       Recent Contacts
                     </h2>
                     <Link
                       href="/contacts"
-                      className="text-xs font-medium text-white/70 hover:text-white whitespace-nowrap"
+                      className="text-xs font-medium text-white/70 hover:text-white whitespace-nowrap in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
                     >
                       View all →
                     </Link>
@@ -1065,7 +1068,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       variant="ghost"
                       size="sm"
                       onClick={handleCycleChannelFilter}
-                      className="h-9 rounded-xl px-3 text-white/85 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                      className="h-9 rounded-xl px-3 text-white/85 hover:bg-white/10 hover:text-white whitespace-nowrap in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
                     >
                       <Filter className="mr-1.5 h-4 w-4" />
                       {channelFilter === "all"
@@ -1077,7 +1080,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       variant="ghost"
                       size="sm"
                       onClick={handleExportCsv}
-                      className="h-9 rounded-xl px-3 text-white/85 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                      className="h-9 rounded-xl px-3 text-white/85 hover:bg-white/10 hover:text-white whitespace-nowrap in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
                     >
                       <Download className="mr-1.5 h-4 w-4" />
                       Export
@@ -1090,13 +1093,13 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     {[1, 2, 3].map((idx) => (
                       <div
                         key={idx}
-                        className="h-16 animate-pulse rounded-2xl border border-white/10 bg-white/10"
+                        className="h-16 animate-pulse rounded-2xl border border-white/10 bg-white/10 in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted"
                       />
                     ))}
                   </div>
                 ) : filteredContacts.length === 0 ? (
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center">
-                    <p className="text-sm text-white/80">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted/40">
+                    <p className="text-sm text-white/80 in-data-[mode=light]:text-muted-foreground">
                       No contacts match your current search or channel filter.
                     </p>
                     <Button
@@ -1105,7 +1108,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                         setSearchQuery("");
                         setChannelFilter("all");
                       }}
-                      className="mt-3 h-9 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 text-white"
+                      className="mt-3 h-9 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 text-white in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                     >
                       Clear Filters
                     </Button>
@@ -1115,7 +1118,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     {filteredContacts.slice(0, 6).map((contact) => (
                       <div
                         key={contact.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10 in-data-[mode=light]:border-border in-data-[mode=light]:bg-card in-data-[mode=light]:hover:bg-accent"
                       >
                         <Link
                           href={
@@ -1125,23 +1128,23 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                           }
                           className="group flex min-w-0 flex-1 items-center gap-3"
                         >
-                          <Avatar className="h-9 w-9 shrink-0 border border-white/20 after:hidden">
-                            <AvatarFallback className="bg-white/20 text-xs font-semibold text-white">
+                          <Avatar className="h-9 w-9 shrink-0 border border-white/20 after:hidden in-data-[mode=light]:border-black/10">
+                            <AvatarFallback className="bg-white/20 text-xs font-semibold text-white in-data-[mode=light]:bg-muted in-data-[mode=light]:text-foreground">
                               {contact.initials}
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-white group-hover:underline">
+                            <p className="truncate text-sm font-semibold text-white group-hover:underline in-data-[mode=light]:text-foreground">
                               {contact.name}
                             </p>
-                            <div className="flex items-center gap-1.5 text-xs text-white/70 truncate">
+                            <div className="flex items-center gap-1.5 text-xs text-white/70 truncate in-data-[mode=light]:text-muted-foreground">
                               <span
                                 className={`font-medium shrink-0 ${CHANNEL_ACCENT[contact.channel]}`}
                               >
                                 {CHANNEL_LABELS[contact.channel]}
                               </span>
                               {contact.unreadCount > 0 && (
-                                <span className="font-semibold text-emerald-300 tabular-nums shrink-0">
+                                <span className="font-semibold text-emerald-300 tabular-nums shrink-0 in-data-[mode=light]:text-emerald-700">
                                   · {contact.unreadCount} unread
                                 </span>
                               )}
@@ -1153,7 +1156,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                         </Link>
 
                         <div className="flex shrink-0 items-center gap-2.5">
-                          <span className="text-sm font-semibold text-white tabular-nums">
+                          <span className="text-sm font-semibold text-white tabular-nums in-data-[mode=light]:text-foreground">
                             {contact.dealValueNumeric > 0
                               ? formatCurrencyShort(
                                   contact.dealValueNumeric,
@@ -1168,7 +1171,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                                 : `/inbox?contactId=${encodeURIComponent(contact.id)}`
                             }
                             aria-label={`Open inbox for ${contact.name}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap"
+                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                           >
                             Chat
                             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1182,14 +1185,14 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
             </Card>
 
             {/* Pipeline & Campaign Target Card */}
-            <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none">
+            <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
               <CardContent className="p-0 space-y-5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-xl font-bold text-white">
+                    <h2 className="text-xl font-bold text-white in-data-[mode=light]:text-foreground">
                       Pipeline &amp; Campaigns
                     </h2>
-                    <p className="text-xs text-white/65">
+                    <p className="text-xs text-white/65 in-data-[mode=light]:text-muted-foreground">
                       Omnichannel Sales Pipeline &amp; Broadcast delivery
                     </p>
                   </div>
@@ -1199,7 +1202,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     size="icon"
                     aria-label="Edit SLA and pipeline goal"
                     onClick={() => setTargetsOpen(true)}
-                    className="h-9 w-9 rounded-xl text-white/80 hover:bg-white/10 hover:text-white"
+                    className="h-9 w-9 rounded-xl text-white/80 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
                   >
                     <Settings className="h-4 w-4" />
                   </Button>
@@ -1208,70 +1211,70 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 {/* Monthly Pipeline Goal */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-white in-data-[mode=light]:text-foreground">
                       Monthly Pipeline Goal
                     </span>
-                    <span className="font-semibold text-white tabular-nums">
+                    <span className="font-semibold text-white tabular-nums in-data-[mode=light]:text-foreground">
                       {formatCurrencyShort(
                         slaSettings.monthlyRevenueGoal,
                         defaultCurrency
                       )}
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10 in-data-[mode=light]:bg-black/10">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300"
                       style={{ width: `${pipelineGoalPercent}%` }}
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="font-medium text-emerald-300">
+                    <span className="font-medium text-emerald-300 in-data-[mode=light]:text-emerald-700">
                       {formatCurrencyShort(pipelineTotalValue, defaultCurrency)}{" "}
                       in pipeline
                     </span>
-                    <span className="text-white/75">{pipelineGoalPercent}%</span>
+                    <span className="text-white/75 in-data-[mode=light]:text-muted-foreground">{pipelineGoalPercent}%</span>
                   </div>
                 </div>
 
                 {/* Latest Broadcast Read Rate */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-white truncate pr-2">
+                    <span className="font-medium text-white truncate pr-2 in-data-[mode=light]:text-foreground">
                       {latestBroadcast
                         ? `Broadcast: ${latestBroadcast.name}`
                         : "Latest Broadcast"}
                     </span>
-                    <span className="font-semibold text-white tabular-nums shrink-0">
+                    <span className="font-semibold text-white tabular-nums shrink-0 in-data-[mode=light]:text-foreground">
                       {latestBroadcast
                         ? `${latestBroadcast.delivered}/${latestBroadcast.recipients}`
                         : "0/0"}
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10 in-data-[mode=light]:bg-black/10">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
                       style={{ width: `${broadcastReadPercent}%` }}
                     />
                   </div>
                   <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="font-medium text-amber-300">
+                    <span className="font-medium text-amber-300 in-data-[mode=light]:text-amber-700">
                       {latestBroadcast ? `${latestBroadcast.read} read` : "No sends yet"}
                     </span>
-                    <span className="text-white/75">
+                    <span className="text-white/75 in-data-[mode=light]:text-muted-foreground">
                       {broadcastReadPercent}% read rate
                     </span>
                   </div>
                 </div>
 
                 {/* Pipeline Stages Breakdown */}
-                <div className="border-t border-white/15 pt-4 space-y-2.5">
+                <div className="border-t border-white/15 pt-4 space-y-2.5 in-data-[mode=light]:border-border">
                   <div className="flex items-center justify-between">
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold text-white in-data-[mode=light]:text-foreground">
                       Pipeline Stages
                     </p>
                     <Link
                       href="/pipelines"
-                      className="text-xs font-medium text-white/70 hover:text-white"
+                      className="text-xs font-medium text-white/70 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
                     >
                       Open board →
                     </Link>
@@ -1285,14 +1288,14 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       return (
                         <div key={stage.id} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="text-white/85">
+                            <span className="text-white/85 in-data-[mode=light]:text-foreground/85">
                               {stage.name} ({stage.dealCount})
                             </span>
-                            <span className="font-medium text-white tabular-nums">
+                            <span className="font-medium text-white tabular-nums in-data-[mode=light]:text-foreground">
                               {formatCurrencyShort(stage.totalValue, defaultCurrency)}
                             </span>
                           </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10 in-data-[mode=light]:bg-black/10">
                             <div
                               className="h-full rounded-full transition-all duration-300"
                               style={{
@@ -1308,13 +1311,13 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 </div>
 
                 {/* SLA Summary Tile */}
-                <div className="rounded-2xl border border-white/15 bg-white/5 p-3.5 text-center">
-                  <p className="text-2xl font-bold text-white tabular-nums">
+                <div className="rounded-2xl border border-white/15 bg-white/5 p-3.5 text-center in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted/40">
+                  <p className="text-2xl font-bold text-white tabular-nums in-data-[mode=light]:text-foreground">
                     {slaSettings.replyTargetMinutes} min SLA
                   </p>
-                  <p className="mt-0.5 text-xs text-white/70">
+                  <p className="mt-0.5 text-xs text-white/70 in-data-[mode=light]:text-muted-foreground">
                     {loading && !overview ? (
-                      <span className="inline-block h-3.5 w-40 animate-pulse rounded bg-white/10" />
+                      <span className="inline-block h-3.5 w-40 animate-pulse rounded bg-white/10 in-data-[mode=light]:bg-muted" />
                     ) : (
                       <>
                         Human median {overview?.replies.medianHuman ?? 6}m · AI
@@ -1328,22 +1331,22 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           </section>
 
           {/* Bottom Omnichannel & Automation Stack Banner */}
-          <section className="transform-gpu backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white">
+          <section className="transform-gpu backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
             <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
               <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/35 bg-gradient-to-br from-emerald-500/25 to-teal-500/20">
-                  <TrendingUp className="h-6 w-6 text-emerald-300" />
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/35 bg-gradient-to-br from-emerald-500/25 to-teal-500/20 in-data-[mode=light]:border-emerald-600/30">
+                  <TrendingUp className="h-6 w-6 text-emerald-300 in-data-[mode=light]:text-emerald-700" />
                 </div>
                 <div className="space-y-2">
                   <div>
-                    <h2 className="text-xl font-bold text-white">
+                    <h2 className="text-xl font-bold text-white in-data-[mode=light]:text-foreground">
                       Omnichannel Stack &amp; Active Automations
                     </h2>
-                    <p className="mt-0.5 text-sm text-white/70">
+                    <p className="mt-0.5 text-sm text-white/70 in-data-[mode=light]:text-muted-foreground">
                       Connected Meta channels, AI auto-replies, and keyword triggers running live
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/85">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/85 in-data-[mode=light]:text-foreground/85">
                     {channels.slice(0, 3).map((ch) => (
                       <span
                         key={ch.id}
@@ -1352,15 +1355,15 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                         <CheckCircle2
                           className={`h-3.5 w-3.5 ${
                             ch.status === "connected"
-                              ? "text-emerald-400"
-                              : "text-amber-400"
+                              ? "text-emerald-400 in-data-[mode=light]:text-emerald-600"
+                              : "text-amber-400 in-data-[mode=light]:text-amber-600"
                           }`}
                         />
                         {CHANNEL_LABELS[ch.channel]}: {ch.displayName}
                       </span>
                     ))}
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
-                      <Zap className="h-3.5 w-3.5 text-amber-400" />
+                      <Zap className="h-3.5 w-3.5 text-amber-400 in-data-[mode=light]:text-amber-600" />
                       {automations.filter((a) => a.isActive).length} active
                       automation ({totalAutomationRuns} runs)
                     </span>
@@ -1371,7 +1374,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <Link
                   href="/inbox"
-                  className="inline-flex h-10 items-center rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 px-4 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                  className="inline-flex h-10 items-center rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 px-4 text-sm font-semibold text-white transition-colors whitespace-nowrap in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                 >
                   Open Inbox
                 </Link>
@@ -1388,10 +1391,10 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         </main>
 
         {/* 3. Right Operations & AI Sidebar */}
-        <aside className="order-2 lg:order-3 lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3.5 xl:p-4 flex flex-col gap-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <aside className="order-2 lg:order-3 lg:max-h-[calc(100vh-2.5rem)] lg:overflow-y-auto backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-3.5 xl:p-4 flex flex-col gap-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75">
           {/* Quick Actions */}
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold tracking-wide text-white/65">
+            <h2 className="text-xs font-semibold tracking-wide text-white/65 in-data-[mode=light]:text-muted-foreground">
               Quick Actions
             </h2>
             <div className="space-y-1">
@@ -1399,54 +1402,54 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 type="button"
                 variant="ghost"
                 onClick={() => setSendMessageOpen(true)}
-                className="h-8 xl:h-9 w-full justify-start rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white"
+                className="h-8 xl:h-9 w-full justify-start rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-foreground/85 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
               >
-                <Send className="mr-2.5 h-4 w-4 text-emerald-400 shrink-0" />
+                <Send className="mr-2.5 h-4 w-4 text-emerald-400 shrink-0 in-data-[mode=light]:text-emerald-600" />
                 <span className="truncate">Send Message</span>
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => setCreateDealOpen(true)}
-                className="h-8 xl:h-9 w-full justify-start rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white"
+                className="h-8 xl:h-9 w-full justify-start rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white in-data-[mode=light]:text-foreground/85 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
               >
-                <Briefcase className="mr-2.5 h-4 w-4 text-amber-400 shrink-0" />
+                <Briefcase className="mr-2.5 h-4 w-4 text-amber-400 shrink-0 in-data-[mode=light]:text-amber-600" />
                 <span className="truncate">New Deal</span>
               </Button>
               <Link
                 href="/broadcasts/new"
-                className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors"
+                className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/85 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
               >
-                <Radio className="mr-2.5 h-4 w-4 text-sky-400 shrink-0" />
+                <Radio className="mr-2.5 h-4 w-4 text-sky-400 shrink-0 in-data-[mode=light]:text-sky-600" />
                 <span className="truncate">New Broadcast</span>
               </Link>
               <Link
                 href="/leads"
-                className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors"
+                className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/85 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
               >
-                <Target className="mr-2.5 h-4 w-4 text-violet-400 shrink-0" />
+                <Target className="mr-2.5 h-4 w-4 text-violet-400 shrink-0 in-data-[mode=light]:text-violet-600" />
                 <span className="truncate">Lead Signals</span>
               </Link>
             </div>
           </div>
 
           {/* AI Agent Card */}
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-center space-y-2.5">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/25 bg-white/15">
-              <Bot className="h-5 w-5 text-white" />
+          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-center space-y-2.5 in-data-[mode=light]:border-border in-data-[mode=light]:bg-card">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl border border-white/25 bg-white/15 in-data-[mode=light]:border-primary/20 in-data-[mode=light]:bg-primary-soft">
+              <Bot className="h-5 w-5 text-white in-data-[mode=light]:text-primary" />
             </div>
             <div>
-              <p className="text-xs font-medium text-white/75">
+              <p className="text-xs font-medium text-white/75 in-data-[mode=light]:text-muted-foreground">
                 {aiActive ? "AI Auto-Reply On" : "AI Agent Standby"}
               </p>
-              <p className="truncate text-sm font-bold text-white">
+              <p className="truncate text-sm font-bold text-white in-data-[mode=light]:text-foreground">
                 {aiModelLabel}
               </p>
             </div>
             <Button
               type="button"
               onClick={() => setAiDialogOpen(true)}
-              className="h-8 w-full rounded-xl border border-white/25 bg-white/20 hover:bg-white/30 text-xs font-semibold text-white transition-all duration-150"
+              className="h-8 w-full rounded-xl border border-white/25 bg-white/20 hover:bg-white/30 text-xs font-semibold text-white transition-all duration-150 in-data-[mode=light]:border-primary in-data-[mode=light]:bg-primary in-data-[mode=light]:text-primary-foreground in-data-[mode=light]:hover:bg-primary-hover"
             >
               Ask AI Agent
             </Button>
@@ -1454,7 +1457,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
 
           {/* Recent Activity */}
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold tracking-wide text-white/65">
+            <h2 className="text-xs font-semibold tracking-wide text-white/65 in-data-[mode=light]:text-muted-foreground">
               Recent Activity
             </h2>
             <div className="space-y-1.5">
@@ -1462,16 +1465,16 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 ? [1, 2].map((idx) => (
                     <div
                       key={idx}
-                      className="h-12 animate-pulse rounded-xl border border-white/10 bg-white/10"
+                      className="h-12 animate-pulse rounded-xl border border-white/10 bg-white/10 in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted"
                     />
                   ))
                 : activities.slice(0, 4).map((item) => {
                     const content = (
-                      <div className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors">
-                        <p className="truncate text-xs font-medium text-white">
+                      <div className="rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors in-data-[mode=light]:border-border in-data-[mode=light]:bg-card in-data-[mode=light]:hover:bg-accent">
+                        <p className="truncate text-xs font-medium text-white in-data-[mode=light]:text-foreground">
                           {item.text}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-white/55 tabular-nums">
+                        <p className="mt-0.5 text-[11px] text-white/55 tabular-nums in-data-[mode=light]:text-muted-foreground">
                           {formatRelativeTimeShort(item.at)}
                         </p>
                       </div>
@@ -1490,12 +1493,12 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           {/* Top Lead Signals */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold tracking-wide text-white/65">
+              <h2 className="text-xs font-semibold tracking-wide text-white/65 in-data-[mode=light]:text-muted-foreground">
                 Top Lead Signals
               </h2>
               <Link
                 href="/leads"
-                className="text-[11px] font-medium text-white/65 hover:text-white"
+                className="text-[11px] font-medium text-white/65 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
               >
                 All →
               </Link>
@@ -1505,24 +1508,24 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 ? [1, 2].map((idx) => (
                     <div
                       key={idx}
-                      className="h-12 animate-pulse rounded-xl border border-white/10 bg-white/10"
+                      className="h-12 animate-pulse rounded-xl border border-white/10 bg-white/10 in-data-[mode=light]:border-border in-data-[mode=light]:bg-muted"
                     />
                   ))
                 : leadSignals.slice(0, 3).map((sig) => (
                     <Link
                       key={sig.id}
                       href={sig.conversationId ? `/inbox?c=${sig.conversationId}` : "/leads"}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors in-data-[mode=light]:border-border in-data-[mode=light]:bg-card in-data-[mode=light]:hover:bg-accent"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-white">
+                        <p className="truncate text-xs font-semibold text-white in-data-[mode=light]:text-foreground">
                           {sig.contactName}
                         </p>
-                        <p className="truncate text-[11px] text-white/65 capitalize">
+                        <p className="truncate text-[11px] text-white/65 capitalize in-data-[mode=light]:text-muted-foreground">
                           {CHANNEL_LABELS[sig.channel]} · {sig.intent}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums">
+                      <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200 tabular-nums in-data-[mode=light]:border-emerald-600/30 in-data-[mode=light]:bg-emerald-500/15 in-data-[mode=light]:text-emerald-800">
                         {sig.score}
                       </span>
                     </Link>

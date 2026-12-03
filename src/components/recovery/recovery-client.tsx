@@ -33,15 +33,15 @@ import type { RecoveryMatchType, RecoveryOpportunity } from "@/types";
 const MATCH_STYLE: Record<RecoveryMatchType, { label: string; cls: string }> = {
   exact_match: {
     label: "Exact Match",
-    cls: "border-emerald-400/40 bg-emerald-500/20 text-emerald-200",
+    cls: "border-emerald-400/40 bg-emerald-500/20 text-emerald-200 in-data-[mode=light]:text-emerald-700",
   },
   partial_match: {
     label: "Partial Match",
-    cls: "border-sky-400/35 bg-sky-500/15 text-sky-200",
+    cls: "border-sky-400/35 bg-sky-500/15 text-sky-200 in-data-[mode=light]:text-sky-700",
   },
   alternative_match: {
     label: "Alternative Match",
-    cls: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+    cls: "border-amber-400/35 bg-amber-500/15 text-amber-200 in-data-[mode=light]:text-amber-700",
   },
 };
 
@@ -174,71 +174,71 @@ export function RecoveryClient() {
             label: "Ready for Outreach",
             value: String(summary.ready + summary.approved),
             hint: "Verified stock matches waiting",
-            accent: "text-emerald-300",
+            accent: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
           },
           {
             label: "Customers Contacted",
             value: String(summary.contacted),
             hint: "Re-engagement sent to Inbox",
-            accent: "text-sky-300",
+            accent: "text-sky-300 in-data-[mode=light]:text-sky-700",
           },
           {
             label: "Recoverable Pipeline",
             value: `$${Number(summary.recoverableValueUsd).toLocaleString()}`,
             hint: "Open recovery opportunity value",
-            accent: "text-amber-300",
+            accent: "text-amber-300 in-data-[mode=light]:text-amber-700",
           },
           {
             label: "Recovered Revenue",
             value: `$${Number(summary.recoveredValueUsd).toLocaleString()}`,
             hint: `${summary.converted} converted order(s)`,
-            accent: "text-emerald-300",
+            accent: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
           },
         ].map((kpi) => (
           <Card
             key={kpi.label}
-            className="rounded-2xl border border-white/20 bg-white/[0.07] p-4 text-white backdrop-blur-xl shadow-none"
+            className="rounded-2xl border border-border bg-card p-4 text-foreground backdrop-blur-xl shadow-none"
           >
             <CardContent className="p-0">
-              <p className="text-xs text-white/65">{kpi.label}</p>
+              <p className="text-xs text-muted-foreground">{kpi.label}</p>
               <p className={`mt-1 text-2xl font-bold tabular-nums ${kpi.accent}`}>{kpi.value}</p>
-              <p className="mt-0.5 text-[11px] text-white/60">{kpi.hint}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{kpi.hint}</p>
             </CardContent>
           </Card>
         ))}
       </div>
 
       {/* Filter Toolbar */}
-      <Card className="rounded-3xl border border-white/20 bg-white/[0.07] p-5 text-white backdrop-blur-xl shadow-none">
+      <Card className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none">
         <CardContent className="p-0 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/20">
-              <RotateCcw className="h-5 w-5 text-emerald-300" />
+              <RotateCcw className="h-5 w-5 text-emerald-300 in-data-[mode=light]:text-emerald-600" />
             </div>
             <div>
               <h1 className="text-lg font-bold">Opportunity Recovery Queue</h1>
-              <p className="text-xs text-white/65">
+              <p className="text-xs text-muted-foreground">
                 Live inventory-matched customer requirements ready for approval, Inbox reply, and deal conversion
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5">
             {!canEdit && <RoleRestrictedNotice actionLabel="Approving or sending recovery replies" />}
-            <div className="relative w-48">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+            <div className="relative w-full sm:w-48">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search customer, SKU..."
-                className="h-9 rounded-xl border-white/20 bg-white/5 pl-9 text-sm text-white placeholder:text-white/50"
+                className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
             <select
               aria-label="Filter match type"
               value={matchFilter}
               onChange={(e) => setMatchFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="all">All Match Types</option>
               <option value="exact_match">Exact Match</option>
@@ -249,7 +249,7 @@ export function RecoveryClient() {
               aria-label="Filter recovery status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="all">All Statuses</option>
               <option value="ready_to_contact">Ready to Contact</option>
@@ -265,7 +265,7 @@ export function RecoveryClient() {
                 type="button"
                 disabled={revalidating}
                 onClick={() => void handleRevalidateAll()}
-                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
+                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-foreground hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${revalidating ? "animate-spin" : ""}`} />
                 Revalidate Inventory
@@ -304,7 +304,7 @@ export function RecoveryClient() {
             return (
               <Card
                 key={opp.id}
-                className="rounded-3xl border border-white/20 bg-white/[0.08] p-5 text-white backdrop-blur-xl shadow-none"
+                className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none"
               >
                 <CardContent className="p-0 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -315,27 +315,31 @@ export function RecoveryClient() {
                         >
                           {mStyle.label} ({opp.match_score}%)
                         </span>
-                        <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium capitalize text-white/90">
+                        <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-medium capitalize text-foreground">
                           {opp.status.replace(/_/g, " ")}
                         </span>
                         <span
                           className={`text-xs font-semibold tabular-nums ${
-                            liveAvail > 0 ? "text-emerald-300" : "text-rose-300"
+                            liveAvail > 0
+                              ? "text-emerald-300 in-data-[mode=light]:text-emerald-700"
+                              : "text-rose-300 in-data-[mode=light]:text-rose-700"
                           }`}
                         >
                           {liveAvail} live units available
                         </span>
                       </div>
 
-                      <h2 className="text-base font-bold text-white">
+                      <h2 className="text-base font-bold text-foreground">
                         {opp.contact?.name || opp.contact_id} ·{" "}
-                        <span className="text-emerald-300">{opp.product?.name || opp.product_id}</span>
+                        <span className="text-emerald-300 in-data-[mode=light]:text-emerald-700">
+                          {opp.product?.name || opp.product_id}
+                        </span>
                       </h2>
-                      <p className="text-xs text-white/75">{opp.match_reason}</p>
-                      <p className="text-xs text-white/60">
+                      <p className="text-xs text-muted-foreground">{opp.match_reason}</p>
+                      <p className="text-xs text-muted-foreground">
                         Original Demand: &ldquo;{opp.requirement?.title || opp.requirement_id}&rdquo; ·
                         Estimated Value:{" "}
-                        <span className="font-semibold text-white tabular-nums">
+                        <span className="font-semibold text-foreground tabular-nums">
                           ${Number(opp.estimated_value_usd).toLocaleString()}
                         </span>
                       </p>
@@ -345,9 +349,9 @@ export function RecoveryClient() {
                       {opp.conversation_id && (
                         <Link
                           href={`/inbox?c=${encodeURIComponent(opp.conversation_id)}&draft=${encodeURIComponent(drafts[opp.id] ?? opp.prepared_message ?? "")}`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-3 text-xs font-medium text-foreground hover:bg-muted whitespace-nowrap"
                         >
-                          <MessageSquare className="h-3.5 w-3.5 text-sky-300" />
+                          <MessageSquare className="h-3.5 w-3.5 text-sky-400 in-data-[mode=light]:text-sky-600" />
                           Open Conversation
                           <ExternalLink className="h-3 w-3 opacity-70" />
                         </Link>
@@ -355,7 +359,7 @@ export function RecoveryClient() {
                       {opp.converted_deal_id && (
                         <Link
                           href={`/pipelines?dealId=${encodeURIComponent(opp.converted_deal_id)}`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/20 px-3 text-xs font-semibold text-emerald-200 whitespace-nowrap"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/20 px-3 text-xs font-semibold text-emerald-200 in-data-[mode=light]:text-emerald-800 whitespace-nowrap"
                         >
                           <Trophy className="h-3.5 w-3.5" />
                           Converted Deal
@@ -365,8 +369,8 @@ export function RecoveryClient() {
                   </div>
 
                   {!isTerminal && (
-                    <div className="space-y-2 rounded-2xl border border-white/15 bg-white/5 p-3.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
+                    <div className="space-y-2 rounded-2xl border border-border bg-muted/40 p-3.5">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                         Prepared {opp.channel} Recovery Reply (Editable before approval/send)
                       </label>
                       <textarea
@@ -377,7 +381,7 @@ export function RecoveryClient() {
                           setDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
                         }
                         disabled={!canEdit || isBusy}
-                        className="w-full rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-emerald-400/50 focus:outline-none"
+                        className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-emerald-400/50 focus:outline-none"
                       />
 
                       {canEdit && (
@@ -389,7 +393,7 @@ export function RecoveryClient() {
                               size="sm"
                               disabled={isBusy || liveAvail <= 0}
                               onClick={() => void handleAction(opp, "approve")}
-                              className="h-8 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/30 whitespace-nowrap"
+                              className="h-8 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 text-xs font-semibold text-emerald-100 in-data-[mode=light]:text-emerald-800 hover:bg-emerald-500/30 whitespace-nowrap"
                             >
                               <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
                               Approve Match
@@ -410,7 +414,7 @@ export function RecoveryClient() {
                             size="sm"
                             disabled={isBusy || liveAvail <= 0}
                             onClick={() => void handleAction(opp, "convert")}
-                            className="h-8 rounded-xl border border-amber-400/40 bg-amber-500/20 px-3 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 whitespace-nowrap"
+                            className="h-8 rounded-xl border border-amber-400/40 bg-amber-500/20 px-3 text-xs font-semibold text-amber-100 in-data-[mode=light]:text-amber-800 hover:bg-amber-500/30 whitespace-nowrap"
                           >
                             <DollarSign className="mr-1 h-3.5 w-3.5" />
                             Convert to Won Deal
@@ -421,7 +425,7 @@ export function RecoveryClient() {
                             variant="ghost"
                             disabled={isBusy}
                             onClick={() => void handleAction(opp, "mark_lost")}
-                            className="h-8 rounded-xl px-2.5 text-xs text-rose-200 hover:bg-rose-500/15 whitespace-nowrap"
+                            className="h-8 rounded-xl px-2.5 text-xs text-rose-200 in-data-[mode=light]:text-rose-700 hover:bg-rose-500/15 whitespace-nowrap"
                           >
                             <XCircle className="mr-1 h-3.5 w-3.5" />
                             Mark Lost
@@ -439,7 +443,7 @@ export function RecoveryClient() {
                         variant="outline"
                         disabled={isBusy}
                         onClick={() => void handleAction(opp, "reopen")}
-                        className="h-8 rounded-xl border-white/25 bg-white/10 text-xs text-white hover:bg-white/20"
+                        className="h-8 rounded-xl border-border bg-muted/50 text-xs text-foreground hover:bg-muted"
                       >
                         <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                         Reopen Opportunity

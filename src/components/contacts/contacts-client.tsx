@@ -757,7 +757,7 @@ function ContactsClientInner({ initialData }: ContactsClientProps) {
                 setPage(0);
               }}
               placeholder={t('searchPlaceholder')}
-              className="pl-8 bg-white/[0.07] border-white/15 text-foreground placeholder:text-muted-foreground"
+              className="pl-8 bg-muted/50 border-border text-foreground placeholder:text-muted-foreground"
             />
           </div>
 
@@ -826,7 +826,7 @@ function ContactsClientInner({ initialData }: ContactsClientProps) {
             aria-label="Filter by segment"
             value={activeSegmentId}
             onChange={(e) => applySegment(e.target.value)}
-            className="h-9 rounded-lg border border-white/15 bg-white/[0.07] px-3 text-sm text-foreground outline-none focus:border-primary"
+            className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
           >
             <option value="">All Segments ({segments.length})</option>
             {segments.map((seg) => (
@@ -985,7 +985,7 @@ function ContactsClientInner({ initialData }: ContactsClientProps) {
       )}
 
       {/* Table */}
-      <div className="rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-sm overflow-hidden">
+      <div className="rounded-2xl border border-border bg-card backdrop-blur-sm overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="border-border hover:bg-transparent">
@@ -1011,13 +1011,13 @@ function ContactsClientInner({ initialData }: ContactsClientProps) {
             {loading ? (
               Array.from({ length: 5 }).map((_, idx) => (
                 <TableRow key={`skeleton-${idx}`} className="border-border">
-                  <TableCell className="pl-4"><div className="h-4 w-4 animate-pulse rounded bg-white/10" /></TableCell>
-                  <TableCell><div className="h-4 w-32 animate-pulse rounded bg-white/10" /></TableCell>
-                  <TableCell><div className="h-4 w-28 animate-pulse rounded bg-white/10" /></TableCell>
-                  <TableCell className="hidden md:table-cell"><div className="h-4 w-40 animate-pulse rounded bg-white/10" /></TableCell>
-                  <TableCell className="hidden lg:table-cell"><div className="h-4 w-24 animate-pulse rounded bg-white/10" /></TableCell>
-                  <TableCell className="hidden md:table-cell"><div className="h-5 w-16 animate-pulse rounded-full bg-white/10" /></TableCell>
-                  <TableCell className="hidden lg:table-cell"><div className="h-4 w-20 animate-pulse rounded bg-white/10" /></TableCell>
+                  <TableCell className="pl-4"><div className="h-4 w-4 animate-pulse rounded bg-muted" /></TableCell>
+                  <TableCell><div className="h-4 w-32 animate-pulse rounded bg-muted" /></TableCell>
+                  <TableCell><div className="h-4 w-28 animate-pulse rounded bg-muted" /></TableCell>
+                  <TableCell className="hidden md:table-cell"><div className="h-4 w-40 animate-pulse rounded bg-muted" /></TableCell>
+                  <TableCell className="hidden lg:table-cell"><div className="h-4 w-24 animate-pulse rounded bg-muted" /></TableCell>
+                  <TableCell className="hidden md:table-cell"><div className="h-5 w-16 animate-pulse rounded-full bg-muted" /></TableCell>
+                  <TableCell className="hidden lg:table-cell"><div className="h-4 w-20 animate-pulse rounded bg-muted" /></TableCell>
                   <TableCell />
                 </TableRow>
               ))

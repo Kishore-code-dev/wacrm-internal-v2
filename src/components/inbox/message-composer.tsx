@@ -597,13 +597,13 @@ export function MessageComposer({
   return (
     <div
       className={cn(
-        "border-t border-white/15 backdrop-blur-md p-3 transition-colors",
-        noteMode ? "bg-amber-950/20" : "bg-white/[0.05]",
+        "border-t border-border backdrop-blur-md p-3 transition-colors",
+        noteMode ? "bg-amber-950/20 in-data-[mode=light]:bg-amber-50" : "bg-card/80",
       )}
     >
       {/* Channel Reply vs Internal Note selector */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-white/15 bg-white/[0.04] p-0.5 text-[11px]">
+        <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setNoteMode(false)}
@@ -623,7 +623,7 @@ export function MessageComposer({
               className={cn(
                 "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap",
                 noteMode
-                  ? "bg-amber-500/25 text-amber-200"
+                  ? "bg-amber-500/25 text-amber-200 in-data-[mode=light]:text-amber-900"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -769,7 +769,7 @@ export function MessageComposer({
                 "min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-sm leading-snug text-foreground placeholder-muted-foreground outline-none transition-colors",
                 noteMode
                   ? "border-amber-500/40 bg-amber-500/10 focus:border-amber-400"
-                  : "border-white/15 bg-white/[0.07] focus:border-primary/50",
+                  : "border-border bg-card focus:border-primary/50",
                 textBlocked && "cursor-not-allowed opacity-50"
               )}
             />
@@ -809,7 +809,7 @@ export function MessageComposer({
                           : t("attachMedia")
                     }
                     aria-label={t("attachMedia")}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {busy ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -858,7 +858,7 @@ export function MessageComposer({
                         : t("moreActions")
                   }
                   aria-label={t("moreActions")}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" />
                 </DropdownMenuTrigger>
@@ -885,7 +885,7 @@ export function MessageComposer({
                   disabled={noteMode || isChannelDisconnected}
                   title={readOnly ? undefined : t("sendTemplate")}
                   aria-label={readOnly ? undefined : t("sendTemplate")}
-                  className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
+                  className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={onOpenTemplates}
                 >
                   <LayoutTemplate className="h-4 w-4" />
@@ -900,7 +900,7 @@ export function MessageComposer({
                 disabled={drafting || noteMode}
                 title={readOnly ? undefined : t("draftWithAI")}
                 aria-label={readOnly ? undefined : t("draftWithAI")}
-                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-primary"
+                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-primary"
                 onClick={handleDraft}
               >
                 {drafting ? (
@@ -971,7 +971,7 @@ export function MessageComposer({
                 }
               }}
               autoFocus
-              className="border-white/15 bg-white/[0.07]"
+              className="border-border bg-muted/50"
             />
           </div>
           <DialogFooter>

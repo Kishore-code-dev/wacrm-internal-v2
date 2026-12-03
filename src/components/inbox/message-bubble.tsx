@@ -399,14 +399,14 @@ export function MessageBubble({
         className={cn(
           "relative rounded-2xl px-3 py-2",
           isInternal
-            ? "rounded-br-md border border-amber-500/35 bg-amber-500/15 text-amber-100"
+            ? "rounded-br-md border border-amber-500/35 bg-amber-500/15 text-amber-100 in-data-[mode=light]:bg-amber-50 in-data-[mode=light]:text-amber-950"
             : isAgent
               ? "rounded-br-md bg-primary text-primary-foreground"
               : "rounded-bl-md bg-muted text-foreground",
         )}
       >
         {isInternal && (
-          <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+          <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300 in-data-[mode=light]:text-amber-800">
             <Lock className="h-2.5 w-2.5" />
             Internal Note · Team only
           </div>
@@ -444,7 +444,7 @@ export function MessageBubble({
             className={cn(
               "text-[10px]",
               isInternal
-                ? "text-amber-200/75"
+                ? "text-amber-200/75 in-data-[mode=light]:text-amber-900/80"
                 : isAgent
                   ? "text-primary-foreground/70"
                   : "text-muted-foreground",

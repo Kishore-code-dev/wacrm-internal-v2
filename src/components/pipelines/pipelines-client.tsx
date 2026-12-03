@@ -41,6 +41,7 @@ import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
 import { GatedButton } from "@/components/ui/gated-button";
+import { AsyncErrorBanner } from "@/components/ui/async-state";
 import { useTranslations } from "next-intl";
 
 const SPEC_DEFAULT_STAGES = [
@@ -92,6 +93,7 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
   );
   const [deals, setDeals] = useState<Deal[]>(initialData?.deals ?? []);
   const [loading, setLoading] = useState(!hasPreloaded);
+  const [error, setError] = useState<string | null>(null);
 
   const [newPipelineOpen, setNewPipelineOpen] = useState(false);
   const [newPipelineName, setNewPipelineName] = useState("");
@@ -117,19 +119,19 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
       .select("*")
       .order("created_at");
     if (error) {
-      console.error("Failed to load pipelines:", error.message);
-      return [];
+      throw new Error(error.message);
     }
     return data ?? [];
   }, [supabase]);
 
   const loadStages = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("pipeline_stages")
         .select("*")
         .eq("pipeline_id", pipelineId)
         .order("position");
+      if (error) throw new Error(error.message);
       return data ?? [];
     },
     [supabase]
@@ -137,13 +139,14 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
 
   const loadDeals = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("deals")
         .select(
           "*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)"
         )
         .eq("pipeline_id", pipelineId)
         .order("created_at", { ascending: false });
+      if (error) throw new Error(error.message);
       return (data ?? []) as Deal[];
     },
     [supabase]
@@ -192,6 +195,7 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
     (async () => {
       try {
         setLoading(true);
+        setError(null);
         let list = await loadPipelines();
 
         if (list.length === 0 && accountId && !seedAttempted.current) {
@@ -210,7 +214,9 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
           setSelectedPipelineId("");
         }
       } catch (err) {
-        console.error("Failed to initialize pipelines:", err);
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load pipelines");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -237,6 +243,7 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
     let cancelled = false;
     (async () => {
       try {
+        setError(null);
         const [s, d] = await Promise.all([
           loadStages(selectedPipelineId),
           loadDeals(selectedPipelineId),
@@ -245,7 +252,9 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
         setStages(s);
         setDeals(d);
       } catch (err) {
-        console.error("Failed to load pipeline details:", err);
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load pipeline details");
+        }
       }
     })();
     return () => {
@@ -254,11 +263,16 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
   }, [selectedPipelineId, loadStages, loadDeals]);
 
   const refreshPipelines = useCallback(async () => {
-    const list = await loadPipelines();
-    setPipelines(list);
-    if (list.length === 0) setSelectedPipelineId("");
-    else if (!list.some((p) => p.id === selectedPipelineId))
-      setSelectedPipelineId(list[0].id);
+    try {
+      setError(null);
+      const list = await loadPipelines();
+      setPipelines(list);
+      if (list.length === 0) setSelectedPipelineId("");
+      else if (!list.some((p) => p.id === selectedPipelineId))
+        setSelectedPipelineId(list[0].id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to refresh pipelines");
+    }
   }, [loadPipelines, selectedPipelineId]);
 
   const refreshStages = useCallback(async () => {
@@ -388,7 +402,17 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 w-full space-y-6">
+      {error && (
+        <AsyncErrorBanner
+          message={error}
+          onRetry={() => {
+            void refreshPipelines();
+            void refreshStages();
+            void refreshDeals();
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <DropdownMenu>
@@ -513,7 +537,7 @@ function PipelinesClientInner({ initialData }: PipelinesClientProps) {
               onEditDeal={handleEditDeal}
             />
           ) : (
-            <div className="rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-sm overflow-hidden">
+            <div className="overflow-x-auto rounded-2xl border border-border bg-card backdrop-blur-sm">
               <Table>
                 <TableHeader>
                   <TableRow className="border-border hover:bg-transparent">

@@ -17,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AsyncErrorBanner } from "@/components/ui/async-state";
 import {
   Card,
   CardContent,
@@ -124,10 +125,12 @@ export function ContentStudioClient({
   const [title, setTitle] = useState("");
   const [type, setType] = useState<AssetType>("caption");
   const [loadingList, setLoadingList] = useState(!initialLoaded);
+  const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const loadAll = useCallback(async () => {
+    setError(null);
     try {
       const [aRes, cRes, sRes] = await Promise.all([
         fetch("/api/content/assets", { cache: "no-store" }),
@@ -139,7 +142,10 @@ export function ContentStudioClient({
         cRes.json().catch(() => ({})),
         sRes.json().catch(() => ({})),
       ]);
-      if (aRes.ok) setRows((aJson.data as ContentAssetRow[]) ?? []);
+      if (!aRes.ok) {
+        throw new Error(aJson.error || "Failed to load Content Studio assets");
+      }
+      setRows((aJson.data as ContentAssetRow[]) ?? []);
       if (cRes.ok && cJson.data) setCost(cJson.data as CostSummaryData);
       if (sRes.ok && sJson.data) {
         setSettings((prev) => ({
@@ -147,8 +153,10 @@ export function ContentStudioClient({
           ...(sJson.data as Partial<CostSettingsData>),
         }));
       }
-    } catch {
-      toast.error("Failed to load Content Studio data");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to load Content Studio data";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoadingList(false);
     }
@@ -156,7 +164,10 @@ export function ContentStudioClient({
 
   useEffect(() => {
     if (initialLoaded) return;
-    void loadAll();
+    const timer = window.setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [initialLoaded, loadAll]);
 
   async function handleGenerate(e: React.FormEvent) {
@@ -273,6 +284,16 @@ export function ContentStudioClient({
           </p>
         </div>
       </div>
+
+      {error && (
+        <AsyncErrorBanner
+          message={error}
+          onRetry={() => {
+            setLoadingList(true);
+            void loadAll();
+          }}
+        />
+      )}
 
       {/* KPI Summary Bar */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

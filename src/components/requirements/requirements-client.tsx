@@ -37,11 +37,11 @@ import type {
 } from "@/types";
 
 const SOURCE_BADGE: Record<MemorySourceType, string> = {
-  customer_stated: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
-  employee_verified: "border-sky-400/35 bg-sky-500/15 text-sky-200",
-  ai_extracted: "border-violet-400/35 bg-violet-500/15 text-violet-200",
-  system_inferred: "border-white/25 bg-white/10 text-white/80",
-  uncertain: "border-amber-400/45 bg-amber-500/20 text-amber-200",
+  customer_stated: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200 in-data-[mode=light]:text-emerald-700",
+  employee_verified: "border-sky-400/35 bg-sky-500/15 text-sky-200 in-data-[mode=light]:text-sky-700",
+  ai_extracted: "border-violet-400/35 bg-violet-500/15 text-violet-200 in-data-[mode=light]:text-violet-700",
+  system_inferred: "border-border bg-muted text-muted-foreground",
+  uncertain: "border-amber-400/45 bg-amber-500/20 text-amber-200 in-data-[mode=light]:text-amber-700",
 };
 
 export function RequirementsClient() {
@@ -166,36 +166,36 @@ export function RequirementsClient() {
 
   return (
     <div className="space-y-5">
-      <Card className="rounded-3xl border border-white/20 bg-white/[0.07] p-5 text-white backdrop-blur-xl shadow-none">
+      <Card className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none">
         <CardContent className="p-0 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-400/35 bg-amber-500/20">
-              <Lightbulb className="h-5 w-5 text-amber-300" />
+              <Lightbulb className="h-5 w-5 text-amber-300 in-data-[mode=light]:text-amber-600" />
             </div>
             <div>
               <h1 className="text-lg font-bold">Customer Intent Memory &amp; Requirements</h1>
-              <p className="text-xs text-white/65">
+              <p className="text-xs text-muted-foreground">
                 Every customer preference, stock request, and AI-extracted requirement with source transparency &amp; audit trail
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full sm:w-auto flex-wrap items-center gap-2.5">
             {!canEdit && <RoleRestrictedNotice actionLabel="Verifying or editing requirements" />}
-            <div className="relative w-48">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
+            <div className="relative w-full sm:w-48">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search customer, product..."
-                className="h-9 rounded-xl border-white/20 bg-white/5 pl-9 text-sm text-white placeholder:text-white/50"
+                className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
             <select
               aria-label="Filter requirement status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="all">All 16 Statuses</option>
               {REQUIREMENT_STATUSES.map((st) => (
@@ -208,7 +208,7 @@ export function RequirementsClient() {
               aria-label="Filter memory provenance"
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/80 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="all">All Memory Sources</option>
               <option value="customer_stated">Customer Stated</option>
@@ -220,7 +220,7 @@ export function RequirementsClient() {
               <Button
                 type="button"
                 onClick={() => setShowAdd((p) => !p)}
-                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-white hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
+                className="h-9 rounded-xl border border-emerald-400/40 bg-emerald-500/25 px-3.5 text-xs font-semibold text-foreground hover:bg-emerald-500/35 whitespace-nowrap shrink-0"
               >
                 <Plus className="mr-1.5 h-4 w-4" />
                 Capture Requirement
@@ -232,13 +232,13 @@ export function RequirementsClient() {
         {showAdd && canEdit && (
           <form
             onSubmit={handleCreateRequirement}
-            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-white/15 pt-4"
+            className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-border pt-4"
           >
             <select
               required
               value={newContactId}
               onChange={(e) => setNewContactId(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/90 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="">Select customer *</option>
               {contacts.map((c) => (
@@ -252,12 +252,12 @@ export function RequirementsClient() {
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Requirement title *"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white lg:col-span-2"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground lg:col-span-2"
             />
             <select
               value={newProductId}
               onChange={(e) => setNewProductId(e.target.value)}
-              className="h-9 rounded-xl border border-white/20 bg-slate-900/90 px-2.5 text-xs text-white"
+              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
             >
               <option value="">Optional catalog SKU...</option>
               {products.map((p) => (
@@ -271,7 +271,7 @@ export function RequirementsClient() {
               value={newBudget}
               onChange={(e) => setNewBudget(e.target.value)}
               placeholder="Budget USD"
-              className="h-9 rounded-xl border-white/20 bg-white/5 text-sm text-white tabular-nums"
+              className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
             />
             <Button
               type="submit"
@@ -307,7 +307,7 @@ export function RequirementsClient() {
             return (
               <Card
                 key={req.id}
-                className="rounded-3xl border border-white/20 bg-white/[0.08] p-5 text-white backdrop-blur-xl shadow-none"
+                className="rounded-3xl border border-border bg-card p-5 text-foreground backdrop-blur-xl shadow-none"
               >
                 <CardContent className="p-0 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -323,10 +323,10 @@ export function RequirementsClient() {
                           )}
                           {MEMORY_SOURCE_LABELS[req.memory_source]} ({Math.round(req.confidence * 100)}%)
                         </span>
-                        <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10.5px] font-medium capitalize text-white/90">
+                        <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-[10.5px] font-medium capitalize text-foreground">
                           {req.status.replace(/_/g, " ")}
                         </span>
-                        <span className="text-xs text-white/60 capitalize">
+                        <span className="text-xs text-muted-foreground capitalize">
                           via {req.channel} · qty {req.quantity}
                         </span>
                       </div>
@@ -336,14 +336,14 @@ export function RequirementsClient() {
                           <Input
                             value={editTitle}
                             onChange={(e) => setEditTitle(e.target.value)}
-                            className="h-8 w-72 rounded-lg border-white/25 bg-white/10 text-sm text-white"
+                            className="h-8 w-full sm:w-72 rounded-lg border-border bg-muted/50 text-sm text-foreground"
                           />
                           <Input
                             type="number"
                             value={editBudget}
                             onChange={(e) => setEditBudget(e.target.value)}
                             placeholder="Budget"
-                            className="h-8 w-28 rounded-lg border-white/25 bg-white/10 text-xs text-white tabular-nums"
+                            className="h-8 w-28 rounded-lg border-border bg-muted/50 text-xs text-foreground tabular-nums"
                           />
                           <Button
                             type="button"
@@ -358,20 +358,20 @@ export function RequirementsClient() {
                             size="sm"
                             variant="ghost"
                             onClick={() => setEditingReqId(null)}
-                            className="h-8 text-xs text-white/70"
+                            className="h-8 text-xs text-muted-foreground"
                           >
                             Cancel
                           </Button>
                         </div>
                       ) : (
-                        <h2 className="text-base font-bold text-white">{req.title}</h2>
+                        <h2 className="text-base font-bold text-foreground">{req.title}</h2>
                       )}
 
-                      <p className="text-xs text-white/75">
+                      <p className="text-xs text-muted-foreground">
                         Customer:{" "}
                         <Link
                           href={`/contacts?contactId=${encodeURIComponent(req.contact_id)}`}
-                          className="font-semibold text-emerald-300 hover:underline"
+                          className="font-semibold text-emerald-300 in-data-[mode=light]:text-emerald-700 hover:underline"
                         >
                           {req.contact?.name || req.contact_id}
                         </Link>
@@ -382,7 +382,7 @@ export function RequirementsClient() {
                       </p>
 
                       {req.source_quote && (
-                        <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs italic text-white/75">
+                        <p className="rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs italic text-muted-foreground">
                           &ldquo;{req.source_quote}&rdquo;
                         </p>
                       )}
@@ -411,7 +411,7 @@ export function RequirementsClient() {
                               setEditTitle(req.title);
                               setEditBudget(req.max_budget_usd ? String(req.max_budget_usd) : "");
                             }}
-                            className="h-8 rounded-xl border-white/25 bg-white/10 text-xs text-white hover:bg-white/20 whitespace-nowrap"
+                            className="h-8 rounded-xl border-border bg-muted/50 text-xs text-foreground hover:bg-muted whitespace-nowrap"
                           >
                             <Edit3 className="mr-1 h-3.5 w-3.5" />
                             Edit
@@ -422,7 +422,7 @@ export function RequirementsClient() {
                               size="sm"
                               variant="outline"
                               onClick={() => void handleAction(req, "reopen")}
-                              className="h-8 rounded-xl border-amber-400/35 bg-amber-500/15 text-xs text-amber-200 hover:bg-amber-500/25 whitespace-nowrap"
+                              className="h-8 rounded-xl border-amber-400/35 bg-amber-500/15 text-xs text-amber-200 in-data-[mode=light]:text-amber-700 hover:bg-amber-500/25 whitespace-nowrap"
                             >
                               <RotateCcw className="mr-1 h-3.5 w-3.5" />
                               Reopen
@@ -436,7 +436,7 @@ export function RequirementsClient() {
                                 status: e.target.value as RequirementStatus,
                               })
                             }
-                            className="h-8 rounded-xl border border-white/20 bg-slate-900/90 px-2 text-xs text-white"
+                            className="h-8 rounded-xl border border-border bg-card px-2 text-xs text-foreground"
                           >
                             {REQUIREMENT_STATUSES.map((st) => (
                               <option key={st} value={st}>
@@ -452,7 +452,7 @@ export function RequirementsClient() {
                         size="sm"
                         variant="ghost"
                         onClick={() => setHistoryReqId(showHistory ? null : req.id)}
-                        className="h-8 rounded-xl px-2.5 text-xs text-white/75 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                        className="h-8 rounded-xl px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground whitespace-nowrap"
                       >
                         <History className="mr-1 h-3.5 w-3.5" />
                         Audit ({req.audit_history?.length ?? 0})
@@ -460,7 +460,7 @@ export function RequirementsClient() {
                       {req.conversation_id && (
                         <Link
                           href={`/inbox?c=${encodeURIComponent(req.conversation_id)}`}
-                          className="inline-flex h-8 items-center rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs text-white hover:bg-white/20 whitespace-nowrap"
+                          className="inline-flex h-8 items-center rounded-xl border border-border bg-muted/50 px-2.5 text-xs text-foreground hover:bg-muted whitespace-nowrap"
                         >
                           Inbox Thread
                         </Link>
@@ -469,7 +469,7 @@ export function RequirementsClient() {
                   </div>
 
                   {req.status === "matching_opportunity_found" && (
-                    <div className="flex items-center justify-between rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 in-data-[mode=light]:text-emerald-800">
                       <span className="inline-flex items-center gap-1.5">
                         <Sparkles className="h-3.5 w-3.5" />
                         Matching stock is now available — review &amp; approve outreach in Opportunity Recovery.
@@ -481,23 +481,23 @@ export function RequirementsClient() {
                   )}
 
                   {showHistory && (
-                    <div className="rounded-2xl border border-white/15 bg-slate-950/50 p-3 space-y-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
+                    <div className="rounded-2xl border border-border bg-muted/40 p-3 space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                         Memory Audit History
                       </p>
                       {(req.audit_history ?? []).map((entry) => (
                         <div
                           key={entry.id}
-                          className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-white/10 pb-1.5 last:border-0 last:pb-0"
+                          className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border pb-1.5 last:border-0 last:pb-0"
                         >
                           <div>
-                            <span className="font-semibold text-white">
+                            <span className="font-semibold text-foreground">
                               {entry.action.replace(/_/g, " ")}
                             </span>{" "}
-                            <span className="text-white/65">by {entry.actor_name || "System"}</span>
-                            {entry.note && <p className="text-white/60">{entry.note}</p>}
+                            <span className="text-muted-foreground">by {entry.actor_name || "System"}</span>
+                            {entry.note && <p className="text-muted-foreground">{entry.note}</p>}
                           </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] text-white/50 tabular-nums">
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
                             <Clock className="h-3 w-3" />
                             {new Date(entry.created_at).toLocaleString()}
                           </span>
