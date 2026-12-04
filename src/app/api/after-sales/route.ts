@@ -13,6 +13,8 @@ export async function GET(request: Request) {
     const contactId = url.searchParams.get('contact_id');
     const companyId = url.searchParams.get('company_id');
     const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+    const rawDays = Number(url.searchParams.get('days'));
+    const cutoffMs = Number.isFinite(rawDays) && rawDays > 0 ? Date.now() - rawDays * 86_400_000 : null;
 
     const db = supabaseAdmin();
     const { data, error } = await db
@@ -23,7 +25,13 @@ export async function GET(request: Request) {
 
     if (error) throw error;
 
-    let rows = (data ?? []) as AfterSalesRecord[];
+    const all = ((data ?? []) as AfterSalesRecord[]).filter((r) => {
+      if (cutoffMs === null) return true;
+      const ms = Date.parse(r.updated_at || r.created_at || '');
+      return Number.isFinite(ms) && ms >= cutoffMs;
+    });
+
+    let rows = all;
     if (recordType !== 'all') rows = rows.filter((r) => r.record_type === recordType);
     if (status !== 'all') rows = rows.filter((r) => r.status === status);
     if (contactId) rows = rows.filter((r) => r.contact_id === contactId);
@@ -37,7 +45,6 @@ export async function GET(request: Request) {
 
     const nowMs = Date.now();
     const in30Days = nowMs + 30 * 86_400_000;
-    const all = (data ?? []) as AfterSalesRecord[];
     const csatScores = all
       .map((r) => r.csat_score)
       .filter((s): s is number => typeof s === 'number' && Number.isFinite(s));

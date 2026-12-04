@@ -41,7 +41,7 @@ const SECURITY_HEADERS = [
       // Next.js needs 'unsafe-inline' for its inline hydration script
       // and 'unsafe-eval' in dev + some production optimisations.
       // Nonce-based CSP is a later project.
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://*.gstatic.com",
       // Tailwind + inline style attributes on lots of components.
       "style-src 'self' 'unsafe-inline'",
       // Supabase public-bucket avatars, contact avatars (arbitrary
@@ -52,9 +52,9 @@ const SECURITY_HEADERS = [
       // and Supabase public-bucket audio/video the inbox renders.
       "media-src 'self' blob: https://*.supabase.co",
       "font-src 'self' data:",
-      // Supabase REST + realtime (WSS). All Meta API calls happen
-      // server-side, so graph.facebook.com does not belong here.
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+      // Supabase REST + realtime (WSS) + Firebase Auth Google Sign-In.
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com",
+      "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
       "base-uri 'self'",
       "form-action 'self'",
     ].join("; "),
@@ -66,6 +66,7 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
   : "en";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   turbopack: {
     resolveAlias: {
       "@app-messages": `./messages/${APP_LOCALE}.json`,
@@ -81,6 +82,7 @@ const nextConfig: NextConfig = {
       "@base-ui/react",
       "date-fns",
       "lucide-react",
+      "sonner",
     ],
   },
   // Stop `next dev` from overwriting the repo's hand-written AGENTS.md.
@@ -104,6 +106,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
     "127.0.0.1",
     "*.run.app",
+    "**.run.app",
     "*.ngrok-free.app",
     "*.ngrok.app",
     "*.ngrok.io",

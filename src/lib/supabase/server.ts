@@ -3,8 +3,53 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { dummySupabaseFetch, isDummySupabaseEnv } from './dummy-fetch'
 import { DUMMY_USER_ID } from './dummy-store'
+import { isSqlEnabled } from '@/lib/sql/config'
+import { getMysqlSession } from '@/lib/auth/session'
+import { attachMysqlStorageAdapter, createMysqlServerFetch } from '@/lib/mysql/fetch'
+import type { MysqlAuthScope } from '@/lib/mysql/rpcs'
 
 export async function createClient() {
+  if (isSqlEnabled()) {
+    const session = await getMysqlSession()
+    const scope: MysqlAuthScope = session
+      ? {
+          kind: 'user',
+          userId: session.userId,
+          accountId: session.accountId,
+          role: session.role,
+        }
+      : { kind: 'public' }
+
+    const client = createSupabaseClient('https://mysql.local', 'mysql-user-key', {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: createMysqlServerFetch(scope) },
+    })
+
+    attachMysqlStorageAdapter(client, scope, session?.accountId)
+
+    const userObj = session
+      ? ({
+          id: session.userId,
+          email: session.email,
+          user_metadata: {
+            full_name: session.fullName,
+            avatar_url: session.profile.avatar_url,
+          },
+        } as unknown as NonNullable<Awaited<ReturnType<typeof client.auth.getUser>>['data']['user']>)
+      : null
+
+    const sessionObj = userObj
+      ? ({
+          access_token: 'mysql-session',
+          user: userObj,
+        } as unknown as NonNullable<Awaited<ReturnType<typeof client.auth.getSession>>['data']['session']>)
+      : null
+
+    client.auth.getUser = async () => ({ data: { user: userObj }, error: null } as Awaited<ReturnType<typeof client.auth.getUser>>)
+    client.auth.getSession = async () => ({ data: { session: sessionObj }, error: null } as Awaited<ReturnType<typeof client.auth.getSession>>)
+    return client
+  }
+
   const cookieStore = await cookies()
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://dummy.supabase.co'
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'dummy-anon-key-for-local-testing'

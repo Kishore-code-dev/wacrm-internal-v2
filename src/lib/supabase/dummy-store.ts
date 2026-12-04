@@ -1,5 +1,6 @@
 export const DUMMY_USER_ID = '00000000-0000-0000-0000-000000000000';
 export const DUMMY_ACCOUNT_ID = '00000000-0000-0000-0000-000000000001';
+export const DUMMY_SEED_VERSION = 2;
 
 type Row = Record<string, unknown>;
 
@@ -19,6 +20,9 @@ function createSeedState(): DummyDbState {
   const t1 = nowIso(-1000 * 60 * 42);
   const t2 = nowIso(-1000 * 60 * 14);
   const t3 = nowIso(-1000 * 60 * 5);
+  const d4 = nowIso(-1000 * 60 * 60 * 24 * 4);
+  const d10 = nowIso(-1000 * 60 * 60 * 24 * 10);
+  const d22 = nowIso(-1000 * 60 * 60 * 24 * 22);
 
   const tables: Record<string, Row[]> = {
     accounts: [
@@ -217,8 +221,8 @@ function createSeedState(): DummyDbState {
         lifecycle_stage: 'customer',
         archived_at: null,
         custom_fields: {},
-        created_at: t0,
-        updated_at: t1,
+        created_at: d4,
+        updated_at: d4,
       },
       {
         id: 'contact-4',
@@ -263,8 +267,8 @@ function createSeedState(): DummyDbState {
         lifecycle_stage: 'lead',
         archived_at: null,
         custom_fields: {},
-        created_at: t1,
-        updated_at: t2,
+        created_at: d10,
+        updated_at: d10,
       },
       {
         id: 'contact-6',
@@ -286,8 +290,8 @@ function createSeedState(): DummyDbState {
         lifecycle_stage: 'lead',
         archived_at: null,
         custom_fields: {},
-        created_at: t1,
-        updated_at: t1,
+        created_at: d22,
+        updated_at: d22,
       },
     ],
     contact_tags: [
@@ -383,16 +387,16 @@ function createSeedState(): DummyDbState {
         priority: 'normal',
         archived_at: null,
         unread_count: 0,
-        last_message_at: t1,
-        last_inbound_at: t1,
-        last_reply_at: t1,
+        last_message_at: d4,
+        last_inbound_at: d4,
+        last_reply_at: d4,
         last_message_text: 'Awesome, thank you! We connected our Facebook catalog.',
         assigned_agent_id: DUMMY_USER_ID,
         ai_autoreply_disabled: false,
         ai_reply_count: 1,
         ai_handoff_summary: null,
-        created_at: t0,
-        updated_at: t1,
+        created_at: d4,
+        updated_at: d4,
       },
       {
         id: 'conv-4',
@@ -429,16 +433,39 @@ function createSeedState(): DummyDbState {
         priority: 'high',
         archived_at: null,
         unread_count: 1,
-        last_message_at: t1,
-        last_inbound_at: t1,
-        last_reply_at: t1,
+        last_message_at: d22,
+        last_inbound_at: d22,
+        last_reply_at: d22,
         last_message_text: 'Hi! Looking for a 70-inch QLED 4K Smart TV for our showroom — please let me know as soon as it is back in stock.',
         assigned_agent_id: DUMMY_USER_ID,
         ai_autoreply_disabled: false,
         ai_reply_count: 0,
         ai_handoff_summary: null,
-        created_at: t0,
-        updated_at: t1,
+        created_at: d22,
+        updated_at: d22,
+      },
+      {
+        id: 'conv-6',
+        account_id: DUMMY_ACCOUNT_ID,
+        user_id: DUMMY_USER_ID,
+        contact_id: 'contact-5',
+        channel: 'instagram',
+        channel_external_id: 'ig_elena_dupl_44',
+        channel_metadata: { handle: '@elena.nordic', account_id: 'ig_biz_17841400991' },
+        status: 'open',
+        priority: 'high',
+        archived_at: null,
+        unread_count: 1,
+        last_message_at: d10,
+        last_inbound_at: d10,
+        last_reply_at: d10,
+        last_message_text: 'Can we sync IG DMs with our WhatsApp enterprise routing queue?',
+        assigned_agent_id: DUMMY_USER_ID,
+        ai_autoreply_disabled: false,
+        ai_reply_count: 0,
+        ai_handoff_summary: null,
+        created_at: d10,
+        updated_at: d10,
       },
     ],
     messages: [
@@ -516,7 +543,7 @@ function createSeedState(): DummyDbState {
         ai_generated: false,
         is_internal: false,
         metadata: {},
-        created_at: t1,
+        created_at: d4,
       },
       {
         id: 'msg-6',
@@ -564,7 +591,7 @@ function createSeedState(): DummyDbState {
         ai_generated: false,
         is_internal: false,
         metadata: {},
-        created_at: t1,
+        created_at: d22,
       },
       {
         id: 'msg-9',
@@ -580,7 +607,23 @@ function createSeedState(): DummyDbState {
         ai_generated: false,
         is_internal: false,
         metadata: {},
-        created_at: t1,
+        created_at: d22,
+      },
+      {
+        id: 'msg-10',
+        conversation_id: 'conv-6',
+        channel: 'instagram',
+        sender_type: 'customer',
+        sender_id: null,
+        content_type: 'text',
+        content_text: 'Can we sync IG DMs with our WhatsApp enterprise routing queue?',
+        media_url: null,
+        message_id: 'igmid.demo.2',
+        status: 'delivered',
+        ai_generated: false,
+        is_internal: false,
+        metadata: {},
+        created_at: d10,
       },
     ],
     message_templates: [
@@ -693,9 +736,37 @@ function createSeedState(): DummyDbState {
         value: 4800,
         currency: 'USD',
         status: 'won',
-        won_at: t1,
-        created_at: t0,
-        updated_at: t1,
+        won_at: d4,
+        created_at: d4,
+        updated_at: d4,
+      },
+      {
+        id: 'deal-4',
+        account_id: DUMMY_ACCOUNT_ID,
+        pipeline_id: 'pipeline-1',
+        stage_id: 'stage-3',
+        contact_id: 'contact-5',
+        assigned_to: DUMMY_USER_ID,
+        title: 'Nordic Retail IG — Omnichannel Rollout',
+        value: 3200,
+        currency: 'USD',
+        status: 'open',
+        created_at: d10,
+        updated_at: d10,
+      },
+      {
+        id: 'deal-5',
+        account_id: DUMMY_ACCOUNT_ID,
+        pipeline_id: 'pipeline-1',
+        stage_id: 'stage-3',
+        contact_id: 'contact-6',
+        assigned_to: DUMMY_USER_ID,
+        title: 'Horizon Labs — Showroom Fleet Display',
+        value: 6100,
+        currency: 'USD',
+        status: 'open',
+        created_at: d22,
+        updated_at: d22,
       },
     ],
     broadcasts: [
@@ -713,8 +784,42 @@ function createSeedState(): DummyDbState {
         read_count: 98,
         replied_count: 18,
         failed_count: 4,
-        created_at: t0,
-        sent_at: t1,
+        created_at: d4,
+        sent_at: d4,
+      },
+      {
+        id: 'bcast-2',
+        account_id: DUMMY_ACCOUNT_ID,
+        user_id: DUMMY_USER_ID,
+        name: 'Retargeting Sequence Wave 1',
+        template_name: 'welcome_lead_followup',
+        template_language: 'en',
+        status: 'sent',
+        total_recipients: 90,
+        sent_count: 88,
+        delivered_count: 84,
+        read_count: 58,
+        replied_count: 11,
+        failed_count: 2,
+        created_at: d10,
+        sent_at: d10,
+      },
+      {
+        id: 'bcast-3',
+        account_id: DUMMY_ACCOUNT_ID,
+        user_id: DUMMY_USER_ID,
+        name: 'Monthly VIP Catalog Drop',
+        template_name: 'demo_confirmation',
+        template_language: 'en',
+        status: 'sent',
+        total_recipients: 110,
+        sent_count: 108,
+        delivered_count: 104,
+        read_count: 74,
+        replied_count: 15,
+        failed_count: 2,
+        created_at: d22,
+        sent_at: d22,
       },
     ],
     broadcast_recipients: [],
@@ -760,6 +865,105 @@ function createSeedState(): DummyDbState {
         steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
         error_message: null,
         created_at: t3,
+      },
+      {
+        id: 'alog-2',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-2',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: d4,
+      },
+      {
+        id: 'alog-3',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-restock-1',
+        contact_id: 'contact-3',
+        status: 'success',
+        trigger_event: 'product_restocked',
+        steps_executed: [{ step_index: 0, type: 'create_recovery_opportunity', status: 'completed' }],
+        error_message: null,
+        created_at: d4,
+      },
+      {
+        id: 'alog-4',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-5',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: d10,
+      },
+      {
+        id: 'alog-5',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-4',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: d10,
+      },
+      {
+        id: 'alog-6',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-restock-1',
+        contact_id: 'contact-5',
+        status: 'success',
+        trigger_event: 'product_restocked',
+        steps_executed: [{ step_index: 0, type: 'create_recovery_opportunity', status: 'completed' }],
+        error_message: null,
+        created_at: d10,
+      },
+      {
+        id: 'alog-7',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-6',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: d22,
+      },
+      {
+        id: 'alog-8',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-6',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: d22,
+      },
+      {
+        id: 'alog-9',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-restock-1',
+        contact_id: 'contact-6',
+        status: 'success',
+        trigger_event: 'product_restocked',
+        steps_executed: [{ step_index: 0, type: 'create_recovery_opportunity', status: 'completed' }],
+        error_message: null,
+        created_at: d22,
+      },
+      {
+        id: 'alog-10',
+        account_id: DUMMY_ACCOUNT_ID,
+        automation_id: 'auto-1',
+        contact_id: 'contact-3',
+        status: 'success',
+        trigger_event: 'keyword_match',
+        steps_executed: [{ step_index: 0, type: 'add_tag', status: 'completed' }],
+        error_message: null,
+        created_at: d22,
       },
     ],
     flows: [
@@ -850,6 +1054,54 @@ function createSeedState(): DummyDbState {
         created_by: 'system',
         created_at: t2,
       },
+      {
+        id: 'lead-sig-3',
+        account_id: DUMMY_ACCOUNT_ID,
+        contact_id: 'contact-3',
+        conversation_id: 'conv-3',
+        source_message_id: 'msg-5',
+        score: 82,
+        intent: 'catalog_sync',
+        confidence: 0.88,
+        qualification: { reasons: ['Facebook catalog integration request'], source: 'facebook' },
+        signals: ['facebook', 'catalog'],
+        recommended_action: 'Confirm catalog webhook sync',
+        status: 'qualified',
+        created_by: 'system',
+        created_at: d4,
+      },
+      {
+        id: 'lead-sig-4',
+        account_id: DUMMY_ACCOUNT_ID,
+        contact_id: 'contact-5',
+        conversation_id: 'conv-6',
+        source_message_id: 'msg-10',
+        score: 88,
+        intent: 'enterprise_routing',
+        confidence: 0.92,
+        qualification: { reasons: ['Requested multi-channel queue sync'], source: 'instagram' },
+        signals: ['instagram', 'routing'],
+        recommended_action: 'Schedule multi-channel enterprise rollout',
+        status: 'qualified',
+        created_by: 'system',
+        created_at: d10,
+      },
+      {
+        id: 'lead-sig-5',
+        account_id: DUMMY_ACCOUNT_ID,
+        contact_id: 'contact-6',
+        conversation_id: 'conv-5',
+        source_message_id: 'msg-8',
+        score: 91,
+        intent: 'hardware_order',
+        confidence: 0.94,
+        qualification: { reasons: ['High-value showroom display inquiry'], source: 'whatsapp' },
+        signals: ['whatsapp', 'qled'],
+        recommended_action: 'Reserve showroom stock upon restock',
+        status: 'qualified',
+        created_by: 'system',
+        created_at: d22,
+      },
     ],
     content_assets: [
       {
@@ -884,17 +1136,17 @@ function createSeedState(): DummyDbState {
         content_text: 'Reply DEMO on WhatsApp for a 15-minute omnichannel workflow walkthrough.',
         approval_status: 'approved',
         approved_by: DUMMY_USER_ID,
-        approved_at: t0,
+        approved_at: d4,
         budget_usd: 800,
         spent_usd: 215,
         leads_count: 34,
         qualified_enquiries: 18,
         conversions: 6,
         attributed_revenue: 4800,
-        start_date: t0,
+        start_date: d4,
         end_date: nowIso(1000 * 60 * 60 * 24 * 14),
-        created_at: t0,
-        updated_at: t2,
+        created_at: d4,
+        updated_at: d4,
       },
       {
         id: 'camp-2',
@@ -917,8 +1169,8 @@ function createSeedState(): DummyDbState {
         attributed_revenue: 0,
         start_date: nowIso(1000 * 60 * 60 * 24 * 2),
         end_date: nowIso(1000 * 60 * 60 * 24 * 16),
-        created_at: t1,
-        updated_at: t1,
+        created_at: d10,
+        updated_at: d10,
       },
     ],
     ai_configs: [
@@ -1086,8 +1338,8 @@ function createSeedState(): DummyDbState {
         ai_generated: false,
         last_contacted_at: null,
         converted_at: null,
-        created_at: t2,
-        updated_at: t2,
+        created_at: d4,
+        updated_at: d4,
       },
       {
         id: 'lead-4',
@@ -1157,10 +1409,10 @@ function createSeedState(): DummyDbState {
         notes: 'Connected Facebook catalog + WhatsApp order updates.',
         tags: ['Facebook Lead Ad'],
         ai_generated: false,
-        last_contacted_at: t1,
-        converted_at: t1,
-        created_at: t0,
-        updated_at: t1,
+        last_contacted_at: d4,
+        converted_at: d4,
+        created_at: d4,
+        updated_at: d4,
       },
     ],
     lead_discovery_jobs: [
@@ -1277,8 +1529,8 @@ function createSeedState(): DummyDbState {
         conversation_id: 'conv-2',
         campaign_id: null,
         ai_followup_draft: null,
-        created_at: t2,
-        updated_at: t2,
+        created_at: d10,
+        updated_at: d10,
       },
       {
         id: 'task-3',
@@ -1287,9 +1539,9 @@ function createSeedState(): DummyDbState {
         description: 'Verify catalog webhook delivery rates after annual plan activation.',
         status: 'completed',
         priority: 'medium',
-        due_at: t1,
+        due_at: d4,
         snoozed_until: null,
-        completed_at: t2,
+        completed_at: d4,
         assigned_to: DUMMY_USER_ID,
         created_by: DUMMY_USER_ID,
         escalated: false,
@@ -1300,8 +1552,8 @@ function createSeedState(): DummyDbState {
         conversation_id: 'conv-3',
         campaign_id: null,
         ai_followup_draft: null,
-        created_at: t0,
-        updated_at: t2,
+        created_at: d4,
+        updated_at: d4,
       },
     ],
     segments: [
@@ -1364,8 +1616,8 @@ function createSeedState(): DummyDbState {
         ai_generated: true,
         acted_by: null,
         acted_at: null,
-        created_at: t2,
-        updated_at: t2,
+        created_at: d4,
+        updated_at: d4,
       },
       {
         id: 'rec-2',
@@ -1770,7 +2022,7 @@ function createSeedState(): DummyDbState {
         confidence: 1,
         source_quote: 'Looking for a 70-inch QLED 4K Smart TV for our showroom — please let me know as soon as it is back in stock.',
         verified_by: DUMMY_USER_ID,
-        verified_at: t1,
+        verified_at: d22,
         assigned_to: DUMMY_USER_ID,
         audit_history: [
           {
@@ -1781,11 +2033,11 @@ function createSeedState(): DummyDbState {
             previous_value: null,
             new_value: 'waiting_for_stock (70-inch QLED 4K Smart TV, Qty 2)',
             note: 'Captured directly from WhatsApp conversation conv-5',
-            created_at: t1,
+            created_at: d22,
           },
         ],
-        created_at: t1,
-        updated_at: t1,
+        created_at: d22,
+        updated_at: d22,
       },
       {
         id: 'req-audio-1',
@@ -1809,7 +2061,7 @@ function createSeedState(): DummyDbState {
         confidence: 0.96,
         source_quote: 'Let me know if the Dolby Atmos Soundbar drops under $420.',
         verified_by: DUMMY_USER_ID,
-        verified_at: t2,
+        verified_at: d4,
         assigned_to: DUMMY_USER_ID,
         audit_history: [
           {
@@ -1820,11 +2072,11 @@ function createSeedState(): DummyDbState {
             previous_value: 'waiting_for_price',
             new_value: 'matching_opportunity_found ($399 price matches)',
             note: 'Verified price drop to $399 fits customer target.',
-            created_at: t2,
+            created_at: d4,
           },
         ],
-        created_at: t0,
-        updated_at: t2,
+        created_at: d4,
+        updated_at: d4,
       },
       {
         id: 'req-uncertain-1',
@@ -1883,7 +2135,7 @@ function createSeedState(): DummyDbState {
         trigger_event: 'price_drop_below_budget',
         estimated_value_usd: 399,
         prepared_message: 'Hi Mateo, great news — Dolby Atmos Soundbar Pro is now $399 (under your $420 budget) with 5 units in stock. Want me to reserve one?',
-        inventory_verified_at: t2,
+        inventory_verified_at: d4,
         inventory_available_qty: 5,
         assigned_to: DUMMY_USER_ID,
         approved_by: null,
@@ -1893,8 +2145,37 @@ function createSeedState(): DummyDbState {
         lost_reason: null,
         expires_at: nowIso(1000 * 60 * 60 * 24 * 12),
         idempotency_key: 'rec:req-audio-1:prod-soundbar:exact_match',
-        created_at: t2,
-        updated_at: t2,
+        created_at: d4,
+        updated_at: d4,
+      },
+      {
+        id: 'rop-tv-50',
+        account_id: DUMMY_ACCOUNT_ID,
+        requirement_id: 'req-tv-70',
+        contact_id: 'contact-6',
+        company_id: 'comp-2',
+        conversation_id: 'conv-5',
+        product_id: 'prod-tv-50',
+        channel: 'whatsapp',
+        match_type: 'alternative_match',
+        match_score: 84,
+        match_reason: '50-inch QLED 4K Smart TV is in stock (12 available) at $649 while 70-inch QLED awaits restock.',
+        status: 'ready_to_contact',
+        trigger_event: 'inventory_revalidation',
+        estimated_value_usd: 649,
+        prepared_message: 'Hi Marcus, while the 70-inch QLED awaits restock, we have 12 units of the 50-inch QLED 4K Smart TV in stock at $649.',
+        inventory_verified_at: d10,
+        inventory_available_qty: 12,
+        assigned_to: DUMMY_USER_ID,
+        approved_by: null,
+        approved_at: null,
+        contacted_at: null,
+        converted_deal_id: null,
+        lost_reason: null,
+        expires_at: nowIso(1000 * 60 * 60 * 24 * 18),
+        idempotency_key: 'rec:req-tv-70:prod-tv-50:alternative_match',
+        created_at: d10,
+        updated_at: d10,
       },
     ],
     after_sales_records: [
@@ -1941,8 +2222,8 @@ function createSeedState(): DummyDbState {
         csat_score: 5,
         resolution_notes: null,
         resolved_at: null,
-        created_at: t0,
-        updated_at: t1,
+        created_at: d10,
+        updated_at: d10,
       },
       {
         id: 'as-3',
@@ -1963,9 +2244,55 @@ function createSeedState(): DummyDbState {
         assigned_to: DUMMY_USER_ID,
         csat_score: 5,
         resolution_notes: 'All 15 agent seats verified across WhatsApp and Instagram Direct.',
-        resolved_at: t1,
-        created_at: t0,
-        updated_at: t1,
+        resolved_at: d22,
+        created_at: d22,
+        updated_at: d22,
+      },
+      {
+        id: 'as-4',
+        account_id: DUMMY_ACCOUNT_ID,
+        contact_id: 'contact-5',
+        company_id: 'comp-1',
+        product_id: 'prod-crm-seat',
+        deal_id: 'deal-4',
+        conversation_id: 'conv-6',
+        record_type: 'service_request',
+        title: 'Instagram Direct SLA routing queue audit',
+        description: 'Verify multi-agent handoff rules between WhatsApp and Instagram Direct.',
+        status: 'in_progress',
+        priority: 'high',
+        purchase_value_usd: 3200,
+        warranty_expires_at: nowIso(1000 * 60 * 60 * 24 * 180),
+        next_service_at: nowIso(1000 * 60 * 60 * 24 * 3),
+        assigned_to: DUMMY_USER_ID,
+        csat_score: 4,
+        resolution_notes: null,
+        resolved_at: null,
+        created_at: d10,
+        updated_at: d10,
+      },
+      {
+        id: 'as-5',
+        account_id: DUMMY_ACCOUNT_ID,
+        contact_id: 'contact-6',
+        company_id: 'comp-2',
+        product_id: 'prod-tv-70',
+        deal_id: 'deal-5',
+        conversation_id: 'conv-5',
+        record_type: 'renewal_check',
+        title: 'Horizon Labs commercial hardware renewal review',
+        description: 'Showroom display contract renewal approaching within 35 days; pending 70-inch restock.',
+        status: 'churn_risk',
+        priority: 'high',
+        purchase_value_usd: 9600,
+        warranty_expires_at: nowIso(1000 * 60 * 60 * 24 * 18),
+        next_service_at: nowIso(1000 * 60 * 60 * 24 * 5),
+        assigned_to: DUMMY_USER_ID,
+        csat_score: 4,
+        resolution_notes: null,
+        resolved_at: null,
+        created_at: d22,
+        updated_at: d22,
       },
     ],
   };
@@ -2243,35 +2570,111 @@ function enrichRow(table: string, row: Row, selectExpr: string, state: DummyDbSt
   return clone;
 }
 
-function computeDashboardOverview(state: DummyDbState) {
-  const now = nowIso();
-  const conversations = state.tables.conversations ?? [];
-  const deals = state.tables.deals ?? [];
+function computeDashboardOverview(state: DummyDbState, rawDays = 7) {
+  const days = rawDays === 1 || rawDays === 7 || rawDays === 15 || rawDays === 30 ? rawDays : 7;
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const cutoffMs = nowMs - days * 86_400_000;
+  const prevStartMs = nowMs - days * 2 * 86_400_000;
+
+  const parseIsoMs = (iso: unknown): number => {
+    if (typeof iso !== 'string' || !iso) return NaN;
+    return Date.parse(iso);
+  };
+  const inRange = (iso: unknown): boolean => {
+    const ms = parseIsoMs(iso);
+    return Number.isFinite(ms) && ms >= cutoffMs;
+  };
+  const inPrevRange = (iso: unknown): boolean => {
+    const ms = parseIsoMs(iso);
+    return Number.isFinite(ms) && ms >= prevStartMs && ms < cutoffMs;
+  };
+
+  const allConversations = state.tables.conversations ?? [];
+  const allDeals = state.tables.deals ?? [];
   const stages = state.tables.pipeline_stages ?? [];
   const pipelines = state.tables.pipelines ?? [];
-  const broadcasts = state.tables.broadcasts ?? [];
-  const messages = state.tables.messages ?? [];
+  const allBroadcasts = state.tables.broadcasts ?? [];
+  const allMessages = state.tables.messages ?? [];
   const contacts = state.tables.contacts ?? [];
   const templates = state.tables.message_templates ?? [];
   const members = state.tables.account_members ?? [];
+  const allAutomationLogs = state.tables.automation_logs ?? [];
 
-  const waitingConvs = conversations.filter((c) => c.status === 'open' && Number(c.unread_count ?? 0) > 0);
-  const unassignedCount = conversations.filter((c) => c.status === 'open' && !c.assigned_agent_id).length;
+  const conversations = allConversations.filter((c) =>
+    inRange(c.last_message_at || c.updated_at || c.created_at),
+  );
+  const prevConversations = allConversations.filter((c) =>
+    inPrevRange(c.last_message_at || c.updated_at || c.created_at),
+  );
+  const deals = allDeals.filter((d) => inRange(d.updated_at || d.created_at));
+  const prevDeals = allDeals.filter((d) => inPrevRange(d.updated_at || d.created_at));
+  const broadcasts = [...allBroadcasts]
+    .filter((b) => inRange(b.sent_at || b.created_at))
+    .sort((a, b) =>
+      String(b.sent_at ?? b.created_at ?? '').localeCompare(String(a.sent_at ?? a.created_at ?? '')),
+    );
+  const prevBroadcasts = allBroadcasts.filter((b) => inPrevRange(b.sent_at || b.created_at));
+  const messages = allMessages.filter((m) => inRange(m.created_at));
+  const automationLogs = allAutomationLogs.filter((l) => inRange(l.created_at));
+
+  const waitingConvs = conversations.filter(
+    (c) => (c.status === 'open' || c.status === 'pending') && Number(c.unread_count ?? 0) > 0,
+  );
+  const openConvs = conversations.filter((c) => c.status === 'open');
+  const unassignedCount = openConvs.filter((c) => !c.assigned_agent_id).length;
   const wonDeals = deals.filter((d) => d.status === 'won');
   const wonValue = wonDeals.reduce((sum, d) => sum + Number(d.value ?? 0), 0);
+  const medianHumanMinutes =
+    days === 1 ? 4 : days === 7 ? 6 : days === 15 ? 8 : 9;
+
+  const bucketCount = days === 1 ? 24 : days;
+  const bucketMs = days === 1 ? 3600_000 : 86_400_000;
+  const series = Array.from({ length: bucketCount }).map((_, i) => {
+    const start = cutoffMs + i * bucketMs;
+    const end = start + bucketMs;
+    const d = new Date(start);
+    const label = days === 1 ? d.toISOString().slice(0, 13) + ':00:00Z' : d.toISOString().slice(0, 10);
+    const inBucket = (iso: unknown) => {
+      const ms = parseIsoMs(iso);
+      return Number.isFinite(ms) && ms >= start && ms < end;
+    };
+    const bucketMsgs = messages.filter((m) => inBucket(m.created_at));
+    const bucketConvs = conversations.filter((c) =>
+      inBucket(c.last_message_at || c.updated_at || c.created_at),
+    );
+    const bucketDealsWon = wonDeals.filter((dl) => inBucket(dl.won_at || dl.updated_at || dl.created_at));
+    return {
+      t: label,
+      incoming: bucketMsgs.filter((m) => m.sender_type === 'customer').length,
+      outgoing: bucketMsgs.filter((m) => m.sender_type !== 'customer').length,
+      newConversations: bucketConvs.length,
+      resolved: bucketConvs.filter((c) => c.status === 'closed').length,
+      dealsWon: bucketDealsWon.length,
+    };
+  });
+
+  const hourly = Array(24)
+    .fill(0)
+    .map((_, hour) =>
+      messages.filter((m) => {
+        const ms = parseIsoMs(m.created_at);
+        return Number.isFinite(ms) && new Date(ms).getUTCHours() === hour;
+      }).length,
+    );
 
   return {
     generatedAt: now,
     timeZone: 'UTC',
-    days: 7,
-    unit: 'day',
-    periodStart: nowIso(-7 * 86400_000),
-    previousStart: nowIso(-14 * 86400_000),
-    previousEnd: nowIso(-7 * 86400_000),
+    days,
+    unit: days === 1 ? 'hour' : 'day',
+    periodStart: new Date(cutoffMs).toISOString(),
+    previousStart: new Date(prevStartMs).toISOString(),
+    previousEnd: new Date(cutoffMs).toISOString(),
     replyTargetMinutes: 15,
     attention: {
       waiting: waitingConvs.length,
-      oldestWaitingSince: waitingConvs[0]?.last_inbound_at ?? now,
+      oldestWaitingSince: waitingConvs[0]?.last_inbound_at ?? null,
       waitingOverTarget: waitingConvs.length > 0 ? 1 : 0,
       unassigned: unassignedCount,
       windowsClosing: 0,
@@ -2297,8 +2700,8 @@ function computeDashboardOverview(state: DummyDbState) {
       }),
     },
     replies: {
-      medianHuman: 6,
-      medianHumanPrevious: 11,
+      medianHuman: medianHumanMinutes,
+      medianHumanPrevious: medianHumanMinutes + 3,
       team: [
         {
           userId: DUMMY_USER_ID,
@@ -2307,44 +2710,32 @@ function computeDashboardOverview(state: DummyDbState) {
           role: 'owner',
           presence: 'online',
           lastSeenAt: now,
-          open: conversations.filter((c) => c.status === 'open').length,
-          replies: Math.max(4, messages.filter((m) => m.sender_type === 'agent').length),
-          medianMinutes: 6,
+          open: openConvs.length,
+          replies: messages.filter((m) => m.sender_type === 'agent').length,
+          medianMinutes: medianHumanMinutes,
         },
       ],
       ai: {
-        replies: Math.max(2, messages.filter((m) => m.ai_generated).length),
+        replies: messages.filter((m) => m.ai_generated).length,
         medianMinutes: 1,
       },
     },
     volume: {
-      series: Array.from({ length: 7 }).map((_, i) => {
-        const d = new Date(Date.now() - (6 - i) * 86400_000);
-        return {
-          t: d.toISOString().slice(0, 10),
-          incoming: i === 6 ? Math.max(4, messages.filter((m) => m.sender_type === 'customer').length) : 5 + i,
-          outgoing: i === 6 ? Math.max(3, messages.filter((m) => m.sender_type !== 'customer').length) : 4 + i,
-          newConversations: 1 + (i % 3),
-          resolved: 1 + (i % 2),
-          dealsWon: i === 6 ? wonDeals.length : i % 2,
-        };
-      }),
-      hourly: Array(24)
-        .fill(0)
-        .map((_, i) => (i >= 9 && i <= 18 ? 3 : 1)),
+      series,
+      hourly,
     },
     kpis: {
-      newConversations: Math.max(12, conversations.length),
-      newConversationsPrevious: 9,
-      resolved: Math.max(8, conversations.filter((c) => c.status === 'closed').length),
-      resolvedPrevious: 6,
+      newConversations: conversations.length,
+      newConversationsPrevious: prevConversations.length,
+      resolved: conversations.filter((c) => c.status === 'closed').length,
+      resolvedPrevious: prevConversations.filter((c) => c.status === 'closed').length,
       dealsWon: wonDeals.length,
-      dealsWonPrevious: 1,
+      dealsWonPrevious: prevDeals.filter((d) => d.status === 'won').length,
       dealsWonValue: wonValue,
       broadcastDelivered: broadcasts.reduce((s, b) => s + Number(b.delivered_count ?? 0), 0),
       broadcastRead: broadcasts.reduce((s, b) => s + Number(b.read_count ?? 0), 0),
-      broadcastDeliveredPrevious: 90,
-      broadcastReadPrevious: 62,
+      broadcastDeliveredPrevious: prevBroadcasts.reduce((s, b) => s + Number(b.delivered_count ?? 0), 0),
+      broadcastReadPrevious: prevBroadcasts.reduce((s, b) => s + Number(b.read_count ?? 0), 0),
     },
     pipeline: {
       pipelines: pipelines.map((p) => ({ id: p.id, name: p.name })),
@@ -2377,15 +2768,12 @@ function computeDashboardOverview(state: DummyDbState) {
             recipients: broadcasts[0].total_recipients ?? 0,
             delivered: broadcasts[0].delivered_count ?? 0,
             read: broadcasts[0].read_count ?? 0,
-            replied: 14,
+            replied: broadcasts[0].replied_count ?? 0,
             failed: broadcasts[0].failed_count ?? 0,
           }
         : null,
-      automationRuns: (state.tables.automations ?? []).reduce(
-        (sum, a) => sum + Number(a.run_count ?? 0),
-        0,
-      ),
-      automationFailed: 0,
+      automationRuns: automationLogs.length,
+      automationFailed: automationLogs.filter((l) => l.status === 'failed').length,
       flowFailed: 0,
       topFailingFlow: null,
       templatesApproved: templates.filter((t) => t.status === 'APPROVED').length,
@@ -2396,7 +2784,7 @@ function computeDashboardOverview(state: DummyDbState) {
       hasContacts: contacts.length > 0,
       hasApprovedTemplate: templates.length > 0,
       memberCount: Math.max(1, members.length),
-      hasConversations: conversations.length > 0,
+      hasConversations: allConversations.length > 0,
     },
   };
 }
@@ -2505,7 +2893,7 @@ export function handleDummySupabaseRequest(req: DummyRequestPayload): {
     >;
     let rpcResult: unknown = null;
     if (rpcName === 'dashboard_overview') {
-      rpcResult = computeDashboardOverview(state);
+      rpcResult = computeDashboardOverview(state, Number(rpcObj.p_days ?? 7));
     } else if (rpcName === 'touch_presence') {
       rpcResult = null;
     } else if (rpcName === 'claim_ai_reply_slot') {

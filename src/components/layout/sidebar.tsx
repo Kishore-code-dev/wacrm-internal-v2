@@ -14,6 +14,7 @@ import {
   Bot,
   Building2,
   CheckSquare,
+  CreditCard,
   Crown,
   Flame,
   GitBranch,
@@ -116,6 +117,7 @@ const AUTOMATION_NAV: NavItem[] = [
 
 const INTELLIGENCE_NAV: NavItem[] = [
   { href: "/reports", labelKey: "reports", icon: BarChart3 },
+  { href: "/billing", labelKey: "billing", icon: CreditCard, minRole: "admin" },
   { href: "/platform", labelKey: "platform", icon: ServerCog, minRole: "admin" },
 ];
 
@@ -181,6 +183,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={onClose}
                 className={cn(
                   "flex h-8 lg:h-[26px] w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150",
@@ -192,7 +195,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="truncate whitespace-nowrap">
-                    {t(item.labelKey as string)}
+                    {item.labelKey === "billing" ? "Billing & Plan" : t(item.labelKey as string)}
                   </span>
                 </span>
                 <span className="ml-2 flex shrink-0 items-center gap-1">
@@ -255,7 +258,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
         aria-label={t("primaryNav")}
       >
         <div className="flex items-center justify-between lg:justify-center">
-          <Link href="/" className="min-w-0 lg:text-center" onClick={onClose}>
+          <Link href="/" prefetch={false} className="min-w-0 lg:text-center" onClick={onClose}>
             <span className="block text-base font-bold tracking-tight text-white in-data-[mode=light]:text-foreground">
               WACRM
             </span>
@@ -317,6 +320,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
             </div>
             <Link
               href="/channels"
+              prefetch={false}
               onClick={onClose}
               className="mt-1 flex h-6.5 w-full items-center justify-center rounded-xl border border-white/25 bg-white/20 text-[11.5px] font-semibold text-white transition-all duration-150 hover:bg-white/30 in-data-[mode=light]:border-emerald-700/20 in-data-[mode=light]:bg-white/80 in-data-[mode=light]:text-emerald-900 in-data-[mode=light]:hover:bg-white"
             >
@@ -327,6 +331,7 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
           <div className="space-y-0.5">
             <Link
               href="/settings"
+              prefetch={false}
               onClick={onClose}
               className={cn(
                 "flex h-8 lg:h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium transition-colors",

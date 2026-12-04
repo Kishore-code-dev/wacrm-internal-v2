@@ -1,6 +1,39 @@
 import { handleDummySupabaseRequest } from './dummy-store';
+import { isSqlEnabled } from '@/lib/sql/config';
+
+export function isMysqlBrowserMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (process.env.NEXT_PUBLIC_DATA_PROVIDER?.trim().toLowerCase() === 'mysql') {
+    return true;
+  }
+  if (typeof document !== 'undefined') {
+    return /(?:^|;\s*)wacrm_mode=mysql(?:;|$)/.test(document.cookie);
+  }
+  return false;
+}
+
+export function isCloudSqlBrowserMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (process.env.NEXT_PUBLIC_DATA_PROVIDER?.trim().toLowerCase() === 'cloudsql') {
+    return true;
+  }
+  if (typeof document !== 'undefined') {
+    return /(?:^|;\s*)wacrm_mode=cloudsql(?:;|$)/.test(document.cookie);
+  }
+  return false;
+}
+
+export function isSqlBrowserMode(): boolean {
+  return isMysqlBrowserMode() || isCloudSqlBrowserMode();
+}
 
 export function isDummySupabaseEnv(): boolean {
+  if (typeof window === 'undefined') {
+    if (isSqlEnabled()) return false;
+  } else if (isSqlBrowserMode()) {
+    return false;
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
   const service =

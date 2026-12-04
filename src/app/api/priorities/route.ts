@@ -9,13 +9,21 @@ export async function GET(request: Request) {
     const ctx = await requireRole('viewer');
     const url = new URL(request.url);
     const mineOnly = url.searchParams.get('mine') === 'true';
+    const rawDays = Number(url.searchParams.get('days'));
+    const cutoffMs = Number.isFinite(rawDays) && rawDays > 0 ? Date.now() - rawDays * 86_400_000 : null;
+    const inRange = (iso?: string | null) => {
+      if (cutoffMs === null) return true;
+      if (!iso) return false;
+      const ms = Date.parse(iso);
+      return Number.isFinite(ms) && ms >= cutoffMs;
+    };
     const db = supabaseAdmin();
     const accountId = ctx.account.id;
 
     const [convsRes, leadsRes, tasksRes, campaignsRes, recsRes, oppsRes, afterSalesRes] = await Promise.all([
       db
         .from('conversations')
-        .select('id, contact_id, unread_count, status, assigned_agent_id, last_message_text, last_inbound_at, contact:contacts(name, phone)')
+        .select('id, contact_id, unread_count, status, assigned_agent_id, last_message_text, last_inbound_at, last_message_at, updated_at, created_at, contact:contacts(name, phone)')
         .eq('account_id', accountId),
       db.from('leads').select('*').eq('account_id', accountId),
       db
@@ -24,11 +32,11 @@ export async function GET(request: Request) {
         .eq('account_id', accountId),
       db
         .from('campaigns')
-        .select('id, name, status, approval_status, audience_count')
+        .select('id, name, status, approval_status, audience_count, created_at, updated_at')
         .eq('account_id', accountId),
       db
         .from('ai_recommendations')
-        .select('id, title, summary, status, category')
+        .select('id, title, summary, status, category, created_at, updated_at')
         .eq('account_id', accountId),
       db
         .from('recovery_opportunities')
@@ -40,14 +48,41 @@ export async function GET(request: Request) {
         .eq('account_id', accountId),
     ]);
 
+    const filteredConvs = ((convsRes.data ?? []) as Array<{
+      last_inbound_at?: string | null;
+      last_message_at?: string | null;
+      updated_at?: string | null;
+      created_at?: string | null;
+    }>).filter((c) => inRange(c.last_inbound_at || c.last_message_at || c.updated_at || c.created_at));
+    const filteredLeads = ((leadsRes.data ?? []) as Lead[]).filter((l) =>
+      inRange(l.updated_at || l.created_at),
+    );
+    const filteredTasks = ((tasksRes.data ?? []) as CrmTask[]).filter((t) =>
+      inRange(t.updated_at || t.created_at),
+    );
+    const filteredCampaigns = ((campaignsRes.data ?? []) as Array<{
+      updated_at?: string | null;
+      created_at?: string | null;
+    }>).filter((c) => inRange(c.updated_at || c.created_at));
+    const filteredRecs = ((recsRes.data ?? []) as Array<{
+      updated_at?: string | null;
+      created_at?: string | null;
+    }>).filter((r) => inRange(r.updated_at || r.created_at));
+    const filteredOpps = ((oppsRes.data ?? []) as RecoveryOpportunity[]).filter((o) =>
+      inRange(o.updated_at || o.created_at),
+    );
+    const filteredAfterSales = ((afterSalesRes.data ?? []) as AfterSalesRecord[]).filter((a) =>
+      inRange(a.updated_at || a.created_at),
+    );
+
     let items = buildPriorityItems({
-      conversations: (convsRes.data ?? []) as never[],
-      leads: (leadsRes.data ?? []) as Lead[],
-      tasks: (tasksRes.data ?? []) as CrmTask[],
-      campaigns: (campaignsRes.data ?? []) as never[],
-      recommendations: (recsRes.data ?? []) as never[],
-      recoveryOpportunities: (oppsRes.data ?? []) as RecoveryOpportunity[],
-      afterSalesRecords: (afterSalesRes.data ?? []) as AfterSalesRecord[],
+      conversations: filteredConvs as never[],
+      leads: filteredLeads,
+      tasks: filteredTasks,
+      campaigns: filteredCampaigns as never[],
+      recommendations: filteredRecs as never[],
+      recoveryOpportunities: filteredOpps,
+      afterSalesRecords: filteredAfterSales,
     });
 
     if (mineOnly) {

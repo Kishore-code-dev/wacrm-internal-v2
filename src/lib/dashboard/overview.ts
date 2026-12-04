@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export const OVERVIEW_RANGES = [1, 7, 30, 90] as const
+export const OVERVIEW_RANGES = [1, 7, 15, 30] as const
 export type OverviewRange = (typeof OVERVIEW_RANGES)[number]
 export const DEFAULT_OVERVIEW_RANGE: OverviewRange = 7
 

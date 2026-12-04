@@ -156,8 +156,8 @@ const FILTER_CYCLE: ChannelFilter[] = ["all", "whatsapp", "instagram", "facebook
 const RANGE_LABELS: Record<OverviewRange, string> = {
   1: "24h",
   7: "7d",
+  15: "15d",
   30: "30d",
-  90: "90d",
 };
 
 interface CRMDashboardProps {
@@ -230,32 +230,42 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
   const [createDealOpen, setCreateDealOpen] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [targetsOpen, setTargetsOpen] = useState(false);
-  const [priorities, setPriorities] = useState<PriorityItem[]>([]);
+  const [priorities, setPriorities] = useState<PriorityItem[]>(
+    initialData?.priorities ?? []
+  );
   const [opsSummary, setOpsSummary] = useState<{
     waitingReqs: number;
     readyRecovery: number;
     recoverableUsd: number;
     outOfStock: number;
     openComplaints: number;
-  }>({
-    waitingReqs: 0,
-    readyRecovery: 0,
-    recoverableUsd: 0,
-    outOfStock: 0,
-    openComplaints: 0,
-  });
+  }>(
+    initialData?.opsSummary ?? {
+      waitingReqs: 0,
+      readyRecovery: 0,
+      recoverableUsd: 0,
+      outOfStock: 0,
+      openComplaints: 0,
+    }
+  );
   const [generatingInsights, setGeneratingInsights] = useState(false);
-  const skipInitialFetchRef = useRef(Boolean(initialData));
+  const initialRangeRef = useRef<OverviewRange>(initialData?.range ?? 7);
+  const hasInitialDataRef = useRef(Boolean(initialData));
+  const prioritiesReqSeqRef = useRef(0);
+  const workspaceReqSeqRef = useRef(0);
 
-  const loadPriorities = useCallback(async () => {
+  const loadPriorities = useCallback(async (selectedRange: OverviewRange) => {
+    const reqSeq = ++prioritiesReqSeqRef.current;
     try {
+      const qs = `?days=${selectedRange}`;
       const [priJson, reqJson, recJson, prodJson, asJson] = await Promise.all([
-        apiClient.get<{ items?: PriorityItem[] }>("/api/priorities").catch(() => ({ items: [] })),
-        apiClient.get<{ data?: Array<{ status: string }> }>("/api/requirements").catch(() => ({ data: [] })),
-        apiClient.get<{ summary?: { ready?: number; recoverableValueUsd?: number } }>("/api/recovery").catch(() => ({ summary: {} as { ready?: number; recoverableValueUsd?: number } })),
+        apiClient.get<{ items?: PriorityItem[] }>(`/api/priorities${qs}`).catch(() => ({ items: [] })),
+        apiClient.get<{ data?: Array<{ status: string }> }>(`/api/requirements${qs}`).catch(() => ({ data: [] })),
+        apiClient.get<{ summary?: { ready?: number; recoverableValueUsd?: number } }>(`/api/recovery${qs}`).catch(() => ({ summary: {} as { ready?: number; recoverableValueUsd?: number } })),
         apiClient.get<{ data?: Array<{ availability_status: string; available_qty: number }> }>("/api/products").catch(() => ({ data: [] })),
-        apiClient.get<{ summary?: { openTickets?: number } }>("/api/after-sales").catch(() => ({ summary: {} as { openTickets?: number } })),
+        apiClient.get<{ summary?: { openTickets?: number } }>(`/api/after-sales${qs}`).catch(() => ({ summary: {} as { openTickets?: number } })),
       ]);
+      if (reqSeq !== prioritiesReqSeqRef.current) return;
       if (Array.isArray(priJson.items)) {
         setPriorities(priJson.items);
       }
@@ -273,12 +283,14 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
 
   const loadWorkspaceData = useCallback(
     async (selectedRange: OverviewRange) => {
+      const reqSeq = ++workspaceReqSeqRef.current;
       try {
         const data = await loadWorkspaceDashboardData(
           supabase,
           selectedRange,
           browserTimeZone()
         );
+        if (reqSeq !== workspaceReqSeqRef.current) return;
         if (data.overview) setOverview(data.overview);
         setActivities(data.activities);
         setContacts(data.contacts);
@@ -292,27 +304,34 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         setAiActive(data.aiActive);
         setAiHasKey(data.aiHasKey);
         setSlaSettings(data.slaSettings);
-        if (data.latestBroadcastState) {
-          setLatestBroadcastState(data.latestBroadcastState);
-        }
+        setLatestBroadcastState(data.latestBroadcastState);
+        setPriorities(data.priorities);
+        setOpsSummary(data.opsSummary);
+      } catch {
+        // ignore background error and keep current state
       } finally {
-        setLoading(false);
+        if (reqSeq === workspaceReqSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [supabase]
   );
 
+  const handleSelectRange = useCallback(
+    (nextRange: OverviewRange) => {
+      setRange(nextRange);
+      void loadWorkspaceData(nextRange);
+    },
+    [loadWorkspaceData]
+  );
+
   useEffect(() => {
-    const id = setTimeout(() => {
-      void loadPriorities();
-      if (skipInitialFetchRef.current) {
-        skipInitialFetchRef.current = false;
-        return;
-      }
-      void loadWorkspaceData(range);
-    }, 0);
-    return () => clearTimeout(id);
-  }, [loadWorkspaceData, loadPriorities, range]);
+    if (!hasInitialDataRef.current) {
+      void loadPriorities(initialRangeRef.current);
+      void loadWorkspaceData(initialRangeRef.current);
+    }
+  }, [loadPriorities, loadWorkspaceData]);
 
   async function handleGenerateInsights() {
     setGeneratingInsights(true);
@@ -324,7 +343,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         return;
       }
       toast.success("AI Business Insights generated and added to Priorities & AI Workforce.");
-      await loadPriorities();
+      await loadPriorities(range);
     } catch {
       toast.error("Network error generating insights");
     } finally {
@@ -524,6 +543,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={() => setMobileNavOpen(false)}
                 className={`flex h-7 w-full items-center justify-between rounded-xl px-2.5 text-[13px] font-medium transition-all duration-150 ${
                   isDashboard
@@ -602,6 +622,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           </p>
           <Link
             href="/channels"
+            prefetch={false}
             className="mt-1.5 flex h-7 w-full items-center justify-center rounded-xl bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-semibold text-white transition-all duration-150 in-data-[mode=light]:border-emerald-700/20 in-data-[mode=light]:bg-white/80 in-data-[mode=light]:text-emerald-900 in-data-[mode=light]:hover:bg-white"
           >
             Manage Channels
@@ -611,6 +632,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         <div className="space-y-0.5">
           <Link
             href="/settings"
+            prefetch={false}
             className="flex h-7 w-full items-center rounded-xl px-2.5 text-[13px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/80 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
           >
             <Settings className="mr-2.5 h-4 w-4 shrink-0" />
@@ -648,7 +670,8 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         alt=""
         fill
         sizes="100vw"
-        quality={75}
+        quality={60}
+        placeholder="blur"
         priority
         referrerPolicy="no-referrer"
         className="object-cover object-center"
@@ -691,7 +714,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
         {/* 2. Center Scrollable Workspace (renders first on mobile!) */}
         <main className="order-1 lg:order-2 lg:overflow-y-auto lg:pr-1 pb-4 space-y-5 lg:space-y-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Header Card */}
-          <Card className="backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none overflow-visible in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
+          <Card className="relative z-30 backdrop-blur-xl bg-white/10 border border-white/20 rounded-3xl p-5 sm:p-6 text-white ring-0 shadow-none overflow-visible in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground">
             <CardContent className="p-0 flex flex-col gap-3.5 2xl:flex-row 2xl:items-center 2xl:justify-between">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -730,7 +753,8 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     <button
                       key={r}
                       type="button"
-                      onClick={() => setRange(r)}
+                      aria-pressed={range === r}
+                      onClick={() => handleSelectRange(r)}
                       className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                         range === r
                           ? "bg-white/25 text-white in-data-[mode=light]:bg-white in-data-[mode=light]:text-foreground in-data-[mode=light]:shadow-xs"
@@ -772,7 +796,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                   </Button>
 
                   {notificationsOpen && (
-                    <div className="absolute left-0 sm:left-auto sm:right-0 top-12 z-30 w-72 sm:w-80 max-w-[calc(100vw-3rem)] backdrop-blur-2xl bg-slate-950/90 border border-white/20 rounded-2xl p-4 shadow-2xl in-data-[mode=light]:border-border in-data-[mode=light]:bg-popover in-data-[mode=light]:text-popover-foreground">
+                    <div className="absolute left-0 sm:left-auto sm:right-0 top-12 z-50 w-72 sm:w-80 max-w-[calc(100vw-3rem)] backdrop-blur-2xl bg-slate-950/90 border border-white/20 rounded-2xl p-4 shadow-2xl in-data-[mode=light]:border-border in-data-[mode=light]:bg-popover in-data-[mode=light]:text-popover-foreground">
                       <div className="flex items-center justify-between border-b border-white/10 pb-2 in-data-[mode=light]:border-border">
                         <span className="text-xs font-semibold tracking-wide text-white/80 in-data-[mode=light]:text-foreground">
                           Workspace Notifications
@@ -815,6 +839,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       )}
                       <Link
                         href="/notifications"
+                        prefetch={false}
                         className="mt-3 block text-center text-xs font-medium text-white/80 hover:text-white in-data-[mode=light]:text-primary in-data-[mode=light]:hover:underline"
                       >
                         View all notifications →
@@ -876,7 +901,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
             ].map((stat) => {
               const Icon = stat.icon;
               return (
-                <Link key={stat.title} href={stat.href} className="block group">
+                <Link key={stat.title} href={stat.href} prefetch={false} className="block group">
                   <Card className="backdrop-blur-xl bg-white/10 group-hover:bg-white/15 border border-white/20 group-hover:border-white/35 rounded-3xl p-4 xl:p-5 text-white ring-0 shadow-none transition-all duration-150 in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground in-data-[mode=light]:group-hover:border-black/20 in-data-[mode=light]:group-hover:bg-white/90">
                     <CardContent className="p-0 space-y-2">
                       <div className="flex items-center justify-between gap-2">
@@ -941,6 +966,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 </Button>
                 <Link
                   href="/priorities"
+                  prefetch={false}
                   className="inline-flex h-8 items-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3 text-xs font-medium text-white in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                 >
                   Open Queue →
@@ -958,6 +984,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                   <Link
                     key={item.id}
                     href={item.href}
+                    prefetch={false}
                     className="flex flex-col justify-between gap-2 rounded-2xl border border-white/15 bg-white/[0.06] p-3.5 transition-colors hover:border-white/30 hover:bg-white/10 in-data-[mode=light]:border-border in-data-[mode=light]:bg-card in-data-[mode=light]:hover:border-black/20 in-data-[mode=light]:hover:bg-accent"
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1032,6 +1059,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                 <Link
                   key={item.label}
                   href={item.href}
+                  prefetch={false}
                   className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.07] px-4 py-3 text-white transition-colors hover:border-white/30 hover:bg-white/[0.11] in-data-[mode=light]:border-black/10 in-data-[mode=light]:bg-white/75 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:border-black/20 in-data-[mode=light]:hover:bg-white/95"
                 >
                   <div className="min-w-0">
@@ -1057,6 +1085,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     </h2>
                     <Link
                       href="/contacts"
+                      prefetch={false}
                       className="text-xs font-medium text-white/70 hover:text-white whitespace-nowrap in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
                     >
                       View all →
@@ -1126,6 +1155,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                               ? `/inbox?c=${encodeURIComponent(contact.conversationId)}`
                               : `/inbox?contactId=${encodeURIComponent(contact.id)}`
                           }
+                          prefetch={false}
                           className="group flex min-w-0 flex-1 items-center gap-3"
                         >
                           <Avatar className="h-9 w-9 shrink-0 border border-white/20 after:hidden in-data-[mode=light]:border-black/10">
@@ -1170,6 +1200,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                                 ? `/inbox?c=${encodeURIComponent(contact.conversationId)}`
                                 : `/inbox?contactId=${encodeURIComponent(contact.id)}`
                             }
+                            prefetch={false}
                             aria-label={`Open inbox for ${contact.name}`}
                             className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                           >
@@ -1274,6 +1305,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     </p>
                     <Link
                       href="/pipelines"
+                      prefetch={false}
                       className="text-xs font-medium text-white/70 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
                     >
                       Open board →
@@ -1374,12 +1406,14 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <Link
                   href="/inbox"
+                  prefetch={false}
                   className="inline-flex h-10 items-center rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 px-4 text-sm font-semibold text-white transition-colors whitespace-nowrap in-data-[mode=light]:border-black/15 in-data-[mode=light]:bg-black/5 in-data-[mode=light]:text-foreground in-data-[mode=light]:hover:bg-black/10"
                 >
                   Open Inbox
                 </Link>
                 <Link
                   href="/broadcasts/new"
+                  prefetch={false}
                   className="inline-flex h-10 items-center rounded-xl border-0 bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 px-4 text-sm font-semibold text-white transition-opacity whitespace-nowrap"
                 >
                   <Radio className="mr-1.5 h-4 w-4" />
@@ -1418,6 +1452,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               </Button>
               <Link
                 href="/broadcasts/new"
+                prefetch={false}
                 className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/85 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
               >
                 <Radio className="mr-2.5 h-4 w-4 text-sky-400 shrink-0 in-data-[mode=light]:text-sky-600" />
@@ -1425,6 +1460,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               </Link>
               <Link
                 href="/leads"
+                prefetch={false}
                 className="flex h-8 xl:h-9 w-full items-center rounded-xl px-2.5 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors in-data-[mode=light]:text-foreground/85 in-data-[mode=light]:hover:bg-black/5 in-data-[mode=light]:hover:text-foreground"
               >
                 <Target className="mr-2.5 h-4 w-4 text-violet-400 shrink-0 in-data-[mode=light]:text-violet-600" />
@@ -1480,7 +1516,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       </div>
                     );
                     return item.href ? (
-                      <Link key={item.id} href={item.href} className="block">
+                      <Link key={item.id} href={item.href} prefetch={false} className="block">
                         {content}
                       </Link>
                     ) : (
@@ -1498,6 +1534,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
               </h2>
               <Link
                 href="/leads"
+                prefetch={false}
                 className="text-[11px] font-medium text-white/65 hover:text-white in-data-[mode=light]:text-muted-foreground in-data-[mode=light]:hover:text-foreground"
               >
                 All →
@@ -1515,6 +1552,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     <Link
                       key={sig.id}
                       href={sig.conversationId ? `/inbox?c=${sig.conversationId}` : "/leads"}
+                      prefetch={false}
                       className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 hover:bg-white/10 transition-colors in-data-[mode=light]:border-border in-data-[mode=light]:bg-card in-data-[mode=light]:hover:bg-accent"
                     >
                       <div className="min-w-0">

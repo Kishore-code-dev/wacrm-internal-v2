@@ -29,6 +29,7 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
+import { assertBroadcastQuota, QuotaExceededError } from '@/lib/saas/quotas';
 
 /** Thrown by createBroadcast on a caller-visible failure; route maps it. */
 export class BroadcastError extends Error {
@@ -191,6 +192,15 @@ export async function createBroadcast(
       'No recipients had a valid international phone number (leading + and country code, e.g. +14155550123)',
       400
     );
+  }
+
+  try {
+    await assertBroadcastQuota(accountId, deduped.length);
+  } catch (quotaErr) {
+    if (quotaErr instanceof QuotaExceededError) {
+      throw new BroadcastError(quotaErr.code, quotaErr.message, quotaErr.status);
+    }
+    throw quotaErr;
   }
 
   // Persist the broadcast + its recipients. The count columns

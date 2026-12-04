@@ -1,22 +1,89 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getSqlDialect, isSqlEnabled } from "@/lib/sql/config";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/token";
+
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/priorities",
+  "/inbox",
+  "/channels",
+  "/widget",
+  "/notifications",
+  "/contacts",
+  "/companies",
+  "/leads",
+  "/pipelines",
+  "/requirements",
+  "/recovery",
+  "/products",
+  "/after-sales",
+  "/tasks",
+  "/marketing",
+  "/broadcasts",
+  "/content-studio",
+  "/automations",
+  "/flows",
+  "/agents",
+  "/reports",
+  "/platform",
+  "/settings",
+  "/billing",
+];
+
+const AUTH_ROUTES = new Set(["/login", "/signup", "/forgot-password"]);
 
 export async function proxy(request: NextRequest) {
-  // Authentication removed for local testing mode.
-  // Redirect auth pages to dashboard so the app opens directly.
-  if (
-    request.nextUrl.pathname === "/login" ||
-    request.nextUrl.pathname === "/signup" ||
-    request.nextUrl.pathname === "/forgot-password"
-  ) {
+  const pathname = request.nextUrl.pathname;
+  const dialect = getSqlDialect();
+
+  if (!isSqlEnabled() || !dialect) {
+    // Local testing mode: redirect auth pages straight to dashboard.
+    if (AUTH_ROUTES.has(pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+
+    const res = NextResponse.next({ request });
+    const modeCookie = request.cookies.get("wacrm_mode")?.value;
+    if (modeCookie === "mysql" || modeCookie === "cloudsql") {
+      res.cookies.delete("wacrm_mode");
+    }
+    return res;
+  }
+
+  const browserMode = dialect === "postgres" ? "cloudsql" : "mysql";
+  const rawSession = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const isAuthenticated = Boolean(verifySessionToken(rawSession));
+
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
+  if (isProtected && !isAuthenticated) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
+    const redirectRes = NextResponse.redirect(url);
+    redirectRes.cookies.set("wacrm_mode", browserMode, { path: "/", sameSite: "lax" });
+    return redirectRes;
+  }
+
+  if (AUTH_ROUTES.has(pathname) && isAuthenticated && !request.nextUrl.searchParams.get("invite")) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";
-    return NextResponse.redirect(url);
+    const redirectRes = NextResponse.redirect(url);
+    redirectRes.cookies.set("wacrm_mode", browserMode, { path: "/", sameSite: "lax" });
+    return redirectRes;
   }
 
-  return NextResponse.next({ request });
+  const res = NextResponse.next({ request });
+  res.cookies.set("wacrm_mode", browserMode, { path: "/", sameSite: "lax" });
+  return res;
 }
 
 export const config = {
-  matcher: ["/login", "/signup", "/forgot-password"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
 };

@@ -4,12 +4,15 @@ import {
   createContext,
   useContext,
   useCallback,
+  useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import type { User } from "@supabase/supabase-js";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
+import { isCloudSqlBrowserMode, isSqlBrowserMode } from "@/lib/supabase/dummy-fetch";
 import {
   canEditSettings as canEditSettingsFor,
   canManageMembers as canManageMembersFor,
@@ -24,11 +27,6 @@ interface Profile {
   email: string;
   avatar_url: string | null;
   role: string | null;
-  /**
-   * Opted-in beta feature keys for this account. No current feature
-   * reads this — Flows was the last user and went to soft-GA in PR
-   * #134 — but the column survives for future beta gates.
-   */
   beta_features: string[];
   account_id: string | null;
   account_role: AccountRole | null;
@@ -37,101 +35,38 @@ interface Profile {
 interface AccountSummary {
   id: string;
   name: string;
-  /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
-   *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
 }
 
-/**
- * Whether we managed to establish what this user may do.
- *
- * `unlinked` and `error` are the states worth surfacing: every RLS
- * policy checks `is_account_member(account_id, …)` and every `useCan`
- * gate returns false without a role, so in both the app silently
- * becomes read-only — the whole UI renders, and nothing saves. That is
- * indistinguishable from a bug unless we say so (issue #471).
- */
 export type AccountStatus =
-  /** Profile row still in flight. */
   | "loading"
-  /** Account + role resolved; normal operation. */
   | "ready"
-  /** Signed in, but no profile row / no account / no role on it. */
   | "unlinked"
-  /** The profile lookup itself failed after retrying. */
   | "error";
 
 interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
-  /**
-   * Session-level loading. Flips to false as soon as we know whether
-   * a user is signed in, *without* waiting for the profile row. Use
-   * this for chrome (sidebar / header) that can render with just the
-   * user object.
-   */
   loading: boolean;
-  /**
-   * Profile-row loading. Stays true until `fetchProfile` settles
-   * (success, missing row, or error). Code that branches on
-   * `profile.beta_features` MUST gate on this — otherwise it sees the
-   * `{ loading: false, profile: null }` window during initial load
-   * and may take the "not opted in" branch incorrectly.
-   */
   profileLoading: boolean;
   signOut: () => Promise<void>;
-  /** Re-fetch the current user's profile row — call after a save from
-   *  the settings form so header/sidebar reflect the change without a
-   *  full page reload. */
   refreshProfile: () => Promise<void>;
-
-  // ----------------------------------------------------------
-  // Account-scoped context (added by the account-sharing series)
-  //
-  // All of these are nullable until `profileLoading` is false.
-  // After the profile resolves they're guaranteed to be set,
-  // because migration 017 made `account_id` / `account_role`
-  // NOT NULL on `profiles`.
-  // ----------------------------------------------------------
-
-  /**
-   * Outcome of resolving this user's account + role. Anything other
-   * than `ready` means writes will be rejected — render
-   * `<AccountAccessAlert />` (already mounted in the dashboard shell)
-   * rather than letting the user discover it one failed save at a time.
-   */
   accountStatus: AccountStatus;
-  /** Underlying message when `accountStatus` is 'error' / 'unlinked'. */
   accountStatusDetail: string | null;
-  /** Account id the current user belongs to. Null while loading. */
   accountId: string | null;
-  /** Role within that account. Null while loading. */
   accountRole: AccountRole | null;
-  /** Lightweight account meta — id + name + default_currency. Null while loading. */
   account: AccountSummary | null;
-  /** Account default deal currency. Falls back to DEFAULT_CURRENCY
-   *  while loading or when no account is resolved, so callers can use
-   *  it unconditionally. */
   defaultCurrency: string;
-  /** True if `accountRole === 'owner'`. */
   isOwner: boolean;
-  /** True if `accountRole === 'admin'` (does NOT include owner — use canManageMembers for "admin or above"). */
   isAdmin: boolean;
-  /** True if `accountRole === 'agent'`. */
   isAgent: boolean;
-  /** True if `accountRole === 'viewer'`. */
   isViewer: boolean;
-  /** True if the caller can manage members (admin+). */
   canManageMembers: boolean;
-  /** True if the caller can edit account-wide settings (admin+). */
   canEditSettings: boolean;
-  /** True if the caller can send messages and edit operational data (agent+). */
   canSendMessages: boolean;
-  /** True if the caller can approve campaigns and AI recommendations (admin+). */
   canApproveWorkflows: boolean;
-  /** True if the caller can access Platform Admin governance (admin+). */
   canAccessPlatformAdmin: boolean;
-  /** Local demo mode only: switch active persona role for testing RBAC. */
+  isLocalDemo: boolean;
   setDemoRole: (role: AccountRole) => void;
 }
 
@@ -184,6 +119,7 @@ function buildValueForRole(
     canSendMessages: canSendMessagesFor(role),
     canApproveWorkflows: canEditSettingsFor(role),
     canAccessPlatformAdmin: canEditSettingsFor(role),
+    isLocalDemo: true,
     setDemoRole,
   };
 }
@@ -207,7 +143,184 @@ function getServerDemoRole(): AccountRole {
   return 'owner';
 }
 
+function MysqlAuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [account, setAccount] = useState<AccountSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [accountStatus, setAccountStatus] = useState<AccountStatus>("loading");
+  const [accountStatusDetail, setAccountStatusDetail] = useState<string | null>(null);
+
+  const applySessionPayload = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/session', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        setUser(null);
+        setProfile(null);
+        setAccount(null);
+        setAccountStatus("error");
+        setAccountStatusDetail("Unable to load workspace session");
+        return;
+      }
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
+        profile?: Profile | null;
+        account?: AccountSummary | null;
+      };
+      if (!data.authenticated || !data.user) {
+        setUser(null);
+        setProfile(null);
+        setAccount(null);
+        setAccountStatus("unlinked");
+        setAccountStatusDetail(null);
+        return;
+      }
+      setUser(data.user as unknown as User);
+      setProfile(data.profile ?? null);
+      setAccount(data.account ?? null);
+      if (data.profile?.account_id && data.account?.id) {
+        setAccountStatus("ready");
+        setAccountStatusDetail(null);
+      } else {
+        setAccountStatus("unlinked");
+        setAccountStatusDetail("Profile is not linked to a workspace account");
+      }
+    } catch (err) {
+      setAccountStatus("error");
+      setAccountStatusDetail(err instanceof Error ? err.message : "Failed to load session");
+    } finally {
+      setLoading(false);
+      setProfileLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/session', {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setUser(null);
+          setProfile(null);
+          setAccount(null);
+          setAccountStatus("error");
+          setAccountStatusDetail("Unable to load workspace session");
+          return;
+        }
+        const data = (await res.json()) as {
+          authenticated?: boolean;
+          user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
+          profile?: Profile | null;
+          account?: AccountSummary | null;
+        };
+        if (cancelled) return;
+        if (!data.authenticated || !data.user) {
+          setUser(null);
+          setProfile(null);
+          setAccount(null);
+          setAccountStatus("unlinked");
+          setAccountStatusDetail(null);
+          return;
+        }
+        setUser(data.user as unknown as User);
+        setProfile(data.profile ?? null);
+        setAccount(data.account ?? null);
+        if (data.profile?.account_id && data.account?.id) {
+          setAccountStatus("ready");
+          setAccountStatusDetail(null);
+        } else {
+          setAccountStatus("unlinked");
+          setAccountStatusDetail("Profile is not linked to a workspace account");
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setAccountStatus("error");
+        setAccountStatusDetail(err instanceof Error ? err.message : "Failed to load session");
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+        setProfileLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (isCloudSqlBrowserMode()) {
+      try {
+        const [{ signOut: firebaseSignOut }, { auth }] = await Promise.all([
+          import("firebase/auth"),
+          import("@/lib/firebase"),
+        ]);
+        await firebaseSignOut(auth);
+      } catch {
+        // Proceed with server session clear
+      }
+    }
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+    window.location.href = '/login';
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    setProfileLoading(true);
+    await applySessionPayload();
+  }, [applySessionPayload]);
+
+  const accountRole = profile?.account_role ?? null;
+
+  const value = useMemo<AuthContextValue>(() => ({
+    user,
+    profile,
+    loading,
+    profileLoading,
+    signOut,
+    refreshProfile,
+    accountStatus,
+    accountStatusDetail,
+    accountId: account?.id ?? profile?.account_id ?? null,
+    accountRole,
+    account,
+    defaultCurrency: account?.default_currency || DEFAULT_CURRENCY,
+    isOwner: accountRole === 'owner',
+    isAdmin: accountRole === 'admin',
+    isAgent: accountRole === 'agent',
+    isViewer: accountRole === 'viewer',
+    canManageMembers: accountRole ? canManageMembersFor(accountRole) : false,
+    canEditSettings: accountRole ? canEditSettingsFor(accountRole) : false,
+    canSendMessages: accountRole ? canSendMessagesFor(accountRole) : false,
+    canApproveWorkflows: accountRole ? canEditSettingsFor(accountRole) : false,
+    canAccessPlatformAdmin: accountRole ? canEditSettingsFor(accountRole) : false,
+    isLocalDemo: false,
+    setDemoRole: () => {},
+  }), [
+    user,
+    profile,
+    loading,
+    profileLoading,
+    signOut,
+    refreshProfile,
+    accountStatus,
+    accountStatusDetail,
+    account,
+    accountRole,
+  ]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const sqlMode = isSqlBrowserMode();
   const demoRole = useSyncExternalStore(
     subscribeDemoRole,
     getClientDemoRole,
@@ -221,12 +334,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     demoRoleListeners.forEach((cb) => cb());
   }, []);
 
-  const value = useMemo(
+  const demoValue = useMemo(
     () => buildValueForRole(demoRole, setDemoRole, false),
     [demoRole, setDemoRole],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  if (sqlMode) {
+    return <MysqlAuthProvider>{children}</MysqlAuthProvider>;
+  }
+
+  return <AuthContext.Provider value={demoValue}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

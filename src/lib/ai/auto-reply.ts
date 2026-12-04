@@ -20,6 +20,7 @@ import {
   sanitizeOutboundReply,
 } from './moderation'
 import { loadSaasConversationContext } from './saas-context'
+import { assertAiTokenQuota, QuotaExceededError } from '@/lib/saas/quotas'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -70,6 +71,16 @@ export async function dispatchInboundToAiReply(
 
     const config = await loadAiConfig(db, accountId)
     if (!config || !config.autoReplyEnabled) return
+
+    try {
+      await assertAiTokenQuota(accountId)
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        console.warn(`[ai auto-reply] ${quotaErr.message}`)
+        return
+      }
+      throw quotaErr
+    }
 
     // Cost/budget guardrails (self-owned cost control)
     if (config.monthlyTokenBudget != null || config.monthlyRequestBudget != null) {

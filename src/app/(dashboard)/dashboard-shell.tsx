@@ -65,7 +65,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         alt=""
         fill
         sizes="100vw"
-        quality={75}
+        quality={60}
+        placeholder="blur"
         priority
         referrerPolicy="no-referrer"
         className="object-cover object-center"

@@ -9,6 +9,8 @@ import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID } from "@/lib/supabase/dummy-store";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
 import { getT } from "@/lib/i18n/translate";
 import { AiError } from "@/lib/ai/types";
+import { isSqlEnabled } from "@/lib/sql/config";
+import { getMysqlSession } from "@/lib/auth/session";
 
 const t = getT("LibErrors.auth");
 
@@ -117,6 +119,21 @@ async function getDevAccountContext(): Promise<AccountContext> {
 }
 
 export async function getCurrentAccount(): Promise<AccountContext> {
+  if (isSqlEnabled()) {
+    const session = await getMysqlSession();
+    if (!session) {
+      throw new UnauthorizedError();
+    }
+    const supabase = await createClient();
+    return {
+      supabase,
+      userId: session.userId,
+      accountId: session.accountId,
+      role: session.role,
+      account: { id: session.accountId, name: session.accountName },
+    };
+  }
+
   if (isDummySupabaseEnv()) {
     return getDevAccountContext();
   }

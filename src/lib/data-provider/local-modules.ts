@@ -1,16 +1,17 @@
 import { idbGet, idbSet } from './indexeddb';
-import { DUMMY_ACCOUNT_ID, DUMMY_USER_ID, getDummyState } from '../supabase/dummy-store';
+import { DUMMY_ACCOUNT_ID, DUMMY_SEED_VERSION, DUMMY_USER_ID, getDummyState, resetDummyState } from '../supabase/dummy-store';
 import {
   DEFAULT_WIDGET_CONFIG,
   buildWhatsAppHandoffUrl,
   generateContextualMarketingReply,
   normalizeWidgetConfig,
   type WidgetConfig,
-} from '../widget/config';
+} from '../widget/shared';
 import { classifyLeadIntent, type LeadClassification } from '../leads/intent-classifier';
 import { analyzeAndModerateText } from '../ai/moderation';
 
 const IDB_DUMMY_TABLES_KEY = 'wacrm:supabase_dummy_tables';
+const IDB_DUMMY_SEED_VERSION_KEY = 'wacrm:supabase_dummy_seed_version';
 const IDB_WIDGET_CONFIG_KEY = 'wacrm:widget_config';
 const IDB_COST_SETTINGS_KEY = 'wacrm:content_cost_settings';
 const IDB_QUICK_REPLIES_KEY = 'wacrm:quick_replies';
@@ -128,21 +129,34 @@ function makeId(prefix: string): string {
 }
 
 async function hydrateTables(): Promise<ReturnType<typeof getDummyState>['tables']> {
-  const state = getDummyState();
-  const saved = await idbGet<Record<string, unknown[]>>(IDB_DUMMY_TABLES_KEY);
-  if (saved && typeof saved === 'object') {
+  const [saved, savedVersion] = await Promise.all([
+    idbGet<Record<string, unknown[]>>(IDB_DUMMY_TABLES_KEY),
+    idbGet<number>(IDB_DUMMY_SEED_VERSION_KEY),
+  ]);
+  if (saved && typeof saved === 'object' && savedVersion === DUMMY_SEED_VERSION) {
+    const state = getDummyState();
     for (const [table, rows] of Object.entries(saved)) {
       if (Array.isArray(rows)) {
         state.tables[table] = rows as Record<string, unknown>[];
       }
     }
+    return state.tables;
   }
-  return state.tables;
+  if (savedVersion !== DUMMY_SEED_VERSION) {
+    resetDummyState();
+    const state = getDummyState();
+    await saveTables();
+    return state.tables;
+  }
+  return getDummyState().tables;
 }
 
 async function saveTables(): Promise<void> {
   const state = getDummyState();
-  await idbSet(IDB_DUMMY_TABLES_KEY, state.tables);
+  await Promise.all([
+    idbSet(IDB_DUMMY_TABLES_KEY, state.tables),
+    idbSet(IDB_DUMMY_SEED_VERSION_KEY, DUMMY_SEED_VERSION),
+  ]);
 }
 
 // ---------- Cross-Module Lead -> Deal Conversion ----------

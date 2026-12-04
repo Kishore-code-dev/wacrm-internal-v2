@@ -7,34 +7,52 @@ const BROADCAST_STATUS_KEYS = new Set(['draft', 'scheduled', 'sending', 'sent', 
 
 type DB = SupabaseClient
 
-export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> {
+export async function loadActivity(
+  db: DB,
+  limit = 20,
+  sinceIso?: string,
+): Promise<ActivityItem[]> {
+  let msgsQ = db
+    .from('messages')
+    .select('id, content_text, sender_type, created_at, conversation_id, conversations(contact_id, contacts(name, phone))')
+    .eq('sender_type', 'customer')
+    .order('created_at', { ascending: false })
+    .limit(40)
+  let contactsQ = db
+    .from('contacts')
+    .select('id, name, phone, created_at')
+    .order('created_at', { ascending: false })
+    .limit(10)
+  let dealsQ = db
+    .from('deals')
+    .select('id, title, updated_at, stage:pipeline_stages(name)')
+    .order('updated_at', { ascending: false })
+    .limit(10)
+  let broadcastsQ = db
+    .from('broadcasts')
+    .select('id, name, status, total_recipients, created_at')
+    .order('created_at', { ascending: false })
+    .limit(5)
+  let autoLogsQ = db
+    .from('automation_logs')
+    .select('id, trigger_event, status, created_at, automation:automations(name), contact:contacts(name, phone)')
+    .order('created_at', { ascending: false })
+    .limit(10)
+
+  if (sinceIso) {
+    msgsQ = msgsQ.gte('created_at', sinceIso)
+    contactsQ = contactsQ.gte('created_at', sinceIso)
+    dealsQ = dealsQ.gte('updated_at', sinceIso)
+    broadcastsQ = broadcastsQ.gte('created_at', sinceIso)
+    autoLogsQ = autoLogsQ.gte('created_at', sinceIso)
+  }
+
   const [msgs, contacts, deals, broadcasts, autoLogs] = await Promise.all([
-    db
-      .from('messages')
-      .select('id, content_text, sender_type, created_at, conversation_id, conversations(contact_id, contacts(name, phone))')
-      .eq('sender_type', 'customer')
-      .order('created_at', { ascending: false })
-      .limit(40),
-    db
-      .from('contacts')
-      .select('id, name, phone, created_at')
-      .order('created_at', { ascending: false })
-      .limit(10),
-    db
-      .from('deals')
-      .select('id, title, updated_at, stage:pipeline_stages(name)')
-      .order('updated_at', { ascending: false })
-      .limit(10),
-    db
-      .from('broadcasts')
-      .select('id, name, status, total_recipients, created_at')
-      .order('created_at', { ascending: false })
-      .limit(5),
-    db
-      .from('automation_logs')
-      .select('id, trigger_event, status, created_at, automation:automations(name), contact:contacts(name, phone)')
-      .order('created_at', { ascending: false })
-      .limit(10),
+    msgsQ,
+    contactsQ,
+    dealsQ,
+    broadcastsQ,
+    autoLogsQ,
   ])
 
   const items: ActivityItem[] = []

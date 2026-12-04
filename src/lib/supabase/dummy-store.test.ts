@@ -116,14 +116,47 @@ test("dashboard_overview RPC populates campaigns latestBroadcast and template co
   });
   assert.equal(overviewRes.status, 200);
   const overview = overviewRes.body as {
+    days: number;
+    unit: string;
+    kpis: { newConversations: number; broadcastDelivered: number };
     campaigns: {
       latestBroadcast: { name: string; delivered: number } | null;
       templatesApproved: number;
+      automationRuns: number;
     };
   };
+  assert.equal(overview.days, 7);
+  assert.equal(overview.unit, "day");
   assert.ok(overview.campaigns.latestBroadcast);
   assert.ok(overview.campaigns.latestBroadcast.name.length > 0);
   assert.ok(overview.campaigns.templatesApproved >= 2);
+
+  const dayRes = handleDummySupabaseRequest({
+    url: "https://dummy.supabase.co/rest/v1/rpc/dashboard_overview",
+    method: "POST",
+    body: { p_days: 1, p_tz: "UTC" },
+  }).body as typeof overview;
+  const halfMonthRes = handleDummySupabaseRequest({
+    url: "https://dummy.supabase.co/rest/v1/rpc/dashboard_overview",
+    method: "POST",
+    body: { p_days: 15, p_tz: "UTC" },
+  }).body as typeof overview;
+  const monthRes = handleDummySupabaseRequest({
+    url: "https://dummy.supabase.co/rest/v1/rpc/dashboard_overview",
+    method: "POST",
+    body: { p_days: 30, p_tz: "UTC" },
+  }).body as typeof overview;
+
+  assert.equal(dayRes.days, 1);
+  assert.equal(dayRes.unit, "hour");
+  assert.equal(halfMonthRes.days, 15);
+  assert.equal(monthRes.days, 30);
+  assert.ok(dayRes.campaigns.automationRuns < overview.campaigns.automationRuns);
+  assert.ok(overview.campaigns.automationRuns < halfMonthRes.campaigns.automationRuns);
+  assert.ok(halfMonthRes.campaigns.automationRuns < monthRes.campaigns.automationRuns);
+  assert.ok(dayRes.kpis.broadcastDelivered < overview.kpis.broadcastDelivered);
+  assert.ok(overview.kpis.broadcastDelivered < halfMonthRes.kpis.broadcastDelivered);
+  assert.ok(halfMonthRes.kpis.broadcastDelivered < monthRes.kpis.broadcastDelivered);
 });
 
 test("seeded message_templates include body_text and contact_custom_values include custom_field_id", () => {
@@ -258,4 +291,60 @@ test("HEAD count=exact returns content-range header and encrypt/decrypt works wi
 
   const cipher = encrypt("local-secret-token");
   assert.equal(decrypt(cipher), "local-secret-token");
+});
+
+test("ensureBrowserDummyHydrated discards stale pre-v2 IndexedDB tables and preserves v2 user state", async () => {
+  const { idbClearAll, idbGet, idbSet } = await import("@/lib/data-provider/indexeddb");
+  const {
+    ensureBrowserDummyHydrated,
+    isMutatingDummyRequest,
+    resetBrowserHydrationStateForTests,
+  } = await import("./client");
+  const { DUMMY_SEED_VERSION, getDummyState } = await import("./dummy-store");
+
+  assert.equal(
+    isMutatingDummyRequest("https://dummy.supabase.co/rest/v1/rpc/dashboard_overview", "POST"),
+    false,
+  );
+  assert.equal(
+    isMutatingDummyRequest("https://dummy.supabase.co/rest/v1/contacts", "POST"),
+    true,
+  );
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {};
+  try {
+    await idbClearAll();
+    resetBrowserHydrationStateForTests();
+
+    // Simulate stale IndexedDB snapshot from before DUMMY_SEED_VERSION=2
+    await idbSet("wacrm:supabase_dummy_tables", {
+      contacts: [{ id: "stale-only", name: "Old Seed", created_at: new Date().toISOString() }],
+    });
+
+    await ensureBrowserDummyHydrated();
+    const freshTables = getDummyState().tables;
+    assert.ok(freshTables.contacts.length >= 6, "stale pre-v2 cache should be replaced by fresh seed");
+    assert.equal(freshTables.contacts.some((c) => c.id === "stale-only"), false);
+    assert.equal(await idbGet<number>("wacrm:supabase_dummy_seed_version"), DUMMY_SEED_VERSION);
+
+    // Once seed version matches, valid persisted tables should be hydrated
+    resetBrowserHydrationStateForTests();
+    await idbSet("wacrm:supabase_dummy_tables", {
+      contacts: [{ id: "v2-custom", name: "User Contact", created_at: new Date().toISOString() }],
+    });
+    await idbSet("wacrm:supabase_dummy_seed_version", DUMMY_SEED_VERSION);
+    await ensureBrowserDummyHydrated();
+    assert.equal(getDummyState().tables.contacts.some((c) => c.id === "v2-custom"), true);
+
+    await idbClearAll();
+    resetDummyState();
+    resetBrowserHydrationStateForTests();
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
 });

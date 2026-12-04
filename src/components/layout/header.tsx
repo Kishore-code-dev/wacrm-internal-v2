@@ -80,9 +80,12 @@ export function Header({
   const t = useTranslations("Header");
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, accountRole, setDemoRole, signOut } = useAuth();
+  const { profile, accountRole, isLocalDemo, setDemoRole, signOut } = useAuth();
   const unreadNotifications = useUnreadNotifications();
   const titleKey = getPageTitleKey(pathname);
+  const pageTitle = pathname.startsWith("/billing")
+    ? "Billing & Plan"
+    : t(titleKey as string);
   const handleMenuClick = onToggleSidebar ?? onOpenSidebar;
 
   const initial =
@@ -104,7 +107,7 @@ export function Header({
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          {pageTitle}
         </h1>
       </div>
 
@@ -175,31 +178,35 @@ export function Header({
                 {profile?.email ?? ""} · Role: {accountRole ?? "owner"}
               </p>
             </div>
-            <DropdownMenuSeparator className="bg-border" />
-            <div className="px-2 py-1">
-              <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <Shield className="h-3 w-3" /> Role Preview (Local)
-              </p>
-              <div className="grid grid-cols-2 gap-1">
-                {ACCOUNT_ROLES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => {
-                      setDemoRole(r);
-                      router.refresh();
-                    }}
-                    className={`rounded-lg px-2 py-1 text-left text-[11px] font-medium capitalize transition-colors ${
-                      accountRole === r
-                        ? "border border-primary/40 bg-primary-soft text-primary"
-                        : "bg-muted/60 text-popover-foreground/80 hover:bg-muted"
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {isLocalDemo && (
+              <>
+                <DropdownMenuSeparator className="bg-border" />
+                <div className="px-2 py-1">
+                  <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Shield className="h-3 w-3" /> Role Preview (Local)
+                  </p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {ACCOUNT_ROLES.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => {
+                          setDemoRole(r);
+                          router.refresh();
+                        }}
+                        className={`rounded-lg px-2 py-1 text-left text-[11px] font-medium capitalize transition-colors ${
+                          accountRole === r
+                            ? "border border-primary/40 bg-primary-soft text-primary"
+                            : "bg-muted/60 text-popover-foreground/80 hover:bg-muted"
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
             <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem
               render={

@@ -15,6 +15,8 @@ export async function GET(request: Request) {
     const status = url.searchParams.get('status') || 'all';
     const matchType = url.searchParams.get('match_type') || 'all';
     const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+    const rawDays = Number(url.searchParams.get('days'));
+    const cutoffMs = Number.isFinite(rawDays) && rawDays > 0 ? Date.now() - rawDays * 86_400_000 : null;
 
     const db = supabaseAdmin();
     const { data, error } = await db
@@ -25,7 +27,13 @@ export async function GET(request: Request) {
 
     if (error) throw error;
 
-    let rows = (data ?? []) as RecoveryOpportunity[];
+    const allRows = ((data ?? []) as RecoveryOpportunity[]).filter((r) => {
+      if (cutoffMs === null) return true;
+      const ms = Date.parse(r.updated_at || r.created_at || '');
+      return Number.isFinite(ms) && ms >= cutoffMs;
+    });
+
+    let rows = allRows;
     // Re-attach live product availability counts for real-time accuracy
     rows = rows.map((opp) => {
       if (!opp.product) return opp;
@@ -49,7 +57,6 @@ export async function GET(request: Request) {
       });
     }
 
-    const allRows = (data ?? []) as RecoveryOpportunity[];
     const summary = {
       total: allRows.length,
       ready: allRows.filter((o) => o.status === 'ready_to_contact' || o.status === 'pending_verification').length,

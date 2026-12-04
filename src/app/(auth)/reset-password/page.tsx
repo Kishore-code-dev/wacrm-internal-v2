@@ -1,22 +1,8 @@
 "use client";
 
-// ============================================================
-// /reset-password — the form the password-reset email leads to.
-//
-// The emailed link lands on /auth/callback, which exchanges it for a
-// session and 303s here. So on arrival the visitor either has a
-// recovery session (show the form) or doesn't (the link was spent,
-// expired, or opened in a browser without the PKCE verifier cookie —
-// say so, with a way to request a new one). Bouncing to /login with
-// no explanation was the locked-out experience issue #592 describes.
-//
-// Not gated by the middleware on purpose: the "expired" state must be
-// reachable signed-out, and a signed-in visitor must not be redirected
-// away from the very page they need.
-// ============================================================
-
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -34,26 +20,35 @@ import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
 type Status = "checking" | "ready" | "expired" | "done";
 
 export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordInner />
+    </Suspense>
+  );
+}
+
+function ResetPasswordInner() {
   const t = useTranslations("ResetPasswordPage");
+  const searchParams = useSearchParams();
+  const resetToken = searchParams.get("token")?.trim() || null;
   const supabase = createClient();
 
-  const [status, setStatus] = useState<Status>("checking");
+  const [status, setStatus] = useState<Status>(resetToken ? "ready" : "checking");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (resetToken) return;
     let cancelled = false;
-    // The callback wrote the session cookies server-side; the browser
-    // client reads them here. No user → the link didn't yield a session.
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!cancelled) setStatus(user ? "ready" : "expired");
     });
     return () => {
       cancelled = true;
     };
-  }, [supabase]);
+  }, [supabase, resetToken]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,13 +58,29 @@ export default function ResetPasswordPage() {
       setError(t("passwordsMismatch"));
       return;
     }
-    // Same floor as /signup.
     if (password.length < 6) {
       setError(t("passwordTooShort"));
       return;
     }
 
     setSaving(true);
+    if (resetToken) {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: resetToken, password }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      setSaving(false);
+      if (!res.ok) {
+        setError(payload.error || "Could not reset password.");
+        return;
+      }
+      setStatus("done");
+      return;
+    }
+
     const { error } = await supabase.auth.updateUser({ password });
     setSaving(false);
 
@@ -145,11 +156,6 @@ export default function ResetPasswordPage() {
             <Button
               className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => {
-                // Full-page navigation, like /login: the middleware
-                // gating /dashboard must see the session cookies on a
-                // fresh top-level request, which a soft router.push
-                // can race (issue #365).
-                // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate full reload so the auth cookies reach the middleware
                 window.location.href = "/dashboard";
               }}
             >

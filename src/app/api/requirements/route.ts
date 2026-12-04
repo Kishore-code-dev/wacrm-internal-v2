@@ -17,6 +17,8 @@ export async function GET(request: Request) {
     const contactId = url.searchParams.get('contact_id')?.trim() ?? '';
     const companyId = url.searchParams.get('company_id')?.trim() ?? '';
     const q = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
+    const rawDays = Number(url.searchParams.get('days'));
+    const cutoffMs = Number.isFinite(rawDays) && rawDays > 0 ? Date.now() - rawDays * 86_400_000 : null;
 
     const db = supabaseAdmin();
     let query = db
@@ -32,6 +34,12 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     let rows = (data ?? []) as CustomerRequirement[];
+    if (cutoffMs !== null) {
+      rows = rows.filter((r) => {
+        const ms = Date.parse(r.updated_at || r.created_at || '');
+        return Number.isFinite(ms) && ms >= cutoffMs;
+      });
+    }
     if (status !== 'all') {
       rows = rows.filter((r) => r.status === status);
     }

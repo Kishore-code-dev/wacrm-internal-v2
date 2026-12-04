@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { assertBroadcastQuota, QuotaExceededError } from '@/lib/saas/quotas'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
@@ -123,6 +124,8 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+
+    await assertBroadcastQuota(accountId, recipients.length)
 
     const { data: config, error: configError } = await supabase
       .from('whatsapp_config')
@@ -256,6 +259,9 @@ export async function POST(request: Request) {
       results,
     })
   } catch (error) {
+    if (error instanceof QuotaExceededError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status })
+    }
     // requireRole throws Unauthorized/Forbidden; toErrorResponse maps
     // those to 401/403 and collapses anything else to a generic 500.
     console.error('Error in WhatsApp broadcast POST:', error)
