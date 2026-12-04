@@ -22,9 +22,16 @@ const MIN_PASSWORD = 8;
 
 export function PasswordForm() {
   const t = useTranslations('Settings.profile');
-  const { profile } = useAuth();
+  const { profile, user, refreshProfile } = useAuth();
   const supabase = createClient();
 
+  const meta = (user?.user_metadata ?? {}) as {
+    username?: string | null;
+    has_local_password?: boolean;
+  };
+  const hasLocalPassword = meta.has_local_password !== false;
+
+  const [username, setUsername] = useState(meta.username ?? '');
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -49,25 +56,36 @@ export function PasswordForm() {
     setSaving(true);
 
     try {
-      // Supabase doesn't expose a "verify password without issuing a
-      // session" API, so we re-authenticate with the provided current
-      // password. If it matches, the session refreshes silently; if it
-      // doesn't, we abort before calling updateUser.
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: profile.email,
-        password: current,
-      });
-      if (signInError) {
-        toast.error(t('currentPasswordIncorrect'));
-        return;
+      if (hasLocalPassword) {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: profile.email,
+          password: current,
+        });
+        if (signInError) {
+          toast.error(t('currentPasswordIncorrect'));
+          return;
+        }
       }
 
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: next,
+      const patchRes = await fetch('/api/auth/user', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: next,
+          ...(username.trim() ? { username: username.trim().toLowerCase() } : {}),
+        }),
       });
-      if (updateError) {
-        toast.error(t('passwordUpdateFailed', { message: updateError.message }));
-        return;
+      if (patchRes.ok) {
+        await refreshProfile();
+      } else {
+        const { error: updateError } = await supabase.auth.updateUser({
+          password: next,
+        });
+        if (updateError) {
+          toast.error(t('passwordUpdateFailed', { message: updateError.message }));
+          return;
+        }
       }
 
       setCurrent('');
@@ -87,29 +105,50 @@ export function PasswordForm() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-foreground">
           <KeyRound className="size-4 text-primary" />
-          {t('passwordTitle')}
+          {hasLocalPassword ? t('passwordTitle') : 'Set Username & Password'}
         </CardTitle>
         <CardDescription className="text-muted-foreground">
-          {t('passwordDesc', { min: MIN_PASSWORD })}
+          {hasLocalPassword
+            ? t('passwordDesc', { min: MIN_PASSWORD })
+            : `Add a username and password (${MIN_PASSWORD}+ characters) so you can also sign in without Google.`}
         </CardDescription>
       </CardHeader>
 
       <CardContent>
         <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="current-password" className="text-foreground">
-              {t('currentPassword')}
-            </Label>
-            <Input
-              id="current-password"
-              type="password"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-              autoComplete="current-password"
-              disabled={saving}
-              required
-            />
-          </div>
+          {!hasLocalPassword && (
+            <div className="space-y-2">
+              <Label htmlFor="local-username" className="text-foreground">
+                Username (optional)
+              </Label>
+              <Input
+                id="local-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="your_username"
+                autoComplete="username"
+                disabled={saving}
+              />
+            </div>
+          )}
+
+          {hasLocalPassword && (
+            <div className="space-y-2">
+              <Label htmlFor="current-password" className="text-foreground">
+                {t('currentPassword')}
+              </Label>
+              <Input
+                id="current-password"
+                type="password"
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+                autoComplete="current-password"
+                disabled={saving}
+                required
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -153,7 +192,7 @@ export function PasswordForm() {
           <div className="flex justify-end">
             <Button
               type="submit"
-              disabled={saving || !current || !next || !confirm}
+              disabled={saving || (hasLocalPassword && !current) || !next || !confirm}
             >
               {saving ? (
                 <>

@@ -9,7 +9,8 @@ import { getMysqlSession } from "@/lib/auth/session";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  if (isSqlEnabled()) {
+  const sqlEnabled = isSqlEnabled();
+  if (sqlEnabled) {
     const session = await getMysqlSession();
     if (!session) {
       redirect("/login");
@@ -20,7 +21,7 @@ export default async function HomePage() {
   const initialData = await loadWorkspaceDashboardData(supabase, 7, "UTC");
 
   return (
-    <AuthProvider>
+    <AuthProvider initialSqlMode={sqlEnabled}>
       <CRMDashboard initialData={initialData} />
     </AuthProvider>
   );

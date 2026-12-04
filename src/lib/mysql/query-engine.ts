@@ -105,9 +105,92 @@ function serializeWriteValue(
   return val;
 }
 
-function normalizeReadRow(table: string, raw: Record<string, unknown>): Record<string, unknown> {
+const CLIENT_REDACTED_FIELDS: Record<string, Record<string, 'mask' | 'null'>> = {
+  whatsapp_config: {
+    access_token: 'mask',
+    verify_token: 'mask',
+  },
+  channel_connections: {
+    access_token: 'mask',
+    access_token_encrypted: 'null',
+    verify_token_encrypted: 'null',
+    app_secret_encrypted: 'null',
+  },
+  ai_configs: {
+    api_key: 'null',
+    embeddings_api_key: 'null',
+    cheap_api_key: 'null',
+    fallback_api_key: 'null',
+  },
+  webhook_endpoints: {
+    secret: 'null',
+    secret_encrypted: 'null',
+  },
+  api_keys: {
+    key_hash: 'null',
+  },
+};
+
+const CLIENT_FORBIDDEN_WRITE_FIELDS: Record<string, ReadonlySet<string>> = {
+  whatsapp_config: new Set(['access_token', 'verify_token']),
+  channel_connections: new Set([
+    'access_token',
+    'access_token_encrypted',
+    'verify_token_encrypted',
+    'app_secret_encrypted',
+  ]),
+  ai_configs: new Set([
+    'api_key',
+    'embeddings_api_key',
+    'cheap_api_key',
+    'fallback_api_key',
+  ]),
+  webhook_endpoints: new Set(['secret', 'secret_encrypted']),
+  api_keys: new Set(['key_hash']),
+};
+
+function sanitizeReadRowForScope(
+  table: string,
+  row: Record<string, unknown>,
+  scope?: MysqlAuthScope,
+): Record<string, unknown> {
+  if (!scope || scope.kind !== 'user' || !scope.clientApi) {
+    return row;
+  }
+  const rules = CLIENT_REDACTED_FIELDS[table];
+  if (!rules) return row;
+  const out = { ...row };
+  for (const [col, mode] of Object.entries(rules)) {
+    if (!(col in out)) continue;
+    if (mode === 'mask') {
+      out[col] = out[col] ? '__configured__' : null;
+    } else {
+      out[col] = null;
+    }
+  }
+  return out;
+}
+
+function stripForbiddenClientWriteFields(
+  table: string,
+  obj: Record<string, unknown>,
+  scope: MysqlAuthScope,
+): void {
+  if (scope.kind !== 'user' || !scope.clientApi) return;
+  const blocked = CLIENT_FORBIDDEN_WRITE_FIELDS[table];
+  if (!blocked) return;
+  for (const col of blocked) {
+    delete obj[col];
+  }
+}
+
+function normalizeReadRow(
+  table: string,
+  raw: Record<string, unknown>,
+  scope?: MysqlAuthScope,
+): Record<string, unknown> {
   const meta = MYSQL_TABLE_SCHEMAS[table];
-  if (!meta) return { ...raw };
+  if (!meta) return sanitizeReadRowForScope(table, { ...raw }, scope);
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (v === null || v === undefined) {
@@ -132,7 +215,7 @@ function normalizeReadRow(table: string, raw: Record<string, unknown>): Record<s
       out[k] = v;
     }
   }
-  return out;
+  return sanitizeReadRowForScope(table, out, scope);
 }
 
 function normalizeWriteItem(table: string, item: Record<string, unknown>, nowIso: string): Record<string, unknown> {
@@ -459,18 +542,28 @@ async function fetchByIdsMap(
   table: string,
   ids: string[],
   idColumn = 'id',
+  scope?: MysqlAuthScope,
 ): Promise<Map<string, Record<string, unknown>>> {
   const map = new Map<string, Record<string, unknown>>();
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return map;
   const pool = getSqlPool();
   const placeholders = unique.map(() => '?').join(', ');
+  const whereParts = [`${quoteId(idColumn)} IN (${placeholders})`];
+  const params: unknown[] = [...unique];
+
+  const meta = MYSQL_TABLE_SCHEMAS[table];
+  if (scope && meta && scope.kind === 'user') {
+    const tenantSql = buildTenantClause(table, meta, scope, params);
+    if (tenantSql) whereParts.push(tenantSql);
+  }
+
   const [rows] = await pool.query<SqlRow>(
-    `SELECT * FROM ${quoteId(table)} WHERE ${quoteId(idColumn)} IN (${placeholders})`,
-    unique,
+    `SELECT * FROM ${quoteId(table)} WHERE ${whereParts.join(' AND ')}`,
+    params,
   );
   for (const r of rows) {
-    const norm = normalizeReadRow(table, r as Record<string, unknown>);
+    const norm = normalizeReadRow(table, r as Record<string, unknown>, scope);
     const k = norm[idColumn];
     if (k !== null && k !== undefined) map.set(String(k), norm);
   }
@@ -481,6 +574,7 @@ async function enrichMysqlRows(
   table: string,
   rows: Record<string, unknown>[],
   selectExpr: string,
+  scope?: MysqlAuthScope,
 ): Promise<Record<string, unknown>[]> {
   if (rows.length === 0) return rows;
   const pool = getSqlPool();
@@ -512,16 +606,21 @@ async function enrichMysqlRows(
   ) {
     const contactIds = cloned.map((r) => String(r.contact_id ?? '')).filter(Boolean);
     if (contactIds.length > 0) {
-      const contactMap = await fetchByIdsMap('contacts', contactIds);
+      const contactMap = await fetchByIdsMap('contacts', contactIds, 'id', scope);
+      const ownedContactIds = [...contactMap.keys()];
       const contactTagsByContact = new Map<string, { tags: Record<string, unknown>[]; links: Record<string, unknown>[] }>();
-      if (selectExpr.includes('contact_tags') || selectExpr.includes('tags')) {
-        const placeholders = [...new Set(contactIds)].map(() => '?').join(', ');
+      if ((selectExpr.includes('contact_tags') || selectExpr.includes('tags')) && ownedContactIds.length > 0) {
+        const placeholders = ownedContactIds.map(() => '?').join(', ');
+        const tagWhere = scope?.kind === 'user' ? ' AND c.account_id = ?' : '';
+        const tagParams: unknown[] = [...ownedContactIds];
+        if (scope?.kind === 'user') tagParams.push(scope.accountId);
         const [ctRows] = await pool.query<SqlRow>(
           `SELECT ct.*, t.id AS _tag_id, t.name AS _tag_name, t.color AS _tag_color, t.account_id AS _tag_account_id
            FROM contact_tags ct
+           JOIN contacts c ON c.id = ct.contact_id
            LEFT JOIN tags t ON t.id = ct.tag_id
-           WHERE ct.contact_id IN (${placeholders})`,
-          [...new Set(contactIds)],
+           WHERE ct.contact_id IN (${placeholders})${tagWhere}`,
+          tagParams,
         );
         for (const r of ctRows) {
           const cid = String(r.contact_id);
@@ -561,12 +660,16 @@ async function enrichMysqlRows(
     const contactIds = cloned.map((r) => String(r.id ?? '')).filter(Boolean);
     if (contactIds.length > 0) {
       const placeholders = contactIds.map(() => '?').join(', ');
+      const acctFilter = scope?.kind === 'user' ? ' AND c.account_id = ?' : '';
+      const params: unknown[] = [...contactIds];
+      if (scope?.kind === 'user') params.push(scope.accountId);
       const [ctRows] = await pool.query<SqlRow>(
         `SELECT ct.*, t.id AS _tag_id, t.name AS _tag_name, t.color AS _tag_color, t.account_id AS _tag_account_id
          FROM contact_tags ct
+         JOIN contacts c ON c.id = ct.contact_id
          LEFT JOIN tags t ON t.id = ct.tag_id
-         WHERE ct.contact_id IN (${placeholders})`,
-        contactIds,
+         WHERE ct.contact_id IN (${placeholders})${acctFilter}`,
+        params,
       );
       const map = new Map<string, { tags: Record<string, unknown>[]; links: Record<string, unknown>[] }>();
       for (const r of ctRows) {
@@ -591,9 +694,9 @@ async function enrichMysqlRows(
   if (selectExpr.includes('conversation') || table === 'lead_signals') {
     const convIds = cloned.map((r) => String(r.conversation_id ?? '')).filter(Boolean);
     if (convIds.length > 0) {
-      const convMap = await fetchByIdsMap('conversations', convIds);
+      const convMap = await fetchByIdsMap('conversations', convIds, 'id', scope);
       const nestedContactIds = [...convMap.values()].map((c) => String(c.contact_id ?? '')).filter(Boolean);
-      const nestedContacts = nestedContactIds.length > 0 ? await fetchByIdsMap('contacts', nestedContactIds) : new Map();
+      const nestedContacts = nestedContactIds.length > 0 ? await fetchByIdsMap('contacts', nestedContactIds, 'id', scope) : new Map();
       for (const r of cloned) {
         if (r.conversation_id) {
           const conv = convMap.get(String(r.conversation_id));
@@ -611,7 +714,7 @@ async function enrichMysqlRows(
 
   if (table === 'automation_logs' && selectExpr.includes('automation')) {
     const autoIds = cloned.map((r) => String(r.automation_id ?? '')).filter(Boolean);
-    const autoMap = await fetchByIdsMap('automations', autoIds);
+    const autoMap = await fetchByIdsMap('automations', autoIds, 'id', scope);
     for (const r of cloned) {
       if (r.automation_id && !r.automation) {
         const a = autoMap.get(String(r.automation_id));
@@ -623,7 +726,7 @@ async function enrichMysqlRows(
   if (table === 'deals') {
     if (selectExpr.includes('stage')) {
       const stageIds = cloned.map((r) => String(r.stage_id ?? '')).filter(Boolean);
-      const stageMap = await fetchByIdsMap('pipeline_stages', stageIds);
+      const stageMap = await fetchByIdsMap('pipeline_stages', stageIds, 'id', scope);
       for (const r of cloned) {
         if (r.stage_id && !r.stage) {
           const st = stageMap.get(String(r.stage_id));
@@ -633,7 +736,7 @@ async function enrichMysqlRows(
     }
     if (selectExpr.includes('assignee')) {
       const userIds = cloned.map((r) => String(r.assigned_to ?? '')).filter(Boolean);
-      const profMap = await fetchByIdsMap('profiles', userIds, 'user_id');
+      const profMap = await fetchByIdsMap('profiles', userIds, 'user_id', scope);
       for (const r of cloned) {
         if (r.assigned_to && !r.assignee) {
           const p = profMap.get(String(r.assigned_to));
@@ -645,7 +748,7 @@ async function enrichMysqlRows(
 
   if (table === 'leads' && selectExpr.includes('assignee')) {
     const userIds = cloned.map((r) => String(r.assigned_to ?? '')).filter(Boolean);
-    const profMap = await fetchByIdsMap('profiles', userIds, 'user_id');
+    const profMap = await fetchByIdsMap('profiles', userIds, 'user_id', scope);
     for (const r of cloned) {
       if (r.assigned_to && !r.assignee) {
         const p = profMap.get(String(r.assigned_to));
@@ -656,7 +759,7 @@ async function enrichMysqlRows(
 
   if (table === 'tasks' && selectExpr.includes('lead')) {
     const leadIds = cloned.map((r) => String(r.lead_id ?? '')).filter(Boolean);
-    const leadMap = await fetchByIdsMap('leads', leadIds);
+    const leadMap = await fetchByIdsMap('leads', leadIds, 'id', scope);
     for (const r of cloned) {
       if (r.lead_id && !r.lead) {
         const l = leadMap.get(String(r.lead_id));
@@ -667,7 +770,7 @@ async function enrichMysqlRows(
 
   if (table === 'contact_tags' && selectExpr.includes('tags')) {
     const tagIds = cloned.map((r) => String(r.tag_id ?? '')).filter(Boolean);
-    const tagMap = await fetchByIdsMap('tags', tagIds);
+    const tagMap = await fetchByIdsMap('tags', tagIds, 'id', scope);
     for (const r of cloned) {
       const t = r.tag_id ? tagMap.get(String(r.tag_id)) ?? null : null;
       r.tags = t;
@@ -679,15 +782,18 @@ async function enrichMysqlRows(
     const pIds = cloned.map((r) => String(r.id ?? '')).filter(Boolean);
     if (pIds.length > 0) {
       const placeholders = pIds.map(() => '?').join(', ');
+      const acctFilter = scope?.kind === 'user' ? ' AND EXISTS (SELECT 1 FROM pipelines _p WHERE _p.id = pipeline_stages.pipeline_id AND _p.account_id = ?)' : '';
+      const params: unknown[] = [...pIds];
+      if (scope?.kind === 'user') params.push(scope.accountId);
       const [stageRows] = await pool.query<SqlRow>(
-        `SELECT * FROM pipeline_stages WHERE pipeline_id IN (${placeholders}) ORDER BY position ASC`,
-        pIds,
+        `SELECT * FROM pipeline_stages WHERE pipeline_id IN (${placeholders})${acctFilter} ORDER BY position ASC`,
+        params,
       );
       const byPipe = new Map<string, Record<string, unknown>[]>();
       for (const s of stageRows) {
         const pid = String(s.pipeline_id);
         if (!byPipe.has(pid)) byPipe.set(pid, []);
-        byPipe.get(pid)!.push(normalizeReadRow('pipeline_stages', s as Record<string, unknown>));
+        byPipe.get(pid)!.push(normalizeReadRow('pipeline_stages', s as Record<string, unknown>, scope));
       }
       for (const r of cloned) {
         r.pipeline_stages = byPipe.get(String(r.id)) ?? [];
@@ -699,14 +805,14 @@ async function enrichMysqlRows(
     const compIds = cloned.map((r) => String(r.company_id ?? '')).filter(Boolean);
     const prodIds = cloned.map((r) => String(r.product_id ?? '')).filter(Boolean);
     const [compMap, prodMap] = await Promise.all([
-      fetchByIdsMap('companies', compIds),
-      fetchByIdsMap('products', prodIds),
+      fetchByIdsMap('companies', compIds, 'id', scope),
+      fetchByIdsMap('products', prodIds, 'id', scope),
     ]);
     const reqIds =
       table === 'recovery_opportunities'
         ? cloned.map((r) => String(r.requirement_id ?? '')).filter(Boolean)
         : [];
-    const reqMap = reqIds.length > 0 ? await fetchByIdsMap('customer_requirements', reqIds) : new Map();
+    const reqMap = reqIds.length > 0 ? await fetchByIdsMap('customer_requirements', reqIds, 'id', scope) : new Map();
 
     for (const r of cloned) {
       if (r.company_id && !r.company) {
@@ -941,8 +1047,10 @@ export async function handleMysqlSupabaseRequest(
         params,
       );
 
-      const normalized = rawRows.map((r) => normalizeReadRow(tableName, r as Record<string, unknown>));
-      const enriched = await enrichMysqlRows(tableName, normalized, selectExpr);
+      const normalized = rawRows.map((r) =>
+        normalizeReadRow(tableName, r as Record<string, unknown>, scope),
+      );
+      const enriched = await enrichMysqlRows(tableName, normalized, selectExpr, scope);
 
       if (wantsCount || rangeHeader) {
         const countVal = totalCount ?? enriched.length;
@@ -974,14 +1082,19 @@ export async function handleMysqlSupabaseRequest(
 
       for (const rawItem of incoming) {
         const item = normalizeWriteItem(tableName, rawItem, nowIso);
+        stripForbiddenClientWriteFields(tableName, item, scope);
         if (scope.kind === 'user') {
           if (meta.tenantScope.kind === 'account') {
             item[meta.tenantScope.column] = scope.accountId;
           }
           if (tableName === 'profiles') {
+            item.user_id = scope.userId;
             delete item.account_id;
             delete item.account_role;
             delete item.role;
+          }
+          if (tableName === 'member_presence') {
+            item.user_id = scope.userId;
           }
         }
 
@@ -1022,7 +1135,7 @@ export async function handleMysqlSupabaseRequest(
               [targetId],
             );
             if (reloaded[0]) {
-              const norm = normalizeReadRow(tableName, reloaded[0] as Record<string, unknown>);
+              const norm = normalizeReadRow(tableName, reloaded[0] as Record<string, unknown>, scope);
               if (tableName === 'broadcast_recipients' && norm.broadcast_id) {
                 affectedBroadcastIds.add(String(norm.broadcast_id));
               }
@@ -1065,7 +1178,7 @@ export async function handleMysqlSupabaseRequest(
               [insertObj.id],
             );
             if (reloaded[0]) {
-              const norm = normalizeReadRow(tableName, reloaded[0] as Record<string, unknown>);
+              const norm = normalizeReadRow(tableName, reloaded[0] as Record<string, unknown>, scope);
               if (tableName === 'broadcast_recipients' && norm.broadcast_id) {
                 affectedBroadcastIds.add(String(norm.broadcast_id));
               }
@@ -1079,7 +1192,7 @@ export async function handleMysqlSupabaseRequest(
         await syncMysqlBroadcastCounts(affectedBroadcastIds);
       }
 
-      const enriched = await enrichMysqlRows(tableName, savedRows, selectExpr);
+      const enriched = await enrichMysqlRows(tableName, savedRows, selectExpr, scope);
       return {
         status: 201,
         headers: { 'content-type': 'application/json' },
@@ -1092,14 +1205,18 @@ export async function handleMysqlSupabaseRequest(
       const rawPatch =
         parsedBody && typeof parsedBody === 'object' ? (parsedBody as Record<string, unknown>) : {};
       const patchObj = normalizeWriteItem(tableName, rawPatch, nowIso);
+      stripForbiddenClientWriteFields(tableName, patchObj, scope);
       if (scope.kind === 'user' && tableName === 'profiles') {
         delete patchObj.account_id;
         delete patchObj.account_role;
         delete patchObj.role;
+        delete patchObj.user_id;
         // Users can only update their own profile via client
-        if (!parsedUrl.searchParams.has('user_id')) {
-          parsedUrl.searchParams.set('user_id', `eq.${scope.userId}`);
-        }
+        parsedUrl.searchParams.set('user_id', `eq.${scope.userId}`);
+      }
+      if (scope.kind === 'user' && tableName === 'member_presence') {
+        delete patchObj.user_id;
+        parsedUrl.searchParams.set('user_id', `eq.${scope.userId}`);
       }
       if (meta.columns.includes('updated_at')) {
         patchObj.updated_at = nowIso;
@@ -1159,8 +1276,9 @@ export async function handleMysqlSupabaseRequest(
         );
         updatedRows = await enrichMysqlRows(
           tableName,
-          reloaded.map((r) => normalizeReadRow(tableName, r as Record<string, unknown>)),
+          reloaded.map((r) => normalizeReadRow(tableName, r as Record<string, unknown>, scope)),
           selectExpr,
+          scope,
         );
       }
 
@@ -1172,6 +1290,9 @@ export async function handleMysqlSupabaseRequest(
     }
 
     if (method === 'DELETE') {
+      if (scope.kind === 'user' && (tableName === 'profiles' || tableName === 'member_presence')) {
+        parsedUrl.searchParams.set('user_id', `eq.${scope.userId}`);
+      }
       const { whereSql, params: whereParams } = buildWhereFromSearchParams(
         tableName,
         meta,
@@ -1201,7 +1322,9 @@ export async function handleMysqlSupabaseRequest(
         );
       }
 
-      const norm = toDelete.map((r) => normalizeReadRow(tableName, r as Record<string, unknown>));
+      const norm = toDelete.map((r) =>
+        normalizeReadRow(tableName, r as Record<string, unknown>, scope),
+      );
       return {
         status: 200,
         headers: { 'content-type': 'application/json' },

@@ -48,7 +48,7 @@ function meta(
 
 export const MYSQL_TABLE_SCHEMAS: Record<string, TableSchemaMeta> = {
   auth_users: meta(
-    ['id', 'email', 'password_hash', 'full_name', 'email_verified', 'token_version', 'created_at', 'updated_at'],
+    ['id', 'username', 'email', 'password_hash', 'full_name', 'email_verified', 'token_version', 'created_at', 'updated_at'],
     {
       bool: ['email_verified'],
       date: ['created_at', 'updated_at'],
@@ -674,6 +674,7 @@ export const MYSQL_TABLE_SCHEMAS: Record<string, TableSchemaMeta> = {
     {
       date: ['trial_ends_at', 'created_at', 'updated_at'],
       tenantScope: { kind: 'id' },
+      clientWritable: false,
       adminOnlyWrite: true,
     },
   ),
@@ -789,6 +790,7 @@ export const MYSQL_TABLE_SCHEMAS: Record<string, TableSchemaMeta> = {
 export const MYSQL_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS auth_users (
     id VARCHAR(191) PRIMARY KEY,
+    username VARCHAR(64) NULL,
     email VARCHAR(255) NOT NULL,
     password_hash TEXT NOT NULL,
     full_name VARCHAR(255) NULL,
@@ -796,7 +798,8 @@ export const MYSQL_SCHEMA_STATEMENTS: readonly string[] = [
     token_version INT NOT NULL DEFAULT 1,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    UNIQUE KEY uq_auth_users_email (email)
+    UNIQUE KEY uq_auth_users_email (email),
+    UNIQUE KEY uq_auth_users_username (username)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
   `CREATE TABLE IF NOT EXISTS auth_password_resets (

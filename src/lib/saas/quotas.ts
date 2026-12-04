@@ -17,6 +17,30 @@ export class QuotaExceededError extends Error {
   }
 }
 
+export class TenantSuspendedError extends Error {
+  readonly status = 403 as const;
+  readonly code = 'tenant_suspended' as const;
+
+  constructor(message = 'This company workspace has been suspended by the platform administrator.') {
+    super(message);
+    this.name = 'TenantSuspendedError';
+  }
+}
+
+export async function assertTenantNotSuspended(accountId: string): Promise<void> {
+  if (!isSqlEnabled() || !accountId) return;
+  await ensureSqlSchema();
+  const pool = getSqlPool();
+  const [rows] = await pool.query<SqlRow>(
+    `SELECT status FROM platform_tenants WHERE account_id = ? OR id = ? LIMIT 1`,
+    [accountId, accountId],
+  );
+  const status = String(rows[0]?.status ?? '').toLowerCase();
+  if (status === 'suspended') {
+    throw new TenantSuspendedError();
+  }
+}
+
 export interface WorkspaceQuotaSnapshot {
   planId: PlanId;
   subscriptionStatus: string;

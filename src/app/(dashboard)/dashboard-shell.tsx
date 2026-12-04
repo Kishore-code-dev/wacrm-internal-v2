@@ -97,9 +97,15 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export function DashboardShell({
+  children,
+  sqlMode,
+}: {
+  children: React.ReactNode;
+  sqlMode?: boolean;
+}) {
   return (
-    <AuthProvider>
+    <AuthProvider initialSqlMode={sqlMode}>
       <DashboardShellInner>{children}</DashboardShellInner>
     </AuthProvider>
   );

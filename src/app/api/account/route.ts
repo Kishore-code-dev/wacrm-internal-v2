@@ -24,6 +24,8 @@ import {
   RATE_LIMITS,
 } from "@/lib/rate-limit";
 import { getT } from "@/lib/i18n/translate";
+import { verifySameOriginMutation } from "@/lib/security/origin";
+import { assertTenantNotSuspended } from "@/lib/saas/quotas";
 
 const t = getT("Api");
 
@@ -43,7 +45,12 @@ const MAX_NAME_LEN = 80;
 
 export async function PATCH(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+    }
     const ctx = await requireRole("admin");
+    await assertTenantNotSuspended(ctx.accountId);
 
     // Per-user limit on admin-class mutations. Bounds accidental
     // abuse (script run in a loop) and a compromised admin session

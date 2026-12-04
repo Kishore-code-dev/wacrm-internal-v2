@@ -56,6 +56,14 @@ export async function saveMysqlMedia(args: {
   const nowDt = sqlDatetime();
 
   if (args.upsert) {
+    const [existing] = await pool.query<SqlRow>(
+      `SELECT id, account_id FROM stored_media WHERE bucket = ? AND path = ? LIMIT 1`,
+      [cleanBucket, cleanPath],
+    );
+    if (existing.length > 0 && String(existing[0].account_id) !== args.accountId) {
+      throw new Error('Forbidden: storage path belongs to another workspace');
+    }
+
     if (dialect === 'postgres') {
       await pool.query(
         `INSERT INTO stored_media (id, account_id, bucket, path, mime_type, data, size_bytes, created_at)
@@ -63,17 +71,21 @@ export async function saveMysqlMedia(args: {
          ON CONFLICT (bucket, path) DO UPDATE SET
            mime_type = EXCLUDED.mime_type,
            data = EXCLUDED.data,
-           size_bytes = EXCLUDED.size_bytes`,
+           size_bytes = EXCLUDED.size_bytes
+         WHERE stored_media.account_id = EXCLUDED.account_id`,
         [id, args.accountId, cleanBucket, cleanPath, mimeType, args.bytes, args.bytes.byteLength, nowDt],
+      );
+    } else if (existing.length > 0) {
+      await pool.query(
+        `UPDATE stored_media
+         SET mime_type = ?, data = ?, size_bytes = ?
+         WHERE bucket = ? AND path = ? AND account_id = ?`,
+        [mimeType, args.bytes, args.bytes.byteLength, cleanBucket, cleanPath, args.accountId],
       );
     } else {
       await pool.query(
         `INSERT INTO stored_media (id, account_id, bucket, path, mime_type, data, size_bytes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           mime_type = VALUES(mime_type),
-           data = VALUES(data),
-           size_bytes = VALUES(size_bytes)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, args.accountId, cleanBucket, cleanPath, mimeType, args.bytes, args.bytes.byteLength, nowDt],
       );
     }

@@ -1,4 +1,7 @@
 import { NextResponse } from 'next/server';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '@/db/index';
+import { authUsers } from '@/db/schema';
 import { adminAuth } from '@/lib/firebase-admin';
 import { getSqlDialect, getSqlPool, isSqlEnabled } from '@/lib/sql/driver';
 import {
@@ -14,7 +17,15 @@ export async function POST(request: Request) {
       const session = await getMysqlSession(request);
       if (session) {
         if (getSqlDialect() === 'postgres') {
-          await adminAuth.revokeRefreshTokens(session.userId);
+          await db
+            .update(authUsers)
+            .set({
+              token_version: sql`${authUsers.token_version} + 1`,
+              updated_at: new Date(),
+            })
+            .where(eq(authUsers.id, session.userId))
+            .catch(() => {});
+          await adminAuth.revokeRefreshTokens(session.userId).catch(() => {});
         } else {
           const pool = getSqlPool();
           await pool.query(

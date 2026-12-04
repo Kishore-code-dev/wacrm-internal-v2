@@ -14,6 +14,8 @@ import { generateReply } from '@/lib/ai/generate';
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import { retrieveKnowledge } from '@/lib/ai/knowledge';
 import { AiError, type ChatMessage } from '@/lib/ai/types';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
+import { assertTenantNotSuspended, TenantSuspendedError } from '@/lib/saas/quotas';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -95,6 +97,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(`widget:${ip}`, { limit: 30, windowMs: 60_000 });
+    if (!ipLimit.success) {
+      return rateLimitResponse(ipLimit);
+    }
+
     const body = await request.json().catch(() => null);
     const message = typeof body?.message === 'string' ? body.message.trim() : '';
     if (!message) {
@@ -140,6 +148,7 @@ export async function POST(request: Request) {
     }
 
     const { accountId, userId } = tenant;
+    await assertTenantNotSuspended(accountId);
     const db = supabaseAdmin();
     const config = await loadWidgetConfig(accountId);
     const nowIso = new Date().toISOString();
@@ -421,6 +430,12 @@ export async function POST(request: Request) {
       { headers: CORS_HEADERS },
     );
   } catch (err) {
+    if (err instanceof TenantSuspendedError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: 403, headers: CORS_HEADERS },
+      );
+    }
     if (err instanceof AiError) {
       console.error('[widget/message] AiError:', err.code, err.message);
       return NextResponse.json(

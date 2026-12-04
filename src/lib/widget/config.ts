@@ -60,7 +60,7 @@ export async function resolveWidgetTenant(args: {
       .from('channel_connections')
       .select('account_id, user_id, config')
       .eq('channel', 'whatsapp')
-      .limit(50);
+      .limit(500);
 
     const match = (connRows ?? []).find((row) => {
       const w = (row.config as Record<string, unknown> | null)?.widget as
@@ -78,22 +78,24 @@ export async function resolveWidgetTenant(args: {
         userId: String(match.user_id),
       };
     }
+
+    const { data: acctByWidgetKey } = await db
+      .from('accounts')
+      .select('id, owner_user_id')
+      .eq('widget_key', args.widgetKey)
+      .maybeSingle();
+
+    if (acctByWidgetKey) {
+      return {
+        accountId: String(acctByWidgetKey.id),
+        userId: String(acctByWidgetKey.owner_user_id),
+      };
+    }
     return null;
   }
 
   if (args.sessionAccountId && args.sessionUserId) {
     return { accountId: args.sessionAccountId, userId: args.sessionUserId };
-  }
-
-  if (args.accountId) {
-    const { data: acct } = await db
-      .from('accounts')
-      .select('id, owner_user_id')
-      .eq('id', args.accountId)
-      .maybeSingle();
-    if (acct) {
-      return { accountId: String(acct.id), userId: String(acct.owner_user_id) };
-    }
   }
 
   return null;

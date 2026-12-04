@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSqlDialect, isSqlEnabled } from "@/lib/sql/config";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/token";
+import { isCsrfExemptApiPath, verifySameOriginMutation } from "@/lib/security/origin";
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
@@ -34,6 +35,17 @@ const AUTH_ROUTES = new Set(["/login", "/signup", "/forgot-password"]);
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  if (pathname.startsWith("/api/")) {
+    if (!isCsrfExemptApiPath(pathname)) {
+      const originCheck = verifySameOriginMutation(request);
+      if (!originCheck.ok) {
+        return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+      }
+    }
+    return NextResponse.next({ request });
+  }
+
   const dialect = getSqlDialect();
 
   if (!isSqlEnabled() || !dialect) {
@@ -61,12 +73,19 @@ export async function proxy(request: NextRequest) {
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 
+  const isHttps =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https" ||
+    request.nextUrl.protocol === "https:";
+  const modeCookieOpts = isHttps
+    ? { path: "/", sameSite: "none" as const, secure: true, partitioned: true }
+    : { path: "/", sameSite: "lax" as const };
+
   if (isProtected && !isAuthenticated) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = `?next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
     const redirectRes = NextResponse.redirect(url);
-    redirectRes.cookies.set("wacrm_mode", browserMode, { path: "/", sameSite: "lax" });
+    redirectRes.cookies.set("wacrm_mode", browserMode, modeCookieOpts);
     return redirectRes;
   }
 
@@ -75,15 +94,15 @@ export async function proxy(request: NextRequest) {
     url.pathname = "/dashboard";
     url.search = "";
     const redirectRes = NextResponse.redirect(url);
-    redirectRes.cookies.set("wacrm_mode", browserMode, { path: "/", sameSite: "lax" });
+    redirectRes.cookies.set("wacrm_mode", browserMode, modeCookieOpts);
     return redirectRes;
   }
 
   const res = NextResponse.next({ request });
-  res.cookies.set("wacrm_mode", browserMode, { path: "/", sameSite: "lax" });
+  res.cookies.set("wacrm_mode", browserMode, modeCookieOpts);
   return res;
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

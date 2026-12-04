@@ -2,23 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { MessageSquare, CheckCircle, ArrowLeft } from "lucide-react";
+import { ArrowLeft, CheckCircle, Mail, MessageSquare } from "lucide-react";
 
 export default function ForgotPasswordPage() {
-  const t = useTranslations("ForgotPasswordPage");
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -29,12 +17,7 @@ export default function ForgotPasswordPage() {
     setError(null);
     setLoading(true);
 
-    // The emailed link returns to /auth/callback, which exchanges it
-    // for a recovery session and forwards to /reset-password (issue
-    // #592). Supabase must allow this origin under Authentication →
-    // URL Configuration → Redirect URLs, or it silently falls back to
-    // its Site URL; see docs/auth-emails.md.
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(identifier.trim(), {
       redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/reset-password")}`,
     });
 
@@ -50,92 +33,83 @@ export default function ForgotPasswordPage() {
 
   if (success) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-md border-border bg-card">
-          <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-              <CheckCircle className="h-6 w-6 text-primary" />
-            </div>
-            <CardTitle className="text-xl text-foreground">
-              {t("checkEmailTitle")}
-            </CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t.rich("checkEmailDesc", {
-                email,
-                strong: (chunks) => (
-                  <span className="text-foreground">{chunks}</span>
-                ),
-              })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/login">
-              <Button
-                variant="outline"
-                className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {t("backToSignIn")}
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
+      <div className="wacrm-auth-root flex min-h-screen items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-[24px] bg-white p-8 text-center shadow-[0_30px_70px_-24px_rgba(14,107,66,0.35),0_0_0_1px_rgba(14,107,66,0.06)]">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-[#e1f8e9] text-[#1fa463]">
+            <CheckCircle className="h-6 w-6" />
+          </div>
+          <h1 className="mb-2 text-2xl font-extrabold text-[#14231c]">Check your email</h1>
+          <p className="mb-6 text-sm text-[#66756d]">
+            If an account matches <strong className="text-[#14231c]">{identifier}</strong>, password reset instructions have been sent.
+          </p>
+          <Link
+            href="/login"
+            className="inline-flex h-11 w-full items-center justify-center rounded-[12px] border border-[#e1e9e4] bg-white text-sm font-semibold text-[#14231c] hover:bg-[#f4f8f6]"
+          >
+            Back to sign in
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md border-border bg-card">
-        <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <MessageSquare className="h-6 w-6 text-primary" />
+    <div className="wacrm-auth-root flex min-h-screen items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-[24px] bg-white p-8 shadow-[0_30px_70px_-24px_rgba(14,107,66,0.35),0_0_0_1px_rgba(14,107,66,0.06)]">
+        <div className="mb-6 text-center">
+          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#e1f8e9] text-[#1fa463]">
+            <MessageSquare className="h-6 w-6" />
           </div>
-          <CardTitle className="text-xl text-foreground">{t("title")}</CardTitle>
-          <CardDescription className="text-muted-foreground">
-            {t("desc")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleReset} className="flex flex-col gap-4">
-            {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
+          <h1 className="mb-1 text-2xl font-extrabold tracking-[-0.02em] text-[#14231c]">
+            Reset password
+          </h1>
+          <p className="text-sm text-[#66756d]">
+            Enter your account email or username to receive reset instructions.
+          </p>
+        </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email" className="text-muted-foreground">
-                {t("emailLabel")}
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder={t("emailPlaceholder")}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+        <form onSubmit={handleReset} className="space-y-4">
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-[#c8372d]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="identifier" className="mb-1.5 block text-[13px] font-semibold text-[#14231c]">
+              Email or username
+            </label>
+            <div className="group relative">
+              <Mail className="pointer-events-none absolute left-[14px] top-[15px] h-[18px] w-[18px] text-[#92a099] transition-colors group-focus-within:text-[#1fa463]" />
+              <input
+                id="identifier"
+                type="text"
+                placeholder="you@company.com or username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="h-12 w-full rounded-[12px] border-[1.5px] border-[#e1e9e4] bg-white pl-[42px] pr-3 text-[14.5px] font-medium text-[#14231c] placeholder:font-normal placeholder:text-[#a3afa9] transition-all hover:border-[#c8d6ce] focus-visible:border-[#1fa463] focus-visible:shadow-[0_0_0_4px_rgba(31,164,99,0.15)] focus-visible:outline-none"
               />
             </div>
+          </div>
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {loading ? t("sending") : t("sendLink")}
-            </Button>
-          </form>
-
-          <Link
-            href="/login"
-            className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex h-12 w-full cursor-pointer items-center justify-center rounded-[12px] border-0 bg-[linear-gradient(135deg,#17a05f,#0e7a4a)] text-[15px] font-bold text-white shadow-[0_14px_26px_-12px_rgba(14,122,74,0.8)] transition-all hover:-translate-y-0.5 disabled:opacity-60"
           >
-            <ArrowLeft className="h-4 w-4" />
-            {t("backToSignIn")}
-          </Link>
-        </CardContent>
-      </Card>
+            {loading ? "Sending…" : "Send reset link"}
+          </button>
+        </form>
+
+        <Link
+          href="/login"
+          className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-[#0e6b42] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to sign in
+        </Link>
+      </div>
     </div>
   );
 }

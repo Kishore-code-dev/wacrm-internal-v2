@@ -11,6 +11,7 @@ import { getT } from "@/lib/i18n/translate";
 import { AiError } from "@/lib/ai/types";
 import { isSqlEnabled } from "@/lib/sql/config";
 import { getMysqlSession } from "@/lib/auth/session";
+import { QuotaExceededError, TenantSuspendedError } from "@/lib/saas/quotas";
 
 const t = getT("LibErrors.auth");
 
@@ -33,6 +34,12 @@ export class ForbiddenError extends Error {
 export function toErrorResponse(err: unknown): NextResponseType {
   if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
+  }
+  if (err instanceof TenantSuspendedError) {
+    return NextResponse.json({ error: err.message, code: err.code }, { status: 403 });
+  }
+  if (err instanceof QuotaExceededError) {
+    return NextResponse.json({ error: err.message, code: err.code }, { status: 402 });
   }
   if (err instanceof AiError) {
     return NextResponse.json(

@@ -15,6 +15,8 @@ import { hasGeminiEnvKey } from '@/lib/ai/gemini'
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { parseBlockedTerms } from '@/lib/ai/moderation'
 import { getT } from '@/lib/i18n/translate'
+import { verifySameOriginMutation } from '@/lib/security/origin'
+import { assertTenantNotSuspended } from '@/lib/saas/quotas'
 
 const t = getT('Api')
 
@@ -102,7 +104,12 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request)
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 })
+    }
     const { supabase, accountId, userId } = await requireRole('admin')
+    await assertTenantNotSuspended(accountId)
 
     const limit = checkRateLimit(`ai-config:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
@@ -415,8 +422,12 @@ export async function POST(request: Request) {
  * Removes the account's AI config (turns everything off and forgets the
  * key). Also used to recover from a corrupted encrypted key.
  */
-export async function DELETE() {
+export async function DELETE(request?: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request)
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 })
+    }
     const { supabase, accountId } = await requireRole('admin')
     const { error } = await supabase
       .from('ai_configs')

@@ -382,13 +382,14 @@ function createMysqlBrowserClient(): SupabaseClient {
   client.auth.signUp = (async (credentials: {
     email?: string;
     password?: string;
-    options?: { data?: { full_name?: string; workspace_name?: string } };
+    options?: { data?: { full_name?: string; workspace_name?: string; username?: string } };
   }) => {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        username: credentials.options?.data?.username,
         email: credentials.email,
         password: credentials.password,
         fullName: credentials.options?.data?.full_name,

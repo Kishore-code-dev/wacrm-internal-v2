@@ -67,6 +67,9 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  images: {
+    qualities: [60, 75],
+  },
   turbopack: {
     resolveAlias: {
       "@app-messages": `./messages/${APP_LOCALE}.json`,

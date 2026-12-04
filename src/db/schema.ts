@@ -30,6 +30,7 @@ export const authUsers = pgTable(
   'auth_users',
   {
     id: text('id').primaryKey(),
+    username: text('username'),
     email: text('email').notNull(),
     password_hash: text('password_hash').notNull(),
     full_name: text('full_name'),
@@ -38,7 +39,10 @@ export const authUsers = pgTable(
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('uq_auth_users_email').on(t.email)],
+  (t) => [
+    uniqueIndex('uq_auth_users_email').on(t.email),
+    uniqueIndex('uq_auth_users_username').on(t.username),
+  ],
 );
 
 export const authPasswordResets = pgTable(

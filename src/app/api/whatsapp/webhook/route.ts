@@ -1,6 +1,8 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { dummySupabaseFetch, isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
+import { isSqlEnabled } from '@/lib/sql/config'
+import { attachMysqlStorageAdapter, createMysqlServerFetch } from '@/lib/mysql/fetch'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
@@ -46,6 +48,15 @@ export const maxDuration = 60
 let _adminClient: any = null
 function supabaseAdmin() {
   if (!_adminClient) {
+    if (isSqlEnabled()) {
+      const client = createClient('https://mysql.local', 'mysql-service-role-key', {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { fetch: createMysqlServerFetch({ kind: 'admin' }) },
+      })
+      attachMysqlStorageAdapter(client, { kind: 'admin' })
+      _adminClient = client
+      return _adminClient
+    }
     _adminClient = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://dummy.supabase.co',
       process.env.SUPABASE_SERVICE_ROLE_KEY || 'dummy-service-role-key-for-local-testing',

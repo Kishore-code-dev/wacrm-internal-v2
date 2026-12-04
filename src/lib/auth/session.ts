@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/index';
-import { accounts, profiles, saasSubscriptions, users } from '@/db/schema';
+import { accounts, authUsers, profiles, saasSubscriptions, users } from '@/db/schema';
 import { adminAuth } from '@/lib/firebase-admin';
 import {
   ensureSqlSchema,
@@ -12,6 +12,7 @@ import {
   sqlDatetime,
 } from '@/lib/sql/driver';
 import { isAccountRole, type AccountRole } from './roles';
+import { isPlatformSuperAdmin } from './super-admin';
 import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
@@ -42,12 +43,15 @@ export {
 
 export interface MysqlSessionContext {
   userId: string;
+  username?: string | null;
+  hasLocalPassword?: boolean;
   email: string;
   fullName: string | null;
   accountId: string;
   accountName: string;
   defaultCurrency: string;
   role: AccountRole;
+  isSuperAdmin: boolean;
   profile: {
     id: string;
     user_id: string;
@@ -134,6 +138,9 @@ export async function getMysqlSession(request?: Request): Promise<MysqlSessionCo
     const rows = await db
       .select({
         userId: users.uid,
+        username: authUsers.username,
+        authPasswordHash: authUsers.password_hash,
+        authTokenVersion: authUsers.token_version,
         userEmail: users.email,
         userFullName: users.fullName,
         profileId: profiles.id,
@@ -151,6 +158,7 @@ export async function getMysqlSession(request?: Request): Promise<MysqlSessionCo
         cancelAtPeriodEnd: saasSubscriptions.cancel_at_period_end,
       })
       .from(users)
+      .leftJoin(authUsers, eq(authUsers.id, users.uid))
       .leftJoin(profiles, eq(profiles.user_id, users.uid))
       .leftJoin(accounts, eq(accounts.id, profiles.account_id))
       .leftJoin(saasSubscriptions, eq(saasSubscriptions.account_id, profiles.account_id))
@@ -159,20 +167,31 @@ export async function getMysqlSession(request?: Request): Promise<MysqlSessionCo
 
     if (rows.length === 0) return null;
     const r = rows[0];
+    if (
+      tokenVersionExpected !== null &&
+      r.authTokenVersion != null &&
+      Number(r.authTokenVersion) !== tokenVersionExpected
+    ) {
+      return null;
+    }
     if (!r.accountId || !r.profileId) return null;
 
     const role: AccountRole = isAccountRole(r.accountRole) ? r.accountRole : 'owner';
     const fullName = r.profileFullName ?? r.userFullName ?? null;
     const betaFeatures = parseBetaFeatures(r.betaFeatures);
+    const isSuperAdmin = await isPlatformSuperAdmin({ userId: r.userId, email: r.userEmail });
 
     return {
       userId: r.userId,
+      username: r.username ?? null,
+      hasLocalPassword: Boolean(r.authPasswordHash),
       email: r.userEmail,
       fullName,
       accountId: r.accountId,
       accountName: r.accountName ?? 'Workspace',
       defaultCurrency: r.defaultCurrency ?? 'USD',
       role,
+      isSuperAdmin,
       profile: {
         id: r.profileId,
         user_id: r.userId,
@@ -222,15 +241,20 @@ export async function getMysqlSession(request?: Request): Promise<MysqlSessionCo
 
   const role: AccountRole = isAccountRole(r.account_role) ? r.account_role : 'owner';
   const betaFeatures = parseBetaFeatures(r.beta_features);
+  const userEmail = String(r.user_email);
+  const uid = String(r.user_id);
+  const isSuperAdmin = await isPlatformSuperAdmin({ userId: uid, email: userEmail });
 
   return {
-    userId: String(r.user_id),
-    email: String(r.user_email),
+    userId: uid,
+    hasLocalPassword: true,
+    email: userEmail,
     fullName: (r.profile_full_name ?? r.user_full_name ?? null) as string | null,
     accountId: String(r.account_id),
     accountName: String(r.account_name ?? 'Workspace'),
     defaultCurrency: String(r.default_currency ?? 'USD'),
     role,
+    isSuperAdmin,
     profile: {
       id: String(r.profile_id),
       user_id: String(r.user_id),

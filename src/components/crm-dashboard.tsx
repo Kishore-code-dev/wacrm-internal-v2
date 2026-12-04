@@ -249,6 +249,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
     }
   );
   const [generatingInsights, setGeneratingInsights] = useState(false);
+  const [seedingSample, setSeedingSample] = useState(false);
   const initialRangeRef = useRef<OverviewRange>(initialData?.range ?? 7);
   const hasInitialDataRef = useRef(Boolean(initialData));
   const prioritiesReqSeqRef = useRef(0);
@@ -442,6 +443,35 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
     if (error) throw new Error(error.message);
     toast.success(`${input.name} added to workspace contacts`);
     await loadWorkspaceData(range);
+  }
+
+  async function handleSeedSampleData() {
+    setSeedingSample(true);
+    try {
+      const res = await fetch("/api/workspace/seed-sample", {
+        method: "POST",
+        credentials: "include",
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        seeded?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(payload.error || "Could not load sample data.");
+        return;
+      }
+      toast.success(
+        payload.seeded
+          ? "Loaded sample contacts, inbox chats, deals, and tasks."
+          : payload.message || "Workspace already has CRM data.",
+      );
+      await loadWorkspaceData(range);
+    } catch {
+      toast.error("Could not load sample data.");
+    } finally {
+      setSeedingSample(false);
+    }
   }
 
   async function handleSendMessage(input: {
@@ -847,6 +877,22 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     </div>
                   )}
                 </div>
+
+                {contacts.length === 0 && totalDealsCount === 0 && (
+                  <Button
+                    type="button"
+                    disabled={seedingSample}
+                    onClick={() => void handleSeedSampleData()}
+                    className="h-10 rounded-xl border border-emerald-400/35 bg-emerald-500/20 px-3.5 text-sm font-medium text-emerald-100 hover:bg-emerald-500/30 whitespace-nowrap shrink-0 in-data-[mode=light]:border-emerald-600/30 in-data-[mode=light]:bg-emerald-50 in-data-[mode=light]:text-emerald-800 in-data-[mode=light]:hover:bg-emerald-100"
+                  >
+                    {seedingSample ? (
+                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="mr-1.5 h-4 w-4" />
+                    )}
+                    Load Sample Data
+                  </Button>
+                )}
 
                 <Button
                   type="button"

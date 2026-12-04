@@ -31,6 +31,8 @@ import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { resolveVerifyTokenForSave } from '@/lib/whatsapp/verify-token'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { verifySameOriginMutation } from '@/lib/security/origin'
+import { assertTenantNotSuspended } from '@/lib/saas/quotas'
 
 const t = getT('Api')
 
@@ -262,7 +264,12 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request)
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 })
+    }
     const { supabase, accountId, userId } = await requireRole('admin')
+    await assertTenantNotSuspended(accountId)
 
     const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
     if (!limit.success) return rateLimitResponse(limit)
@@ -588,8 +595,12 @@ export async function POST(request: Request) {
  * Used by the "Reset Configuration" button to recover from a corrupted
  * encrypted token (mismatched ENCRYPTION_KEY across environments).
  */
-export async function DELETE() {
+export async function DELETE(request?: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request)
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 })
+    }
     const { supabase, accountId } = await requireRole('admin')
 
     const { error: deleteError } = await supabase

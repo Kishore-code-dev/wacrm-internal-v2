@@ -13,7 +13,7 @@ import { provisionMysqlWorkspaceForUser } from '@/lib/auth/session';
 
 export type MysqlAuthScope =
   | { kind: 'admin' }
-  | { kind: 'user'; userId: string; accountId: string; role: AccountRole }
+  | { kind: 'user'; userId: string; accountId: string; role: AccountRole; clientApi?: boolean }
   | { kind: 'public' };
 
 export class MysqlRpcError extends Error {
@@ -114,6 +114,9 @@ export async function executeMysqlRpc(
     }
 
     case 'claim_ai_reply_slot': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot claim AI reply slots', '42501', 403);
+      }
       const conversationId = String(params.conversation_id ?? '');
       const maxReplies = Math.max(0, Number(params.max_replies ?? 5));
       if (!conversationId) return false;
@@ -131,10 +134,16 @@ export async function executeMysqlRpc(
     }
 
     case 'bump_conversation_on_inbound': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot modify conversations', '42501', 403);
+      }
       const conversationId = String(params.p_conversation_id ?? '');
       const lastText = String(params.p_last_message_text ?? '');
       if (!conversationId) return null;
       const nowDt = toMysqlDt();
+      const acctFilter = scope.kind === 'user' ? ' AND account_id = ?' : '';
+      const args: unknown[] = [lastText, nowDt, nowDt, nowDt, nowDt, conversationId];
+      if (scope.kind === 'user') args.push(scope.accountId);
       await pool.query(
         `UPDATE conversations
          SET unread_count = unread_count + 1,
@@ -143,13 +152,16 @@ export async function executeMysqlRpc(
              last_inbound_at = ?,
              first_inbound_at = COALESCE(first_inbound_at, ?),
              updated_at = ?
-         WHERE id = ?`,
-        [lastText, nowDt, nowDt, nowDt, nowDt, conversationId],
+         WHERE id = ?${acctFilter}`,
+        args,
       );
       return null;
     }
 
     case 'increment_automation_execution_count': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot execute automations', '42501', 403);
+      }
       const automationId = String(params.p_automation_id ?? '');
       if (!automationId) return null;
       const nowDt = toMysqlDt();
@@ -170,6 +182,9 @@ export async function executeMysqlRpc(
     }
 
     case 'increment_flow_execution_count': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot execute flows', '42501', 403);
+      }
       const flowId = String(params.p_flow_id ?? '');
       if (!flowId) return null;
       const nowDt = toMysqlDt();
@@ -188,6 +203,9 @@ export async function executeMysqlRpc(
     }
 
     case 'acquire_broadcast_delivery_lease': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot deliver broadcasts', '42501', 403);
+      }
       const broadcastId = String(params.p_broadcast_id ?? '');
       if (!broadcastId) return null;
       const now = new Date();
@@ -208,6 +226,9 @@ export async function executeMysqlRpc(
     }
 
     case 'renew_broadcast_delivery_lease': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot deliver broadcasts', '42501', 403);
+      }
       const broadcastId = String(params.p_broadcast_id ?? '');
       const heldRaw = typeof params.p_held === 'string' ? params.p_held : '';
       if (!broadcastId) return null;
@@ -248,6 +269,9 @@ export async function executeMysqlRpc(
     }
 
     case 'create_broadcast_with_recipients': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot create broadcasts', '42501', 403);
+      }
       const accountId = resolveAccountForRpc(scope, params.p_account_id);
       if (!accountId) throw new MysqlRpcError('Account context required', '42501', 401);
       const userId =
@@ -266,6 +290,18 @@ export async function executeMysqlRpc(
       const totalRecipients = Number(params.p_total_recipients ?? contactIds.length);
       const nowDt = toMysqlDt();
       const broadcastId = crypto.randomUUID();
+
+      if (contactIds.length > 0) {
+        const placeholders = contactIds.map(() => '?').join(', ');
+        const [ownedContacts] = await pool.query<SqlRow>(
+          `SELECT id FROM contacts WHERE account_id = ? AND id IN (${placeholders})`,
+          [accountId, ...contactIds],
+        );
+        const ownedSet = new Set(ownedContacts.map((r) => String(r.id)));
+        if (contactIds.some((cid) => !ownedSet.has(cid))) {
+          throw new MysqlRpcError('Broadcast includes contacts outside your workspace', '42501', 403);
+        }
+      }
 
       const conn = await pool.getConnection();
       try {
@@ -308,6 +344,9 @@ export async function executeMysqlRpc(
     }
 
     case 'replace_flow_graph': {
+      if (scope.kind === 'user' && scope.role === 'viewer') {
+        throw new MysqlRpcError('Viewers cannot edit flows', '42501', 403);
+      }
       const flowId = String(params.p_flow_id ?? '');
       if (!flowId) throw new MysqlRpcError('p_flow_id required', '22023', 400);
       const flowPatch =
@@ -348,8 +387,8 @@ export async function executeMysqlRpc(
             }
           }
         }
-        await conn.query(`UPDATE flows SET ${setParts.join(', ')} WHERE id = ?`, [...setVals, flowId]);
-        await conn.query(`DELETE FROM flow_nodes WHERE flow_id = ?`, [flowId]);
+        await conn.query(`UPDATE flows SET ${setParts.join(', ')} WHERE id = ? AND account_id = ?`, [...setVals, flowId, flowAccountId]);
+        await conn.query(`DELETE FROM flow_nodes WHERE flow_id = ? AND account_id = ?`, [flowId, flowAccountId]);
 
         for (const rawNode of nodesInput) {
           if (!rawNode || typeof rawNode !== 'object') continue;
@@ -425,6 +464,9 @@ export async function executeMysqlRpc(
     }
 
     case 'record_webhook_failure': {
+      if (scope.kind !== 'admin') {
+        throw new MysqlRpcError('Webhook failure recording is restricted to internal workers', '42501', 403);
+      }
       const endpointId = String(params.endpoint_id ?? '');
       const maxFailures = Math.max(1, Number(params.max_failures ?? 10));
       if (!endpointId) return null;

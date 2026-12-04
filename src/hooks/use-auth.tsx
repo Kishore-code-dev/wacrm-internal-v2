@@ -66,6 +66,7 @@ interface AuthContextValue {
   canSendMessages: boolean;
   canApproveWorkflows: boolean;
   canAccessPlatformAdmin: boolean;
+  isSuperAdmin: boolean;
   isLocalDemo: boolean;
   setDemoRole: (role: AccountRole) => void;
 }
@@ -119,6 +120,7 @@ function buildValueForRole(
     canSendMessages: canSendMessagesFor(role),
     canApproveWorkflows: canEditSettingsFor(role),
     canAccessPlatformAdmin: canEditSettingsFor(role),
+    isSuperAdmin: canEditSettingsFor(role),
     isLocalDemo: true,
     setDemoRole,
   };
@@ -151,6 +153,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
   const [profileLoading, setProfileLoading] = useState(true);
   const [accountStatus, setAccountStatus] = useState<AccountStatus>("loading");
   const [accountStatusDetail, setAccountStatusDetail] = useState<string | null>(null);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   const applySessionPayload = useCallback(async () => {
     try {
@@ -162,12 +165,14 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setProfile(null);
         setAccount(null);
+        setIsSuperAdmin(false);
         setAccountStatus("error");
         setAccountStatusDetail("Unable to load workspace session");
         return;
       }
       const data = (await res.json()) as {
         authenticated?: boolean;
+        isSuperAdmin?: boolean;
         user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
         profile?: Profile | null;
         account?: AccountSummary | null;
@@ -176,6 +181,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setProfile(null);
         setAccount(null);
+        setIsSuperAdmin(false);
         setAccountStatus("unlinked");
         setAccountStatusDetail(null);
         return;
@@ -183,6 +189,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
       setUser(data.user as unknown as User);
       setProfile(data.profile ?? null);
       setAccount(data.account ?? null);
+      setIsSuperAdmin(Boolean(data.isSuperAdmin));
       if (data.profile?.account_id && data.account?.id) {
         setAccountStatus("ready");
         setAccountStatusDetail(null);
@@ -191,6 +198,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
         setAccountStatusDetail("Profile is not linked to a workspace account");
       }
     } catch (err) {
+      setIsSuperAdmin(false);
       setAccountStatus("error");
       setAccountStatusDetail(err instanceof Error ? err.message : "Failed to load session");
     } finally {
@@ -211,12 +219,14 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
           setProfile(null);
           setAccount(null);
+          setIsSuperAdmin(false);
           setAccountStatus("error");
           setAccountStatusDetail("Unable to load workspace session");
           return;
         }
         const data = (await res.json()) as {
           authenticated?: boolean;
+          isSuperAdmin?: boolean;
           user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
           profile?: Profile | null;
           account?: AccountSummary | null;
@@ -226,6 +236,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
           setProfile(null);
           setAccount(null);
+          setIsSuperAdmin(false);
           setAccountStatus("unlinked");
           setAccountStatusDetail(null);
           return;
@@ -233,6 +244,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
         setUser(data.user as unknown as User);
         setProfile(data.profile ?? null);
         setAccount(data.account ?? null);
+        setIsSuperAdmin(Boolean(data.isSuperAdmin));
         if (data.profile?.account_id && data.account?.id) {
           setAccountStatus("ready");
           setAccountStatusDetail(null);
@@ -243,6 +255,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((err) => {
         if (cancelled) return;
+        setIsSuperAdmin(false);
         setAccountStatus("error");
         setAccountStatusDetail(err instanceof Error ? err.message : "Failed to load session");
       })
@@ -301,6 +314,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
     canSendMessages: accountRole ? canSendMessagesFor(accountRole) : false,
     canApproveWorkflows: accountRole ? canEditSettingsFor(accountRole) : false,
     canAccessPlatformAdmin: accountRole ? canEditSettingsFor(accountRole) : false,
+    isSuperAdmin,
     isLocalDemo: false,
     setDemoRole: () => {},
   }), [
@@ -314,13 +328,28 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
     accountStatusDetail,
     account,
     accountRole,
+    isSuperAdmin,
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const sqlMode = isSqlBrowserMode();
+const subscribeNoop = () => () => {};
+const getServerSqlMode = () => false;
+
+export function AuthProvider({
+  children,
+  initialSqlMode,
+}: {
+  children: ReactNode;
+  initialSqlMode?: boolean;
+}) {
+  const detectedSqlMode = useSyncExternalStore(
+    subscribeNoop,
+    isSqlBrowserMode,
+    getServerSqlMode,
+  );
+  const sqlMode = initialSqlMode ?? detectedSqlMode;
   const demoRole = useSyncExternalStore(
     subscribeDemoRole,
     getClientDemoRole,

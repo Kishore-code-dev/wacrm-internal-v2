@@ -6,6 +6,12 @@ import { createClient } from "@/lib/supabase/client";
 import { isDummySupabaseEnv } from "@/lib/supabase/dummy-fetch";
 import { useAuth } from "@/hooks/use-auth";
 import { HEARTBEAT_MS, IDLE_AFTER_MS, type StoredPresence } from "@/lib/presence";
+import {
+  PRESENCE_INITIAL_DELAY_MS,
+  isTransientPresenceError,
+  nextPresenceBackoffMs,
+  shouldSendPresenceBeat,
+} from "@/lib/presence-heartbeat";
 
 /**
  * PresenceHeartbeat — headless. Mount ONCE per signed-in dashboard tab
@@ -37,7 +43,12 @@ export function PresenceHeartbeat() {
 
     const supabase = createClient();
     let cancelled = false;
+    let inFlight = false;
     let lastBeatAt = 0;
+    let lastStatus: StoredPresence | null = null;
+    let backoffUntil = 0;
+    let consecutiveFailures = 0;
+    let loggedPersistentFailure = false;
     lastActivityRef.current = Date.now();
 
     const markActive = () => {
@@ -51,20 +62,58 @@ export function PresenceHeartbeat() {
     };
 
     const beat = async () => {
-      if (cancelled) return;
-      // Coalesce bursts: a tab refocus fires visibilitychange AND focus
-      // together, so skip a beat within 1s of the last to avoid two RPCs
-      // in the same frame. The 30s interval is never affected.
-      const t = Date.now();
-      if (t - lastBeatAt < 1_000) return;
-      lastBeatAt = t;
-      const { error } = await supabase.rpc("touch_presence", {
-        p_status: currentStatus(),
-      });
-      if (error && !cancelled) {
-        // Non-fatal: presence is best-effort. Log once per failure so a
-        // misconfigured RPC is visible without spamming.
-        console.error("[PresenceHeartbeat] touch_presence failed:", error.message);
+      if (cancelled || inFlight) return;
+      const now = Date.now();
+      const nextStatus = currentStatus();
+      if (
+        !shouldSendPresenceBeat({
+          now,
+          lastBeatAt,
+          lastStatus,
+          nextStatus,
+          backoffUntil,
+        })
+      ) {
+        return;
+      }
+
+      inFlight = true;
+      lastBeatAt = now;
+      try {
+        const { error } = await supabase.rpc("touch_presence", {
+          p_status: nextStatus,
+        });
+        if (cancelled) return;
+
+        if (!error) {
+          lastStatus = nextStatus;
+          consecutiveFailures = 0;
+          backoffUntil = 0;
+          return;
+        }
+
+        consecutiveFailures += 1;
+        backoffUntil = Date.now() + nextPresenceBackoffMs(consecutiveFailures);
+
+        if (isTransientPresenceError(error.message)) {
+          return;
+        }
+
+        if (!loggedPersistentFailure) {
+          loggedPersistentFailure = true;
+          console.warn("[PresenceHeartbeat] touch_presence skipped:", error.message);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        consecutiveFailures += 1;
+        backoffUntil = Date.now() + nextPresenceBackoffMs(consecutiveFailures);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!isTransientPresenceError(msg) && !loggedPersistentFailure) {
+          loggedPersistentFailure = true;
+          console.warn("[PresenceHeartbeat] touch_presence skipped:", msg);
+        }
+      } finally {
+        inFlight = false;
       }
     };
 
@@ -79,9 +128,6 @@ export function PresenceHeartbeat() {
       document.addEventListener(e, markActive, { passive: true }),
     );
 
-    // Returning to the tab should beat immediately so a member flips
-    // back to online without a 30s wait. The debounce in beat() absorbs
-    // the visibilitychange + focus double-fire.
     const onReturn = () => {
       if (!document.hidden) markActive();
       void beat();
@@ -89,11 +135,14 @@ export function PresenceHeartbeat() {
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
 
-    void beat();
+    // Offset initial beat slightly so it does not collide with initial
+    // dashboard query bursts on mount.
+    const initialTimer = setTimeout(() => void beat(), PRESENCE_INITIAL_DELAY_MS);
     const interval = setInterval(() => void beat(), HEARTBEAT_MS);
 
     return () => {
       cancelled = true;
+      clearTimeout(initialTimer);
       clearInterval(interval);
       activityEvents.forEach((e) =>
         document.removeEventListener(e, markActive),

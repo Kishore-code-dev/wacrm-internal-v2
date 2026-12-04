@@ -15,6 +15,7 @@ export async function GET(request: Request) {
         return NextResponse.json({
           mode,
           authenticated: false,
+          isSuperAdmin: false,
           user: null,
           profile: null,
           account: null,
@@ -24,12 +25,15 @@ export async function GET(request: Request) {
       return NextResponse.json({
         mode,
         authenticated: true,
+        isSuperAdmin: session.isSuperAdmin,
         user: {
           id: session.userId,
           email: session.email,
           user_metadata: {
             full_name: session.fullName,
             avatar_url: session.profile.avatar_url,
+            username: session.username ?? null,
+            has_local_password: Boolean(session.hasLocalPassword),
           },
         },
         profile: session.profile,
@@ -46,6 +50,7 @@ export async function GET(request: Request) {
         {
           mode,
           authenticated: false,
+          isSuperAdmin: false,
           user: null,
           profile: null,
           account: null,
@@ -60,6 +65,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       mode: 'local-demo',
       authenticated: true,
+      isSuperAdmin: true,
     });
   }
 

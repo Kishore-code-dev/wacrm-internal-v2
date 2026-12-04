@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isSqlEnabled } from "@/lib/sql/config";
 import { DashboardShell } from "./dashboard-shell";
 
 // Server layout whose only job is to declare "do not index" metadata
@@ -24,5 +25,5 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell>{children}</DashboardShell>;
+  return <DashboardShell sqlMode={isSqlEnabled()}>{children}</DashboardShell>;
 }

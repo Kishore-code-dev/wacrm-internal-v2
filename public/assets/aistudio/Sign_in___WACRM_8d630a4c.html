@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · WACRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--mint:#e1f8e9;--g:#1fa463;--gd:#0e6b42;--g2:#25d366;--ink:#14231c;--muted:#66756d;--line:#e1e9e4;--err:#c8372d;--card:#fff;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:400 15px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:radial-gradient(900px 500px at 10% 0%,#c9f0d7,transparent 60%),radial-gradient(800px 500px at 100% 100%,#d4f1e0,transparent 60%),#eef8f2;display:flex;align-items:center;justify-content:center;padding:24px;overflow-x:hidden}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.shell{width:100%;max-width:1120px;min-height:660px;background:var(--card);border-radius:28px;overflow:hidden;display:grid;grid-template-columns:1.08fr 1fr;box-shadow:0 40px 90px -30px rgba(14,107,66,.45),0 0 0 1px rgba(14,107,66,.06);animation:in .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes in{from{opacity:0;transform:translateY(22px) scale(.985)}}
+
+/* ===== showcase ===== */
+.left{position:relative;background:linear-gradient(160deg,#dcf7e5,#c6f0d6 70%,#b9ebcd);padding:34px 34px 28px;display:flex;flex-direction:column;overflow:hidden}
+.left::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.7),transparent 65%);top:-120px;right:-120px;animation:br 10s ease-in-out infinite alternate}
+@keyframes br{to{transform:scale(1.2) translate(-30px,20px)}}
+.brand{position:relative;display:flex;align-items:center;gap:10px;font:800 19px Plus Jakarta Sans;letter-spacing:-.02em;color:var(--gd)}
+.bi{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#3ad67d,#14a35f);display:grid;place-items:center;box-shadow:0 8px 18px -6px rgba(20,163,95,.6)}
+.bi svg{width:19px;height:19px;fill:#fff}
+.stage{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center}
+.slides{position:relative;height:330px;margin:10px 0 18px}
+.slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transform:translateY(18px) scale(.97);transition:opacity .6s,transform .6s,visibility .6s}
+.slide.on{opacity:1;visibility:visible;transform:none}
+
+/* mock window */
+.win{width:100%;max-width:430px;background:#fff;border-radius:16px;box-shadow:0 30px 60px -20px rgba(8,70,42,.45),0 0 0 1px rgba(14,107,66,.08);overflow:hidden;font-size:11px;animation:hv 6s ease-in-out infinite alternate}
+@keyframes hv{to{transform:translateY(-8px)}}
+.wb{display:flex;align-items:center;gap:5px;padding:9px 12px;background:#f3f7f5;border-bottom:1px solid #e4ece8}
+.wb i{width:8px;height:8px;border-radius:50%;background:#ff6159}.wb i:nth-child(2){background:#ffc02f}.wb i:nth-child(3){background:#2bc840}
+.wb span{margin-left:10px;flex:1;max-width:210px;height:17px;border-radius:9px;background:#fff;border:1px solid #e1e9e4;color:#8a9892;font-size:9.5px;line-height:15px;padding:0 10px}
+.wbody{display:flex;height:236px}
+.sb{width:42px;background:#0f3b2b;display:flex;flex-direction:column;align-items:center;gap:13px;padding-top:13px;color:#7fb79d}
+.sb svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sb .a{color:#fff;background:#1fa463;border-radius:8px;padding:5px;width:26px;height:26px}
+.pane{flex:1;display:flex;min-width:0}
+.chats{width:128px;border-right:1px solid #edf2ef;padding:8px 6px;display:flex;flex-direction:column;gap:3px}
+.ch{display:flex;gap:7px;align-items:center;padding:6px;border-radius:9px}.ch.s{background:#eaf9f0}
+.av{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;font:700 9.5px Plus Jakarta Sans;color:#0a2a1d}
+.ch b{display:block;font-size:10.5px;line-height:1.2}.ch small{display:block;color:#8a9892;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62px}
+.bd{margin-left:auto;background:#25d366;color:#04301c;font:700 8.5px/14px Plus Jakarta Sans;min-width:14px;height:14px;border-radius:7px;text-align:center;animation:pl 1.8s infinite}
+@keyframes pl{0%{box-shadow:0 0 0 0 rgba(37,211,102,.6)}100%{box-shadow:0 0 0 7px rgba(37,211,102,0)}}
+.cv{flex:1;display:flex;flex-direction:column;min-width:0;background:#f6faf8}
+.cvh{display:flex;align-items:center;gap:7px;padding:8px 10px;background:#fff;border-bottom:1px solid #edf2ef}
+.cvh b{font-size:11px}.pill{margin-left:auto;font-size:9px;padding:2px 8px;border-radius:9px;background:#e2f6ea;color:#12804b;font-weight:600}
+.msgs{flex:1;padding:10px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+.bb{max-width:82%;padding:6px 9px;border-radius:10px;font-size:10.5px;line-height:1.3;opacity:0;animation:bp 9s infinite}
+.bb.l{background:#fff;border-bottom-left-radius:3px;align-self:flex-start;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.bb.r{background:#d8f8c8;border-bottom-right-radius:3px;align-self:flex-end}
+.bb:nth-child(1){animation-delay:.2s}.bb:nth-child(2){animation-delay:1.2s}.bb:nth-child(3){animation-delay:2.2s}
+@keyframes bp{0%{opacity:0;transform:translateY(8px) scale(.9)}5%,86%{opacity:1;transform:none}95%,100%{opacity:0}}
+.tp{align-self:flex-start;background:#fff;border-radius:10px;padding:7px 10px;display:flex;gap:3px;opacity:0;animation:tpa 9s 3.2s infinite}
+.tp i{width:4px;height:4px;border-radius:50%;background:#8a9892;animation:bn 1s infinite}.tp i:nth-child(2){animation-delay:.15s}.tp i:nth-child(3){animation-delay:.3s}
+@keyframes bn{40%{transform:translateY(-3px)}}
+@keyframes tpa{0%{opacity:0}4%,22%{opacity:1}28%,100%{opacity:0}}
+.cvf{margin:0 10px 9px;height:24px;border-radius:12px;background:#fff;border:1px solid #e1e9e4;color:#9aa8a1;font-size:9.5px;line-height:22px;padding:0 11px}
+
+.tbl{flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.chips{display:flex;gap:6px;margin-bottom:3px}.chips span{padding:3px 9px;border-radius:9px;background:#f0f4f2;color:#5b6a63;font-size:9.5px;font-weight:600}.chips .on{background:#1fa463;color:#fff}
+.rw{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;position:relative}
+.rw b{font-size:10.5px;display:block;line-height:1.2}.rw small{color:#8a9892;font-size:9px}
+.tg{margin-left:auto;font-size:9px;font-weight:600;padding:2px 8px;border-radius:9px;background:#e2f6ea;color:#12804b}.tg.y{background:#fff0cf;color:#a06a00}.tg.b{background:#e3ecff;color:#2f55c4}
+.rw.h{animation:hl 7s infinite}.rw.h2{animation:hl 7s 2.3s infinite}.rw.h3{animation:hl 7s 4.6s infinite}
+@keyframes hl{0%,30%,100%{background:transparent}8%,22%{background:#eaf9f0}}
+
+.cmp{flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:9px}
+.ct{display:flex;align-items:center}.ct b{font-size:12.5px}.ct .pill{background:#fff0cf;color:#a06a00}
+.pg{height:7px;border-radius:4px;background:#e8efeb;overflow:hidden}.pg i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#1fa463,#25d366);animation:fp 5s 0.4s ease-out forwards}
+@keyframes fp{to{width:100%}}
+.st{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.st div{background:#f4f8f6;border-radius:9px;padding:7px 8px}.st small{color:#8a9892;font-size:9px;display:block}.st b{font-size:14px;letter-spacing:-.02em}
+.mc{flex:1;display:flex;align-items:flex-end;gap:6px;padding-top:2px}
+.mc i{flex:1;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#3ad67d,#1fa463);height:0;animation:gw .9s cubic-bezier(.2,.9,.3,1.1) forwards}
+.mc i:nth-child(1){--h:35%;animation-delay:.4s}.mc i:nth-child(2){--h:55%;animation-delay:.5s}.mc i:nth-child(3){--h:45%;animation-delay:.6s}.mc i:nth-child(4){--h:70%;animation-delay:.7s}.mc i:nth-child(5){--h:60%;animation-delay:.8s}.mc i:nth-child(6){--h:88%;animation-delay:.9s}.mc i:nth-child(7){--h:100%;animation-delay:1s}
+@keyframes gw{to{height:var(--h)}}
+
+.fc{position:absolute;display:flex;align-items:center;gap:9px;background:#fff;border-radius:13px;padding:8px 12px 8px 9px;box-shadow:0 16px 34px -10px rgba(8,70,42,.5);font-size:11.5px;font-weight:600;white-space:nowrap;z-index:3;opacity:0;transform:translateY(10px) scale(.92);animation:fcp 7s 1.2s infinite}
+.fc em{width:26px;height:26px;border-radius:8px;background:#e2f6ea;display:grid;place-items:center;font-style:normal;font-size:13px}
+.fc small{display:block;color:#8a9892;font-weight:500;font-size:10px;line-height:1.1}
+@keyframes fcp{0%{opacity:0;transform:translateY(10px) scale(.92)}8%,70%{opacity:1;transform:none}80%,100%{opacity:0;transform:translateY(-8px)}}
+.f1{top:-4px;right:-2px}.f2{bottom:6px;left:-6px;animation-delay:3.4s}
+
+.txt{text-align:center;min-height:98px}
+.txt h2{margin:0 0 6px;font:800 24px/1.2 "Plus Jakarta Sans";letter-spacing:-.025em;color:#0d3a28;animation:up .5s both}
+.txt p{margin:0 auto;max-width:42ch;color:#3f5c4e;font-size:14px;animation:up .5s .06s both}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+.dots{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.dot{width:8px;height:8px;border-radius:4px;border:0;padding:0;background:rgba(14,107,66,.25);cursor:pointer;transition:width .35s,background .3s;position:relative;overflow:hidden}
+.dot.on{width:34px;background:rgba(14,107,66,.22)}
+.dot i{position:absolute;inset:0;width:0;background:var(--gd);border-radius:4px}
+.dot.on i{animation:dp 5.5s linear forwards}
+@keyframes dp{to{width:100%}}
+
+/* ===== form ===== */
+.right{display:flex;flex-direction:column;padding:34px clamp(26px,5.5vw,68px) 24px}
+.top{display:flex;justify-content:flex-end;font-size:13px;color:var(--muted)}
+.lang{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px 10px;font:500 12.5px "Plus Jakarta Sans";color:var(--muted);cursor:pointer}
+.form{width:100%;max-width:352px;margin:auto}
+.form>*{animation:up .6s both}.form>:nth-child(1){animation-delay:.1s}.form>:nth-child(2){animation-delay:.16s}.form>:nth-child(3){animation-delay:.22s}.form>:nth-child(4){animation-delay:.28s}.form>:nth-child(5){animation-delay:.34s}
+h1{font:800 31px/1.15 "Plus Jakarta Sans";letter-spacing:-.03em;margin:0 0 6px}
+.lead{margin:0 0 24px;color:var(--muted);font-size:14.5px}
+.g{display:flex;align-items:center;justify-content:center;gap:10px;height:48px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:600 14.5px "Plus Jakarta Sans";text-decoration:none;transition:border-color .2s,box-shadow .2s,transform .15s}
+.g:hover{border-color:#b9cfc3;box-shadow:0 8px 20px -10px rgba(14,107,66,.35);transform:translateY(-1px)}
+.g svg{width:19px;height:19px}
+.or{display:flex;align-items:center;gap:12px;margin:20px 0;color:#8b9993;font-size:12.5px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.fl{margin-bottom:15px}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.in{position:relative}
+.in>svg.i{position:absolute;left:14px;top:15px;color:#92a099;pointer-events:none;transition:color .2s}
+.in:focus-within>svg.i{color:var(--g)}
+input[type=text],input[type=email],input[type=password]{width:100%;height:48px;padding:0 44px 0 42px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:500 14.5px "Plus Jakarta Sans";transition:border-color .2s,box-shadow .2s}
+input::placeholder{color:#a3afa9;font-weight:400}
+input:hover{border-color:#c8d6ce}
+input:focus-visible{outline:none;border-color:var(--g);box-shadow:0 0 0 4px rgba(31,164,99,.15)}
+input[aria-invalid=true]{border-color:var(--err);box-shadow:0 0 0 4px rgba(200,55,45,.1)}
+.ok{position:absolute;right:14px;top:14px;color:var(--g);opacity:0;transform:scale(.4);transition:all .3s cubic-bezier(.2,1.6,.4,1)}
+.ok.on{opacity:1;transform:none}
+.eye{position:absolute;right:6px;top:6px;width:36px;height:36px;border:0;border-radius:9px;background:none;color:#8b9993;cursor:pointer;display:grid;place-items:center}
+.eye:hover{background:#f1f6f3;color:var(--ink)}
+.hint{min-height:18px;margin:5px 2px 0;font-size:12px;color:var(--err);display:flex;align-items:center;gap:5px}
+.hint.w{color:#a06a00}
+.row{display:flex;justify-content:space-between;align-items:center;margin:2px 0 18px;font-size:13.5px}
+.ck{display:flex;align-items:center;gap:9px;cursor:pointer;color:#42524a;font-weight:500;margin:0}
+.ck input{appearance:none;width:18px;height:18px;border:1.5px solid #bccbc3;border-radius:6px;display:grid;place-items:center;cursor:pointer;transition:all .2s;margin:0}
+.ck input:checked{background:var(--g);border-color:var(--g)}
+.ck input::after{content:"";width:8px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) scale(0);margin-top:-2px;transition:transform .2s}
+.ck input:checked::after{transform:rotate(-45deg) scale(1)}
+a{color:var(--gd);font-weight:600;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+:is(a,button,input,select):focus-visible{outline:3px solid rgba(31,164,99,.45);outline-offset:2px}
+.btn{position:relative;overflow:hidden;width:100%;height:50px;border:0;border-radius:12px;background:linear-gradient(135deg,#17a05f,#0e7a4a);color:#fff;font:700 15.5px "Plus Jakarta Sans";cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;box-shadow:0 14px 26px -12px rgba(14,122,74,.8);transition:transform .15s,box-shadow .25s,background .3s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 20px 32px -12px rgba(14,122,74,.85)}
+.btn:hover .ar{transform:translateX(4px)}
+.ar{width:17px;height:17px;transition:transform .25s}
+.btn::after{content:"";position:absolute;top:0;left:-60%;width:30%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);animation:sh 4.5s 2s infinite}
+@keyframes sh{0%,55%{left:-60%}100%{left:140%}}
+.rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.4);transform:scale(0);animation:rip .6s ease-out forwards;pointer-events:none}
+@keyframes rip{to{transform:scale(4);opacity:0}}
+.spin{width:17px;height:17px;border:2.5px solid #fff;border-right-color:transparent;border-radius:50%;animation:r .7s linear infinite;display:none}
+.btn.load .spin{display:block}.btn.load .ar,.btn.load::after{display:none}.btn.done .ar,.btn.done .spin{display:none}
+@keyframes r{to{transform:rotate(360deg)}}
+.btn.done{background:#12904f}
+.sec{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:14px;font-size:12px;color:#7d8c85}
+.sec svg{width:14px;height:14px}
+.new{text-align:center;margin:20px 0 0;color:var(--muted);font-size:14px}
+.shake{animation:shake .45s}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:18px;font-size:12px;color:#7d8c85}
+.foot nav{display:flex;gap:14px}.foot a{font-weight:500;color:#6a7a72}
+.stt{display:flex;align-items:center;gap:7px}.stt i{width:7px;height:7px;border-radius:50%;background:#25d366;animation:pl 2s infinite}
+
+@media (max-width:900px){body{padding:0;align-items:stretch}.shell{grid-template-columns:1fr;border-radius:0;min-height:100vh}.left{display:none}.right{padding-top:24px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.bb,.fc{opacity:1!important}.pg i{width:100%!important}.mc i{height:var(--h)!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 7.5l8.5 6 8.5-6"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.3 6.300C3.5 8.1 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.200-1M9.9 9.900a3 3 0 0 0 4.2 4.200"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><path d="M4 5h16v11h-5l-3 3-3-3H4z"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.500a3.5 3.5 0 0 1 0 7M18 14.500a6.5 6.5 0 0 1 3.5 5.500"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M12 4l10 17H2zM12 10v5M12 18h.01"/></symbol>
+</svg>
+
+<div class="shell">
+  <section class="left" aria-label="About WACRM">
+    
+    <div class="stage">
+      <div class="slides" id="slides">
+
+        <div class="slide on"><div style="position:relative;width:100%;max-width:430px"><div class="fc f1"><em>💬</em><div>New message<small>Priya Nair · just now</small></div></div>
+          <div class="win" aria-hidden="true"><div class="wb"><i></i><i></i><i></i><span>app.wacrm.com/inbox</span></div>
+            <div class="wbody"><nav class="sb"><svg class="a"><use href="#inbox"/></svg><svg><use href="#users"/></svg><svg><use href="#send"/></svg><svg><use href="#chart"/></svg></nav>
+              <div class="pane"><div class="chats">
+                <div class="ch s"><div class="av" style="background:#ffd79a">P</div><div><b>Priya</b><small>Invoice please?</small></div><span class="bd">3</span></div>
+                <div class="ch"><div class="av" style="background:#a9e6ff">R</div><div><b>Rahul</b><small>Order received</small></div></div>
+                <div class="ch"><div class="av" style="background:#d3c4ff">S</div><div><b>Sana</b><small>Thanks! ✓✓</small></div></div>
+                <div class="ch"><div class="av" style="background:#ffc4d4">A</div><div><b>Arun</b><small>Price list</small></div></div></div>
+                <div class="cv"><div class="cvh"><div class="av" style="background:#ffd79a">P</div><b>Priya Nair</b><span class="pill">Assigned: Rahul</span></div>
+                  <div class="msgs"><div class="bb l">Can you resend my invoice?</div><div class="bb r">Sure, sending it now 📄</div><div class="bb l">Got it, thank you!</div><div class="tp"><i></i><i></i><i></i></div></div>
+                  <div class="cvf">Type a reply…</div></div></div></div></div></div></div>
+
+        <div class="slide"><div style="position:relative;width:100%;max-width:430px"><div class="fc f1"><em>🏷️</em><div>Tag added<small>Priya Nair → VIP</small></div></div>
+          <div class="win" aria-hidden="true"><div class="wb"><i></i><i></i><i></i><span>app.wacrm.com/contacts</span></div>
+            <div class="wbody"><nav class="sb"><svg><use href="#inbox"/></svg><svg class="a"><use href="#users"/></svg><svg><use href="#send"/></svg><svg><use href="#chart"/></svg></nav>
+              <div class="tbl"><div class="chips"><span class="on">All 2,480</span><span>VIP</span><span>New leads</span><span>Customers</span></div>
+                <div class="rw h"><div class="av" style="background:#ffd79a">P</div><div><b>Priya Nair</b><small>+91 98•••• 4210</small></div><span class="tg">VIP</span></div>
+                <div class="rw h2"><div class="av" style="background:#a9e6ff">R</div><div><b>Rahul Menon</b><small>+91 97•••• 1183</small></div><span class="tg b">New lead</span></div>
+                <div class="rw h3"><div class="av" style="background:#d3c4ff">S</div><div><b>Sana Traders</b><small>+91 90•••• 7752</small></div><span class="tg y">Wholesale</span></div>
+                <div class="rw"><div class="av" style="background:#ffc4d4">A</div><div><b>Arun Kumar</b><small>+91 99•••• 6034</small></div><span class="tg">Customer</span></div></div></div></div></div></div>
+
+        <div class="slide"><div style="position:relative;width:100%;max-width:430px"><div class="fc f1"><em>✅</em><div>Campaign delivered<small>1,240 contacts reached</small></div></div>
+          <div class="win" aria-hidden="true"><div class="wb"><i></i><i></i><i></i><span>app.wacrm.com/campaigns</span></div>
+            <div class="wbody"><nav class="sb"><svg><use href="#inbox"/></svg><svg><use href="#users"/></svg><svg class="a"><use href="#send"/></svg><svg><use href="#chart"/></svg></nav>
+              <div class="cmp"><div class="ct"><b>Festival offer · 20% off</b><span class="pill">Sending</span></div><div class="pg"><i></i></div>
+                <div class="st"><div><small>Sent</small><b data-cn="1240">0</b></div><div><small>Delivered</small><b data-cn="1196">0</b></div><div><small>Read</small><b data-cn="1033">0</b></div><div><small>Replied</small><b data-cn="214">0</b></div></div>
+                <div class="mc"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div></div></div></div>
+      </div>
+      <div class="txt"><h2 id="ht"></h2><p id="hp"></p></div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </section>
+
+  <main class="right">
+    
+    <div class="form">
+      <h1>Welcome back</h1>
+      <p class="lead">Sign in to manage your customer conversations.</p>
+      <a class="g" href="/api/auth/google"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.500c3.5 0 6.6 1.2 9.1 3.600l6.800-6.800C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.300l7.9 6.200C12.4 13.6 17.7 9.5 24 9.500z"/><path fill="#4285F4" d="M46.5 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.700c-.6 3-2.3 5.500-4.8 7.200l7.6 5.900c4.400-4.1 7-10.1 7-17.600z"/><path fill="#FBBC05" d="M10.5 28.500c-.5-1.500-.8-3-.8-4.500s.3-3.100.8-4.500l-7.900-6.200C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.700l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.5 0 11.900-2.1 15.900-5.800l-7.600-5.900c-2.1 1.400-4.9 2.300-8.3 2.300-6.3 0-11.600-4.100-13.500-9.900l-7.9 6.200C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</a>
+      <div class="or">or sign in with email</div>
+      <form id="f" novalidate>
+        <div class="fl"><label for="email">Email or username</label>
+          <div class="in"><svg class="i"><use href="#mail"/></svg><input id="email" type="text" autocomplete="username" placeholder="you@company.com" required><svg class="i ok" id="okm"><use href="#check"/></svg></div>
+          <div class="hint" id="he" aria-live="polite"></div></div>
+        <div class="fl"><label for="pw">Password</label>
+          <div class="in"><svg class="i"><use href="#lock"/></svg><input id="pw" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+            <button class="eye" id="eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="i"><use id="eu" href="#eye"/></svg></button></div>
+          <div class="hint" id="hp2" aria-live="polite"></div></div>
+        <div class="row"><label class="ck"><input type="checkbox" id="remember"> Keep me signed in</label><a href="/forgot-password">Forgot password?</a></div>
+        <button class="btn" id="go" type="submit"><span class="spin"></span><span id="lbl">Sign in</span><svg class="i ar"><use href="#arrow"/></svg></button>
+        
+      </form>
+      <p class="new">New to WACRM? <a href="/signup">Create an account</a></p>
+    </div>
+    
+  </main>
+</div>
+
+<script>
+var LOGIN_ENDPOINT="/api/auth/login",REDIRECT="/dashboard";
+var $=function(i){return document.getElementById(i)},still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* showcase carousel */
+var S=[["One inbox for every chat","Your whole team replies from one shared WhatsApp inbox, with chats assigned to the right person."],
+["Know every customer","Tags, notes and full chat history live on each contact, so you can find anyone in seconds."],
+["Campaigns that get replies","Send approved offers to thousands of contacts and track delivery, reads and replies live."]];
+var sl=document.querySelectorAll(".slide"),dots=$("dots"),cur=0,timer;
+S.forEach(function(_,i){var d=document.createElement("button");d.type="button";d.className="dot";d.setAttribute("aria-label","Show slide "+(i+1)+": "+S[i][0]);d.innerHTML="<i></i>";d.onclick=function(){show(i)};dots.appendChild(d)});
+function counters(el){el.querySelectorAll("[data-cn]").forEach(function(n){var t=+n.dataset.cn,s=performance.now()+400;n.textContent="0";
+  (function st(x){var k=Math.max(0,Math.min(1,(x-s)/2200));n.textContent=Math.round(t*(1-Math.pow(1-k,3))).toLocaleString("en-US");if(k<1)requestAnimationFrame(st)})(performance.now())})}
+function show(i){
+  clearTimeout(timer);cur=i;
+  sl.forEach(function(s,j){s.classList.remove("on");if(j===i){void s.offsetWidth;s.classList.add("on")}});
+  var h=$("ht"),p=$("hp");h.textContent=S[i][0];p.textContent=S[i][1];[h,p].forEach(function(e){e.style.animation="none";void e.offsetWidth;e.style.animation=""});
+  [].forEach.call(dots.children,function(d,j){d.classList.remove("on");if(j===i){void d.offsetWidth;d.classList.add("on")}});
+  /* restart slide animations */
+  sl[i].querySelectorAll(".win,.fc,.bb,.tp,.pg i,.mc i,.rw").forEach(function(e){e.style.animation="none";void e.offsetWidth;e.style.animation=""});
+  counters(sl[i]);
+  if(!still)timer=setTimeout(function(){show((cur+1)%S.length)},5500)}
+show(0);
+
+/* form */
+var f=$("f"),em=$("email"),pw=$("pw"),he=$("he"),hp=$("hp2"),btn=$("go"),lbl=$("lbl"),okm=$("okm");
+var mailRe=/^\S+@\S+\.\S+$/;
+function hint(el,t,w){el.className="hint"+(w?" w":"");el.innerHTML=t?'<svg class="i" style="width:14px;height:14px"><use href="#warn"/></svg>'+t:""}
+em.addEventListener("input",function(){em.removeAttribute("aria-invalid");hint(he,"");okm.classList.toggle("on",mailRe.test(em.value.trim()))});
+em.addEventListener("blur",function(){if(em.value.trim()&&em.value.indexOf("@")>-1&&!mailRe.test(em.value.trim())){em.setAttribute("aria-invalid","true");hint(he,"That email doesn’t look right. Check it and try again.")}});
+pw.addEventListener("input",function(){pw.removeAttribute("aria-invalid");hint(hp,"")});
+function caps(e){if(e.getModifierState&&e.getModifierState("CapsLock"))hint(hp,"Caps Lock is on",true);else if(hp.classList.contains("w"))hint(hp,"")}
+pw.addEventListener("keydown",caps);pw.addEventListener("keyup",caps);pw.addEventListener("blur",function(){if(hp.classList.contains("w"))hint(hp,"")});
+$("eye").onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";this.setAttribute("aria-pressed",s);this.setAttribute("aria-label",s?"Hide password":"Show password");$("eu").setAttribute("href",s?"#eyeoff":"#eye")};
+btn.addEventListener("pointerdown",function(e){var r=btn.getBoundingClientRect(),d=Math.max(r.width,r.height)/4,s=document.createElement("span");
+  s.className="rip";s.style.cssText="width:"+d+"px;height:"+d+"px;left:"+(e.clientX-r.left-d/2)+"px;top:"+(e.clientY-r.top-d/2)+"px";btn.appendChild(s);setTimeout(function(){s.remove()},650)});
+function bad(el,box,t){el.setAttribute("aria-invalid","true");hint(box,t);el.focus();f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake")}
+f.addEventListener("submit",async function(e){
+  e.preventDefault();
+  if(!em.value.trim())return bad(em,he,"Enter your email or username.");
+  if(em.value.indexOf("@")>-1&&!mailRe.test(em.value.trim()))return bad(em,he,"That email doesn’t look right. Check it and try again.");
+  if(!pw.value)return bad(pw,hp,"Enter your password.");
+  hint(he,"");hint(hp,"");btn.disabled=true;btn.classList.add("load");lbl.textContent="Signing in…";
+  try{
+    var res=await fetch(LOGIN_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:em.value.trim(),password:pw.value,remember:$("remember").checked})});
+    if(res.ok){btn.classList.remove("load");btn.classList.add("done");lbl.textContent="Welcome back ✓";setTimeout(function(){location.href=REDIRECT},1100);return}
+    if(res.status===401)bad(pw,hp,"Email or password is incorrect. Check both and try again.");
+    else bad(pw,hp,"Sign in failed. Try again in a moment.");
+  }catch(err){bad(pw,hp,"Can’t reach the server. Check your connection and try again.")}
+  btn.disabled=false;btn.classList.remove("load");lbl.textContent="Sign in";
+});
+</script>
+</body>
+</html>

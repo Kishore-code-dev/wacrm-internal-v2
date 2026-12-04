@@ -21,6 +21,9 @@ export const createPool = (): Pool => {
     });
 
     global._postgresPool.on('error', (err) => {
+      if (err.message && (err.message.includes('Connection terminated unexpectedly') || err.message.includes('terminating connection'))) {
+        return;
+      }
       console.error('Unexpected error on idle SQL pool client:', err);
     });
   }

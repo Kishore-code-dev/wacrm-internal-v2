@@ -143,6 +143,10 @@ export function isHttpsRequest(request?: Request): boolean {
   }
   const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
   if (forwardedProto === 'https') return true;
+  const origin = request.headers.get('origin')?.trim().toLowerCase();
+  if (origin?.startsWith('https://')) return true;
+  const referer = request.headers.get('referer')?.trim().toLowerCase();
+  if (referer?.startsWith('https://')) return true;
   if (forwardedProto === 'http') return false;
   try {
     return new URL(request.url).protocol === 'https:';
