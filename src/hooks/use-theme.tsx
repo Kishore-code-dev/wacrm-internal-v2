@@ -77,8 +77,18 @@ function readInitialMode(): Mode {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeId>(readInitialTheme);
-  const [mode, setModeState] = useState<Mode>(readInitialMode);
+  const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
+  const [mode, setModeState] = useState<Mode>(DEFAULT_MODE);
+
+  useEffect(() => {
+    const handle = requestAnimationFrame(() => {
+      const initialTheme = readInitialTheme();
+      const initialMode = readInitialMode();
+      if (initialTheme !== DEFAULT_THEME) setThemeState(initialTheme);
+      if (initialMode !== DEFAULT_MODE) setModeState(initialMode);
+    });
+    return () => cancelAnimationFrame(handle);
+  }, []);
 
   const setTheme = useCallback((next: ThemeId) => {
     setThemeState(next);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
@@ -91,8 +91,6 @@ export interface ChannelsClientProps {
   initialLoaded?: boolean;
 }
 
-const emptySubscribe = () => () => {};
-
 export function ChannelsClient({
   initialConnections = [],
   initialLoaded = false,
@@ -104,11 +102,6 @@ export function ChannelsClient({
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState<string | null>(null);
-  const origin = useSyncExternalStore(
-    emptySubscribe,
-    () => window.location.origin,
-    () => "http://localhost:3000",
-  );
 
   const [form, setForm] = useState<ConnectionFormState>({
     channel: "whatsapp",
@@ -157,7 +150,9 @@ export function ChannelsClient({
   }, [initialLoaded, loadConnections]);
 
   async function handleCopyWebhook(channel: ChannelType) {
-    const fullUrl = `${origin}${CHANNEL_META[channel].webhookPath}`;
+    const liveOrigin =
+      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const fullUrl = `${liveOrigin}${CHANNEL_META[channel].webhookPath}`;
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopiedWebhook(channel);

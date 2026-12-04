@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import {
   Eye,
@@ -151,8 +151,14 @@ export function WhatsAppConfig() {
   const [registrationProbe, setRegistrationProbe] =
     useState<RegistrationProbe | null>(null);
 
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+
   const webhookUrl =
-    typeof window !== 'undefined'
+    isClient && typeof window !== 'undefined'
       ? `${window.location.origin}/api/whatsapp/webhook`
       : '';
 
@@ -519,7 +525,11 @@ export function WhatsAppConfig() {
   }
 
   function handleCopyWebhookUrl() {
-    navigator.clipboard.writeText(webhookUrl);
+    const liveUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/api/whatsapp/webhook`
+        : webhookUrl;
+    navigator.clipboard.writeText(liveUrl);
     toast.success(t('webhookCopied'));
   }
 
@@ -1022,6 +1032,7 @@ export function WhatsAppConfig() {
               <div className="flex gap-2">
                 <Input
                   readOnly
+                  suppressHydrationWarning
                   value={webhookUrl}
                   className="bg-muted border-border text-muted-foreground font-mono text-sm"
                 />

@@ -123,10 +123,18 @@ export function WidgetClient({
     if (el) el.scrollTop = el.scrollHeight;
   }, [turns.length, sending]);
 
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+
+  const displayOrigin = isClient ? origin : "https://your-domain.com";
+
   const embedSnippet = useMemo(
     () =>
-      `<script src="${origin}/api/widget/embed.js?widgetKey=${encodeURIComponent(config.widgetKey || "wk_default")}" async></script>`,
-    [origin, config.widgetKey],
+      `<script src="${displayOrigin}/api/widget/embed.js?widgetKey=${encodeURIComponent(config.widgetKey || "wk_default")}" async></script>`,
+    [displayOrigin, config.widgetKey],
   );
 
   const loadConfig = useCallback(async () => {
@@ -193,7 +201,8 @@ export function WidgetClient({
 
   async function handleCopyEmbed() {
     try {
-      await navigator.clipboard.writeText(embedSnippet);
+      const liveSnippet = `<script src="${origin}/api/widget/embed.js?widgetKey=${encodeURIComponent(config.widgetKey || "wk_default")}" async></script>`;
+      await navigator.clipboard.writeText(liveSnippet);
       setCopiedEmbed(true);
       toast.success("Embed script copied to clipboard");
       setTimeout(() => setCopiedEmbed(false), 2000);
@@ -476,7 +485,10 @@ export function WidgetClient({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs text-foreground">
+              <pre
+                suppressHydrationWarning
+                className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs text-foreground"
+              >
                 {embedSnippet}
               </pre>
               <div className="flex items-center justify-between gap-2">
