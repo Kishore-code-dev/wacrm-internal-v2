@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { isSqlEnabled } from "@/lib/sql/config";
+import { getMysqlSession, serializeSessionForClient } from "@/lib/auth/session";
 import { DashboardShell } from "./dashboard-shell";
 
 // Server layout whose only job is to declare "do not index" metadata
@@ -20,10 +21,19 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell sqlMode={isSqlEnabled()}>{children}</DashboardShell>;
+  const sqlMode = isSqlEnabled();
+  const initialSession = sqlMode
+    ? serializeSessionForClient(await getMysqlSession())
+    : undefined;
+
+  return (
+    <DashboardShell sqlMode={sqlMode} initialSession={initialSession}>
+      {children}
+    </DashboardShell>
+  );
 }

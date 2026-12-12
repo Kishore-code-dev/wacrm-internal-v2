@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
+import { verifySameOriginMutation } from '@/lib/security/origin';
 import { checkRateLimit, RATE_LIMITS, rateLimitResponse } from '@/lib/rate-limit';
 import {
   deleteChannelConnection,
   listChannelConnections,
-  updateChannelConnectionStatus,
+  updateChannelConnection,
   upsertChannelConnection,
 } from '@/lib/channels/connections';
 import { evaluateConnectionHealth } from '@/lib/channels/capabilities';
@@ -23,6 +24,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+    }
     const ctx = await requireRole('admin');
     const limit = checkRateLimit(`admin:${ctx.userId}:channels:upsert`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
@@ -56,37 +61,56 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+    }
     const ctx = await requireRole('admin');
-    const body = await request.json().catch(() => null);
+    const limit = checkRateLimit(`admin:${ctx.userId}:channels:patch`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
+
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const id = typeof body?.id === 'string' ? body.id.trim() : '';
-    const status =
-      body?.status === 'connected' || body?.status === 'disconnected' || body?.status === 'error'
-        ? body.status
-        : null;
-    if (!id || !status) {
-      return NextResponse.json({ error: 'id and valid status are required' }, { status: 400 });
+    if (!id) {
+      return NextResponse.json({ error: 'id is required' }, { status: 400 });
     }
 
-    const updated = await updateChannelConnectionStatus(ctx.account.id, id, {
-      status,
-      last_error: status === 'disconnected' ? 'Disconnected by administrator' : null,
-      ...(typeof body?.webhook_subscribed === 'boolean'
-        ? { webhook_subscribed: body.webhook_subscribed }
-        : {}),
-      ...(status === 'connected' && body?.reauthorize
-        ? { token_expires_at: new Date(Date.now() + 60 * 86_400_000).toISOString() }
-        : {}),
+    const updated = await updateChannelConnection(ctx.account.id, id, {
+      display_name: body?.display_name,
+      external_id: body?.external_id,
+      external_account_id: body?.external_account_id,
+      status: body?.status,
+      last_error: body?.last_error,
+      webhook_subscribed: body?.webhook_subscribed,
+      reauthorize: body?.reauthorize,
+      access_token: body?.access_token,
+      verify_token: body?.verify_token,
+      app_secret: body?.app_secret,
     });
 
     return NextResponse.json({ data: updated, health: evaluateConnectionHealth(updated) });
   } catch (err) {
+    const errStatus =
+      err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : null;
+    if (errStatus && err instanceof Error) {
+      return NextResponse.json({ error: err.message }, { status: errStatus });
+    }
     return toErrorResponse(err);
   }
 }
 
 export async function DELETE(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+    }
     const ctx = await requireRole('admin');
+    const limit = checkRateLimit(`admin:${ctx.userId}:channels:delete`, RATE_LIMITS.adminAction);
+    if (!limit.success) return rateLimitResponse(limit);
+
     const body = await request.json().catch(() => null);
     const id = typeof body?.id === 'string' ? body.id : '';
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });

@@ -156,6 +156,8 @@ interface MessageThreadProps {
   contactPanelOpen?: boolean;
   onToggleContactPanel?: () => void;
   externalDraft?: { text: string; key: number } | null;
+  initialPreloadConvId?: string | null;
+  initialReactions?: MessageReaction[];
 }
 
 function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslations>, locale: string): string {
@@ -220,6 +222,8 @@ export function MessageThread({
   contactPanelOpen,
   onToggleContactPanel,
   externalDraft,
+  initialPreloadConvId,
+  initialReactions,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const locale = useLocale();
@@ -406,6 +410,12 @@ export function MessageThread({
     [conversationId],
   );
 
+  const ssrHydratedConvRef = useRef<string | null>(initialPreloadConvId ?? null);
+  const ssrHydratedReactionsRef = useRef<string | null>(
+    initialPreloadConvId && initialReactions !== undefined ? initialPreloadConvId : null,
+  );
+  const initialReactionsRef = useRef<MessageReaction[]>(initialReactions ?? []);
+
   // Fetch messages whenever the selected conversation changes. Kept
   // separate from the unread-reset effect so that incoming messages
   // arriving while the thread is open don't trigger a full refetch —
@@ -418,6 +428,15 @@ export function MessageThread({
       scrollPosMapRef.current.set(prevConvIdRef.current, scrollRef.current.scrollTop);
     }
     prevConvIdRef.current = conversationId;
+
+    if (resyncToken === 0 && ssrHydratedConvRef.current === conversationId) {
+      ssrHydratedConvRef.current = null;
+      queueMicrotask(() => {
+        setLoading(false);
+        setMessagesError(null);
+      });
+      return;
+    }
 
     const tracker = messageTrackerRef.current;
     const { token } = tracker.next();
@@ -501,6 +520,11 @@ export function MessageThread({
   useEffect(() => {
     if (!conversationId) {
       queueMicrotask(() => setReactions([]));
+      return;
+    }
+    if (resyncToken === 0 && ssrHydratedReactionsRef.current === conversationId) {
+      ssrHydratedReactionsRef.current = null;
+      queueMicrotask(() => setReactions(initialReactionsRef.current));
       return;
     }
     const supabase = createClient();
@@ -1163,6 +1187,12 @@ export function MessageThread({
   const assignLabel = assignedAgentId
     ? (currentAssignee?.full_name ?? t("assigned"))
     : t("assign");
+  const isSimulatedThread =
+    conversation.channel_metadata?.simulated === true ||
+    (typeof conversation.channel_external_id === "string" &&
+      /^(whatsapp|instagram|facebook)-sim-/.test(
+        conversation.channel_external_id.trim()
+      ));
 
   return (
     // `min-w-0` is load-bearing: the page already puts min-w-0 on the
@@ -1194,7 +1224,18 @@ export function MessageThread({
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1" title={`${displayName} · ${sessionInfo.remaining}`}>
-            <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
+              {isSimulatedThread && (
+                <Badge
+                  variant="outline"
+                  title="Simulated thread from Sandbox Inbound Event Simulator — replies save locally without calling Meta API"
+                  className="shrink-0 whitespace-nowrap border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-300 in-data-[mode=light]:text-amber-700"
+                >
+                  Sandbox
+                </Badge>
+              )}
+            </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
               <ChannelBadge channel={conversation.channel} isWidget={isWidget} />
               <span className="truncate">{contactHandle(contact)}</span>
@@ -1603,7 +1644,7 @@ export function MessageThread({
                   void handleSimulateInbound();
                 }
               }}
-              placeholder="e.g. Interested in the Growth plan for 8 agents, budget $500/mo, can we launch this week?"
+              placeholder="e.g. Interested in the Growth plan for 8 agents, budget ₹25,000/mo, can we launch this week?"
               autoFocus
               className="border-border bg-muted/50 text-foreground placeholder:text-muted-foreground"
             />

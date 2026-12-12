@@ -7,6 +7,7 @@ import type { ReportsPayload } from '@/lib/workforce/analytics';
 import { apiClient } from '@/lib/api/client';
 import { sanitizeCsvCell } from '@/lib/requirements/matcher';
 import { useAuth } from '@/hooks/use-auth';
+import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,8 @@ import {
 import { BarChart3, Download, ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 
 export function ReportsClient() {
-  const { canManageMembers, isAgent, isOwner, isAdmin, canSendMessages } = useAuth();
+  const { canManageMembers, isAgent, isOwner, isAdmin, canSendMessages, defaultCurrency } = useAuth();
+  const fmt = (n: number) => formatCurrency(n, defaultCurrency);
   const canViewMembers = canManageMembers || isAgent || isOwner || isAdmin;
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [report, setReport] = useState<ReportsPayload | null>(null);
@@ -73,22 +75,22 @@ export function ReportsClient() {
       ['Active Contacts', String(report.business.totalContacts)],
       ['New Contacts in Period', String(report.business.newContactsInPeriod)],
       ['Open Conversations', String(report.business.openConversations)],
-      ['Won Revenue (USD)', String(report.business.wonRevenue)],
-      ['Open Pipeline Value (USD)', String(report.business.openPipelineValue)],
+      [`Won Revenue (${defaultCurrency})`, String(report.business.wonRevenue)],
+      [`Open Pipeline Value (${defaultCurrency})`, String(report.business.openPipelineValue)],
       ['Total Leads', String(report.leads.total)],
       ['Qualified Leads', String(report.leads.qualified)],
       ['Lead Conversion Rate %', String(report.leads.conversionRatePercent)],
       ['Sales Win Rate %', String(report.sales.winRatePercent)],
       ['Active Campaigns', String(report.marketing.activeCampaigns)],
-      ['Campaign Attributed Revenue (USD)', String(report.marketing.attributedRevenueUsd)],
+      [`Campaign Attributed Revenue (${defaultCurrency})`, String(report.marketing.attributedRevenueUsd)],
       ['Completed Tasks', String(report.business.completedTasks)],
       ['Overdue Tasks', String(report.business.overdueTasks)],
       ['Automation Executions', String(report.automation.totalExecutions)],
       ['Recovery Matches Total', String(report.recovery?.total ?? 0)],
       ['Recovery Ready Matches', String(report.recovery?.ready ?? 0)],
       ['Recovery Converted Deals', String(report.recovery?.converted ?? 0)],
-      ['Recovered Revenue (USD)', String(report.recovery?.recoveredRevenueUsd ?? 0)],
-      ['Recoverable Revenue (USD)', String(report.recovery?.recoverableRevenueUsd ?? 0)],
+      [`Recovered Revenue (${defaultCurrency})`, String(report.recovery?.recoveredRevenueUsd ?? 0)],
+      [`Recoverable Revenue (${defaultCurrency})`, String(report.recovery?.recoverableRevenueUsd ?? 0)],
       ['Recovery Conversion Rate %', String(report.recovery?.recoveryConversionRatePercent ?? 0)],
       ['Waiting Customer Intents', String(report.requirements?.waiting ?? 0)],
       ['After-Sales Average CSAT', String(report.retention?.avgCsat ?? 0)],
@@ -186,11 +188,11 @@ export function ReportsClient() {
                 <CardHeader className="pb-2">
                   <CardDescription>Won Revenue</CardDescription>
                   <CardTitle className="text-3xl text-emerald-400 tabular-nums">
-                    ${report.business.wonRevenue.toLocaleString()}
+                    {fmt(report.business.wonRevenue)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="text-xs text-muted-foreground">
-                  Open pipeline: ${report.business.openPipelineValue.toLocaleString()}
+                  Open pipeline: {fmt(report.business.openPipelineValue)}
                 </CardContent>
               </Card>
               <Card>
@@ -244,7 +246,7 @@ export function ReportsClient() {
                           <TableCell className="text-right tabular-nums">{row.qualifiedLeads}</TableCell>
                           <TableCell className="text-right tabular-nums">{row.wonDeals}</TableCell>
                           <TableCell className="text-right text-primary tabular-nums">
-                            ${row.revenueUsd.toLocaleString()}
+                            {fmt(row.revenueUsd)}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -277,7 +279,7 @@ export function ReportsClient() {
                 <CardHeader className="pb-2">
                   <CardDescription>Recovered Revenue</CardDescription>
                   <CardTitle className="text-3xl text-emerald-400 tabular-nums">
-                    ${(report.recovery?.recoveredRevenueUsd ?? 0).toLocaleString()}
+                    {fmt(report.recovery?.recoveredRevenueUsd ?? 0)}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="flex items-center justify-between text-xs text-muted-foreground">
@@ -427,7 +429,7 @@ export function ReportsClient() {
               <Card><CardHeader className="pb-2"><CardDescription>Active Campaigns</CardDescription><CardTitle className="text-2xl">{report.marketing.activeCampaigns} / {report.marketing.totalCampaigns}</CardTitle></CardHeader></Card>
               <Card><CardHeader className="pb-2"><CardDescription>Attributed Leads</CardDescription><CardTitle className="text-2xl">{report.marketing.attributedLeads}</CardTitle></CardHeader></Card>
               <Card><CardHeader className="pb-2"><CardDescription>Conversions</CardDescription><CardTitle className="text-2xl text-emerald-400">{report.marketing.conversions}</CardTitle></CardHeader></Card>
-              <Card><CardHeader className="pb-2"><CardDescription>Attributed Revenue</CardDescription><CardTitle className="text-2xl text-primary">${report.marketing.attributedRevenueUsd.toLocaleString()}</CardTitle></CardHeader></Card>
+              <Card><CardHeader className="pb-2"><CardDescription>Attributed Revenue</CardDescription><CardTitle className="text-2xl text-primary">{fmt(report.marketing.attributedRevenueUsd)}</CardTitle></CardHeader></Card>
             </div>
             <Card>
               <CardHeader><CardTitle className="text-sm">Campaign Performance Breakdown</CardTitle></CardHeader>
@@ -444,7 +446,7 @@ export function ReportsClient() {
                         <TableCell className="capitalize">{c.status.replace('_', ' ')}</TableCell>
                         <TableCell className="text-right">{c.leads}</TableCell>
                         <TableCell className="text-right">{c.conversions}</TableCell>
-                        <TableCell className="text-right text-primary">${c.revenue.toLocaleString()}</TableCell>
+                        <TableCell className="text-right text-primary">{fmt(c.revenue)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -456,8 +458,8 @@ export function ReportsClient() {
           <TabsContent value="sales" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Card><CardHeader className="pb-2"><CardDescription>Total Deals</CardDescription><CardTitle className="text-2xl">{report.sales.totalDeals}</CardTitle></CardHeader></Card>
             <Card><CardHeader className="pb-2"><CardDescription>Win Rate</CardDescription><CardTitle className="text-2xl text-emerald-400">{report.sales.winRatePercent}%</CardTitle></CardHeader></Card>
-            <Card><CardHeader className="pb-2"><CardDescription>Avg Deal Size</CardDescription><CardTitle className="text-2xl">${report.sales.avgDealValue.toLocaleString()}</CardTitle></CardHeader></Card>
-            <Card><CardHeader className="pb-2"><CardDescription>Open Pipeline</CardDescription><CardTitle className="text-2xl text-primary">${report.sales.openPipelineValue.toLocaleString()}</CardTitle></CardHeader></Card>
+            <Card><CardHeader className="pb-2"><CardDescription>Avg Deal Size</CardDescription><CardTitle className="text-2xl">{fmt(report.sales.avgDealValue)}</CardTitle></CardHeader></Card>
+            <Card><CardHeader className="pb-2"><CardDescription>Open Pipeline</CardDescription><CardTitle className="text-2xl text-primary">{fmt(report.sales.openPipelineValue)}</CardTitle></CardHeader></Card>
           </TabsContent>
 
           {canViewMembers && (
@@ -477,7 +479,7 @@ export function ReportsClient() {
                           <TableCell className="text-right">{m.assignedLeads}</TableCell>
                           <TableCell className="text-right">{m.openTasks}</TableCell>
                           <TableCell className="text-right">{m.completedTasks}</TableCell>
-                          <TableCell className="text-right text-primary">${m.openDealsValue.toLocaleString()}</TableCell>
+                          <TableCell className="text-right text-primary">{fmt(m.openDealsValue)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

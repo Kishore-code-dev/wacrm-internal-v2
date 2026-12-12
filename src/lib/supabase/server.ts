@@ -4,13 +4,13 @@ import { cookies } from 'next/headers'
 import { dummySupabaseFetch, isDummySupabaseEnv } from './dummy-fetch'
 import { DUMMY_USER_ID } from './dummy-store'
 import { isSqlEnabled } from '@/lib/sql/config'
-import { getMysqlSession } from '@/lib/auth/session'
+import { getMysqlSession, type MysqlSessionContext } from '@/lib/auth/session'
 import { attachMysqlStorageAdapter, createMysqlServerFetch } from '@/lib/mysql/fetch'
 import type { MysqlAuthScope } from '@/lib/mysql/rpcs'
 
-export async function createClient() {
+export async function createClient(preloadedSession?: MysqlSessionContext | null) {
   if (isSqlEnabled()) {
-    const session = await getMysqlSession()
+    const session = preloadedSession !== undefined ? preloadedSession : await getMysqlSession()
     const scope: MysqlAuthScope = session
       ? {
           kind: 'user',

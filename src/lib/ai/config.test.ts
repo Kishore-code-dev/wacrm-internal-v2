@@ -50,4 +50,20 @@ describe('loadAiConfig requireActive', () => {
       await loadAiConfig(dbReturning(null), 'acct', { requireActive: false }),
     ).toBeNull()
   })
+
+  it('upgrades legacy gemini-2.5-flash rows to free-tier gemini-4-hydrogen', async () => {
+    const config = await loadAiConfig(
+      dbReturning({
+        ...ROW,
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        api_key: '',
+        is_active: true,
+      }),
+      'acct',
+    )
+    expect(config).not.toBeNull()
+    expect(config!.provider).toBe('gemini')
+    expect(config!.model).toBe('gemini-4-hydrogen')
+  })
 })

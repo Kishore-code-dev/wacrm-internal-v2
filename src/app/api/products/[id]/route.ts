@@ -6,6 +6,7 @@ import {
   matchRequirementsToProduct,
 } from '@/lib/requirements/matcher';
 import { recordAuditLog } from '@/lib/audit';
+import { formatCurrency } from '@/lib/currency';
 import type { CustomerRequirement, Product, RecoveryOpportunity } from '@/types';
 
 export async function PATCH(
@@ -199,7 +200,7 @@ export async function PATCH(
       action: restocked ? 'product.restocked' : 'product.updated',
       entityType: 'product',
       entityId: id,
-      summary: `${restocked ? 'Restocked' : 'Updated'} ${prod.name}: ${avail.availableQty} available @ $${prod.price_usd}. Matched ${newlySurfacedOpportunities.length} recovery opportunit${newlySurfacedOpportunities.length === 1 ? 'y' : 'ies'}.`,
+      summary: `${restocked ? 'Restocked' : 'Updated'} ${prod.name}: ${avail.availableQty} available @ ${formatCurrency(Number(prod.price_usd ?? 0), String(prod.currency || 'INR'))}. Matched ${newlySurfacedOpportunities.length} recovery opportunit${newlySurfacedOpportunities.length === 1 ? 'y' : 'ies'}.`,
     });
 
     return NextResponse.json({

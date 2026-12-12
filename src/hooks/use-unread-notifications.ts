@@ -7,6 +7,7 @@ import {
   notificationsAccountFilter,
   unreadCountChange,
 } from "@/lib/notifications/unread-count";
+import { INBOX_UNREAD_REFRESH_EVENT } from "@/lib/notifications/browser-notify";
 import type { Notification } from "@/types";
 
 /**
@@ -35,6 +36,16 @@ export function useUnreadNotifications(): number {
     };
 
     void loadCount();
+
+    const onUnreadRefresh = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ unreadNotifications?: number }>).detail;
+      if (typeof detail?.unreadNotifications === "number") {
+        setCount(detail.unreadNotifications);
+      } else {
+        void loadCount();
+      }
+    };
+    window.addEventListener(INBOX_UNREAD_REFRESH_EVENT, onUnreadRefresh);
 
     const channel = supabase
       .channel(`notifications-unread-count:${accountId}`)
@@ -66,6 +77,7 @@ export function useUnreadNotifications(): number {
 
     return () => {
       cancelled = true;
+      window.removeEventListener(INBOX_UNREAD_REFRESH_EVENT, onUnreadRefresh);
       supabase.removeChannel(channel);
     };
   }, [accountId]);

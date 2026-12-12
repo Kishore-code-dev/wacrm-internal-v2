@@ -11,6 +11,7 @@ import type {
   RecoveryOpportunityStatus,
   RequirementStatus,
 } from '@/types';
+import { formatCurrency } from '@/lib/currency';
 
 export const REQUIREMENT_STATUSES: readonly RequirementStatus[] = [
   'detected',
@@ -141,6 +142,7 @@ export function classifyInventoryMatch(
     !Number.isFinite(Number(maxBudget)) ||
     Number(product.price_usd) <= Number(maxBudget);
 
+  const cur = product.currency || 'INR';
   // Direct product link
   if (requirement.product_id && requirement.product_id === product.id) {
     if (withinBudget) {
@@ -148,7 +150,7 @@ export function classifyInventoryMatch(
         matched: true,
         matchType: 'exact_match',
         score: 100,
-        reason: `Exact requested SKU "${product.name}" is back in stock (${availableQty} available at $${product.price_usd}).`,
+        reason: `Exact requested SKU "${product.name}" is back in stock (${availableQty} available at ${formatCurrency(Number(product.price_usd || 0), cur)}).`,
         availableQty,
         withinBudget: true,
       };
@@ -157,7 +159,7 @@ export function classifyInventoryMatch(
       matched: true,
       matchType: 'partial_match',
       score: 74,
-      reason: `Exact SKU "${product.name}" is in stock (${availableQty} available), but price ($${product.price_usd}) exceeds target budget ($${maxBudget}).`,
+      reason: `Exact SKU "${product.name}" is in stock (${availableQty} available), but price (${formatCurrency(Number(product.price_usd || 0), cur)}) exceeds target budget (${formatCurrency(Number(maxBudget || 0), cur)}).`,
       availableQty,
       withinBudget: false,
     };
@@ -226,7 +228,7 @@ export function classifyInventoryMatch(
         matched: true,
         matchType: 'exact_match',
         score: 96,
-        reason: `Exact specification match (${matchedSpecLabels.join(', ')}) — ${availableQty} units ready at $${product.price_usd}.`,
+        reason: `Exact specification match (${matchedSpecLabels.join(', ')}) — ${availableQty} units ready at ${formatCurrency(Number(product.price_usd || 0), cur)}.`,
         availableQty,
         withinBudget: true,
       };
@@ -235,7 +237,7 @@ export function classifyInventoryMatch(
       matched: true,
       matchType: 'partial_match',
       score: 76,
-      reason: `Specs match (${matchedSpecLabels.join(', ')}), price $${product.price_usd} above $${maxBudget} target.`,
+      reason: `Specs match (${matchedSpecLabels.join(', ')}), price ${formatCurrency(Number(product.price_usd || 0), cur)} above ${formatCurrency(Number(maxBudget || 0), cur)} target.`,
       availableQty,
       withinBudget: false,
     };
@@ -257,7 +259,7 @@ export function classifyInventoryMatch(
       matched: true,
       matchType: withinBudget ? 'partial_match' : 'alternative_match',
       score: 78,
-      reason: `Keyword & category match in ${product.category} (${availableQty} available at $${product.price_usd}).`,
+      reason: `Keyword & category match in ${product.category} (${availableQty} available at ${formatCurrency(Number(product.price_usd || 0), cur)}).`,
       availableQty,
       withinBudget,
     };
@@ -394,18 +396,20 @@ export function prepareRecoveryMessage(opts: {
   contactName: string;
   productName: string;
   priceUsd: number;
+  currency?: string;
   availableQty: number;
   matchType: RecoveryMatchType;
   channel: ChannelType | 'website';
 }): string {
   const firstName = opts.contactName.trim().split(/\s+/)[0] || 'there';
+  const formattedPrice = formatCurrency(opts.priceUsd, opts.currency || 'INR');
   if (opts.matchType === 'exact_match') {
-    return `Hi ${firstName}, great news — the ${opts.productName} you asked about is back in stock (${opts.availableQty} available) at $${opts.priceUsd.toLocaleString()}. Would you like me to reserve one for you today?`;
+    return `Hi ${firstName}, great news — the ${opts.productName} you asked about is back in stock (${opts.availableQty} available) at ${formattedPrice}. Would you like me to reserve one for you today?`;
   }
   if (opts.matchType === 'partial_match') {
-    return `Hi ${firstName}, the ${opts.productName} matching your requirements is available (${opts.availableQty} in stock at $${opts.priceUsd.toLocaleString()}). Let me know if you'd like full specs or a quote.`;
+    return `Hi ${firstName}, the ${opts.productName} matching your requirements is available (${opts.availableQty} in stock at ${formattedPrice}). Let me know if you'd like full specs or a quote.`;
   }
-  return `Hi ${firstName}, while we check availability on your exact request, we currently have ${opts.productName} in stock at $${opts.priceUsd.toLocaleString()} (${opts.availableQty} units ready). Would you like to compare options?`;
+  return `Hi ${firstName}, while we check availability on your exact request, we currently have ${opts.productName} in stock at ${formattedPrice} (${opts.availableQty} units ready). Would you like to compare options?`;
 }
 
 export function isValidRequirementTransition(

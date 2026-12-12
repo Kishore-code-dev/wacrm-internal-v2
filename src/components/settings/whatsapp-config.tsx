@@ -111,6 +111,7 @@ export function WhatsAppConfig() {
   const [wabaId, setWabaId] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
+  const [appSecret, setAppSecret] = useState('');
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
   const [verifyEdited, setVerifyEdited] = useState(false);
@@ -342,6 +343,7 @@ export function WhatsAppConfig() {
         verifyToken.trim() !== MASKED_TOKEN
           ? { verify_token: verifyToken.trim() }
           : {}),
+        ...(appSecret.trim() ? { app_secret: appSecret.trim() } : {}),
         // Optional — only sent when the user filled it in. The server
         // requires it on first save or when changing numbers; for a
         // simple token rotation, leaving it blank skips re-register.
@@ -902,6 +904,23 @@ export function WhatsAppConfig() {
                 {config?.verify_token && !verifyEdited
                   ? t('webhookVerifyTokenSaved')
                   : t('webhookVerifyTokenHint')}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-muted-foreground">
+                Meta App Secret
+                <span className="ml-1 text-muted-foreground">{t('optional')}</span>
+              </Label>
+              <Input
+                type="password"
+                placeholder="From Meta App Settings → Basic → App Secret"
+                value={appSecret}
+                onChange={(e) => setAppSecret(e.target.value)}
+                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              />
+              <p className="text-xs text-muted-foreground">
+                Used to verify incoming WhatsApp webhook signatures from Meta (x-hub-signature-256). Required in production if META_APP_SECRET is not set on the server.
               </p>
             </div>
 

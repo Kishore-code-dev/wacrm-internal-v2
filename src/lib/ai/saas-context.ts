@@ -4,6 +4,7 @@ import {
   classifyClientLifecycle,
   type LifecycleClassification,
 } from '@/lib/contacts/lifecycle';
+import { formatCurrency } from '@/lib/currency';
 
 export interface SaasConversationContext {
   companyName: string;
@@ -23,7 +24,7 @@ export async function loadSaasConversationContext(args: {
   const { db, accountId, conversationId, companyProfile } = args;
 
   const [acctRes, convRes] = await Promise.all([
-    db.from('accounts').select('name').eq('id', accountId).maybeSingle(),
+    db.from('accounts').select('name, default_currency').eq('id', accountId).maybeSingle(),
     conversationId
       ? db
           .from('conversations')
@@ -38,6 +39,10 @@ export async function loadSaasConversationContext(args: {
     typeof acctRes.data?.name === 'string' && acctRes.data.name.trim()
       ? acctRes.data.name.trim()
       : 'Our Company';
+  const accountCurrency =
+    typeof acctRes.data?.default_currency === 'string' && acctRes.data.default_currency.trim()
+      ? acctRes.data.default_currency.trim()
+      : 'INR';
   const channel =
     typeof convRes.data?.channel === 'string' && convRes.data.channel.trim()
       ? convRes.data.channel.trim()
@@ -75,7 +80,7 @@ export async function loadSaasConversationContext(args: {
       .eq('contact_id', resolvedContactId),
     db
       .from('deals')
-      .select('status, title, value, updated_at, created_at')
+      .select('status, title, value, currency, updated_at, created_at')
       .eq('account_id', accountId)
       .eq('contact_id', resolvedContactId)
       .order('updated_at', { ascending: false })
@@ -104,6 +109,7 @@ export async function loadSaasConversationContext(args: {
     status?: string | null;
     title?: string | null;
     value?: number | null;
+    currency?: string | null;
     updated_at?: string | null;
     created_at?: string | null;
   }>;
@@ -123,7 +129,7 @@ export async function loadSaasConversationContext(args: {
 
   const openOrRecentDeal = deals[0];
   const activeDealSummary = openOrRecentDeal?.title
-    ? `${openOrRecentDeal.title} (${openOrRecentDeal.status ?? 'open'}${openOrRecentDeal.value ? `, $${openOrRecentDeal.value}` : ''})`
+    ? `${openOrRecentDeal.title} (${openOrRecentDeal.status ?? 'open'}${openOrRecentDeal.value ? `, ${formatCurrency(openOrRecentDeal.value, openOrRecentDeal.currency || accountCurrency)}` : ''})`
     : null;
 
   return {

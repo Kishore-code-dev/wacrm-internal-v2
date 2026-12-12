@@ -201,7 +201,7 @@ export function CampaignDetailDrawer({
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Budget (USD)</Label>
+                <Label className="text-xs text-muted-foreground">Budget (INR)</Label>
                 <Input
                   type="number"
                   value={budgetUsd}

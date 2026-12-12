@@ -19,6 +19,7 @@ import { apiClient, normalizeApiError } from "@/lib/api/client";
 import { MEMORY_SOURCE_LABELS, REQUIREMENT_STATUSES } from "@/lib/requirements/matcher";
 import { useAuth } from "@/hooks/use-auth";
 import { hasMinRole } from "@/lib/auth/roles";
+import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -45,7 +46,7 @@ const SOURCE_BADGE: Record<MemorySourceType, string> = {
 };
 
 export function RequirementsClient() {
-  const { accountRole } = useAuth();
+  const { accountRole, defaultCurrency } = useAuth();
   const canEdit = hasMinRole(accountRole ?? "owner", "agent");
 
   const [requirements, setRequirements] = useState<CustomerRequirement[]>([]);
@@ -270,7 +271,7 @@ export function RequirementsClient() {
               type="number"
               value={newBudget}
               onChange={(e) => setNewBudget(e.target.value)}
-              placeholder="Budget USD"
+              placeholder={`Budget (${defaultCurrency})`}
               className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
             />
             <Button
@@ -377,7 +378,7 @@ export function RequirementsClient() {
                         </Link>
                         {req.company?.name ? ` (${req.company.name})` : ""}
                         {req.max_budget_usd
-                          ? ` · Target Budget $${Number(req.max_budget_usd).toLocaleString()}`
+                          ? ` · Target Budget ${formatCurrency(Number(req.max_budget_usd), defaultCurrency)}`
                           : ""}
                       </p>
 

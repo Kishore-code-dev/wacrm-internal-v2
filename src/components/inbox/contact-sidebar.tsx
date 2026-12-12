@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { apiClient, createRequestTracker } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
+import { formatCurrency } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type {
   Contact,
@@ -59,6 +60,7 @@ import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 interface ContactSidebarProps {
   contact: Contact | null;
   conversationId?: string | null;
+  initialTags?: Tag[];
   onUseRecoveryDraft?: (text: string) => void;
 }
 
@@ -73,19 +75,20 @@ const SOURCE_SHORT_LABEL: Record<MemorySourceType, string> = {
 export function ContactSidebar({
   contact,
   conversationId,
+  initialTags,
   onUseRecoveryDraft,
 }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
 
-  const { accountId, accountRole } = useAuth();
+  const { accountId, accountRole, defaultCurrency } = useAuth();
   const canManageContactTags = accountRole ? canSendMessages(accountRole) : false;
   const [copied, setCopied] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
-  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [allTags, setAllTags] = useState<Tag[]>(initialTags ?? []);
   const [savingTags, setSavingTags] = useState(false);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
@@ -110,6 +113,7 @@ export function ContactSidebar({
     const tracker = sidebarTrackerRef.current;
     const { token } = tracker.next();
     const supabase = createClient();
+    const hasInitialTags = Boolean(initialTags && initialTags.length > 0);
 
     const [dealsRes, notesRes, tagsRes, allTagsRes, reqRes, recRes, compRes, asRes] =
       await Promise.all([
@@ -127,7 +131,9 @@ export function ContactSidebar({
           .from("contact_tags")
           .select("id, tag_id, tags(*)")
           .eq("contact_id", contact.id),
-        supabase.from("tags").select("*").order("name"),
+        hasInitialTags
+          ? Promise.resolve({ data: null })
+          : supabase.from("tags").select("*").order("name"),
         apiClient.get<{ data: CustomerRequirement[] }>(`/api/requirements?contact_id=${encodeURIComponent(contact.id)}`).catch(() => ({ data: [] })),
         apiClient.get<{ data: RecoveryOpportunity[] }>(`/api/recovery`).catch(() => ({ data: [] })),
         apiClient.get<{ data: Company[] }>(`/api/companies`).catch(() => ({ data: [] })),
@@ -158,7 +164,7 @@ export function ContactSidebar({
       companyList.find((c) => contact.company && c.name.toLowerCase() === contact.company.toLowerCase()) ||
       null;
     setMatchedCompany(compMatch);
-  }, [contact]);
+  }, [contact, initialTags]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -352,7 +358,7 @@ export function ContactSidebar({
         contact_id: contact.id,
         title: `${contact.company || contact.name || "Contact"} — New Opportunity`,
         value: 1000,
-        currency: "USD",
+        currency: defaultCurrency || "INR",
         status: "open",
       });
       if (error) {
@@ -364,7 +370,7 @@ export function ContactSidebar({
     } finally {
       setCreatingDeal(false);
     }
-  }, [contact, accountId, fetchContactData]);
+  }, [contact, accountId, defaultCurrency, fetchContactData]);
 
   if (!contact) {
     return (
@@ -607,8 +613,7 @@ export function ContactSidebar({
                     </p>
                     <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                       <span>
-                        {deal.currency ?? "$"}
-                        {deal.value.toLocaleString()}
+                        {formatCurrency(deal.value, deal.currency || defaultCurrency)}
                       </span>
                       {deal.stage && (
                         <span

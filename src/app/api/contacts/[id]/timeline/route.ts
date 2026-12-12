@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { formatCurrency } from '@/lib/currency';
 
 export interface TimelineEvent {
   id: string;
@@ -36,7 +37,7 @@ export async function GET(
       await Promise.all([
         db.from('conversations').select('id, channel, channel_external_id, channel_metadata, status, last_message_at').eq('account_id', ctx.account.id).eq('contact_id', contactId),
         db.from('leads').select('id, name, source, source_platform, stage, score, created_at').eq('account_id', ctx.account.id).eq('contact_id', contactId),
-        db.from('deals').select('id, title, value, status, created_at').eq('account_id', ctx.account.id).eq('contact_id', contactId),
+        db.from('deals').select('id, title, value, currency, status, created_at').eq('account_id', ctx.account.id).eq('contact_id', contactId),
         db.from('tasks').select('id, title, status, priority, due_at, created_at').eq('account_id', ctx.account.id).eq('contact_id', contactId),
         db.from('contact_notes').select('id, note_text, content, created_at').eq('contact_id', contactId),
         db.from('social_comments').select('id, channel, comment_text, status, created_at').eq('account_id', ctx.account.id).eq('contact_id', contactId),
@@ -100,7 +101,7 @@ export async function GET(
         kind: 'deal',
         channel: 'sales',
         title: `Deal: ${d.title}`,
-        body: `$${Number(d.value ?? 0).toLocaleString()} · ${d.status ?? 'open'}`,
+        body: `${formatCurrency(Number(d.value ?? 0), String((d as { currency?: string | null }).currency || 'INR'))} · ${d.status ?? 'open'}`,
         timestamp: String(d.created_at),
         href: '/pipelines',
       });

@@ -9,13 +9,17 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Edit2,
+  Info,
   Loader2,
   MessageCircle,
   MessagesSquare,
   Plug,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncErrorBanner } from "@/components/ui/async-state";
@@ -37,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { INBOX_UNREAD_REFRESH_EVENT } from "@/lib/notifications/browser-notify";
 import type { ChannelConnection, ChannelType } from "@/types";
 
 interface ConnectionFormState {
@@ -49,6 +54,18 @@ interface ConnectionFormState {
   app_secret: string;
 }
 
+interface EditConnectionFormState {
+  id: string;
+  channel: ChannelType;
+  display_name: string;
+  external_id: string;
+  external_account_id: string;
+  status: "connected" | "disconnected" | "error";
+  access_token: string;
+  verify_token: string;
+  app_secret: string;
+}
+
 const CHANNEL_META: Record<
   ChannelType,
   {
@@ -56,6 +73,7 @@ const CHANNEL_META: Record<
     subtitle: string;
     webhookPath: string;
     externalLabel: string;
+    externalPlaceholder: string;
     icon: typeof MessageCircle;
     accentClass: string;
   }
@@ -65,22 +83,25 @@ const CHANNEL_META: Record<
     subtitle: "Official phone number, WABA ID & click-to-chat campaigns",
     webhookPath: "/api/whatsapp/webhook",
     externalLabel: "Phone Number ID",
+    externalPlaceholder: "e.g. 1497483586778547",
     icon: MessageCircle,
     accentClass: "text-emerald-500",
   },
   instagram: {
     label: "Instagram Business DM",
-    subtitle: "Direct messages, story replies & reel ad inquiries",
+    subtitle: "Direct messages, story replies, reel inquiries & post comments",
     webhookPath: "/api/channels/instagram/webhook",
     externalLabel: "Instagram Business Account ID",
+    externalPlaceholder: "1784... (or leave blank to auto-discover from FB Page)",
     icon: Camera,
     accentClass: "text-pink-500",
   },
   facebook: {
     label: "Facebook Messenger",
-    subtitle: "Facebook Page inbox threads & Lead Ad replies",
+    subtitle: "Facebook Page inbox threads, post comments & Lead Ad forms",
     webhookPath: "/api/channels/facebook/webhook",
     externalLabel: "Facebook Page ID",
+    externalPlaceholder: "e.g. 1512381731956291 (ZenCyrus Tech)",
     icon: MessagesSquare,
     accentClass: "text-blue-500",
   },
@@ -99,9 +120,14 @@ export function ChannelsClient({
   const [loading, setLoading] = useState(!initialLoaded);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState<string | null>(null);
+
+  // Edit state
+  const [editingConn, setEditingConn] = useState<EditConnectionFormState | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [form, setForm] = useState<ConnectionFormState>({
     channel: "whatsapp",
@@ -114,14 +140,13 @@ export function ChannelsClient({
   });
 
   const [simChannel, setSimChannel] = useState<ChannelType>("instagram");
+  const [simKind, setSimKind] = useState<"message" | "comment" | "leadgen">("message");
   const [simSender, setSimSender] = useState("Sofia Chen");
   const [simMessage, setSimMessage] = useState(
     "Hi! Saw your Instagram reel — can we get pricing and a quick demo?",
   );
   const [simulating, setSimulating] = useState(false);
   const [lastSimConvId, setLastSimConvId] = useState<string | null>(null);
-
-  // origin synced via useSyncExternalStore
 
   const loadConnections = useCallback(async () => {
     setError(null);
@@ -194,6 +219,89 @@ export function ChannelsClient({
     }
   }
 
+  async function handleAutoDiscover() {
+    setDiscovering(true);
+    try {
+      const res = await fetch("/api/channels/connections/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          access_token: form.access_token.trim() || undefined,
+          verify_token: form.verify_token.trim() || undefined,
+          app_secret: form.app_secret.trim() || undefined,
+          page_id: /^\d+$/.test(form.external_id.trim()) ? form.external_id.trim() : undefined,
+          auto_connect: true,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Meta auto-discovery failed");
+        return;
+      }
+      const count = Array.isArray(json.connected) ? json.connected.length : 0;
+      if (count > 0) {
+        toast.success(`Discovered and connected ${count} Meta asset(s) successfully!`);
+      } else {
+        toast.info("No new Meta assets found with the provided credentials.");
+      }
+      await loadConnections();
+    } catch {
+      toast.error("Network error running Meta auto-discovery");
+    } finally {
+      setDiscovering(false);
+    }
+  }
+
+  function handleStartEdit(conn: ChannelConnection) {
+    setEditingConn({
+      id: conn.id,
+      channel: conn.channel,
+      display_name: conn.display_name || "",
+      external_id: conn.external_id || "",
+      external_account_id: conn.external_account_id || "",
+      status: conn.status,
+      access_token: "",
+      verify_token: "",
+      app_secret: "",
+    });
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingConn) return;
+    setSavingEdit(true);
+    try {
+      const payload: Record<string, unknown> = {
+        id: editingConn.id,
+        display_name: editingConn.display_name.trim() || undefined,
+        external_id: editingConn.external_id.trim() || undefined,
+        external_account_id: editingConn.external_account_id.trim() || undefined,
+        status: editingConn.status,
+      };
+      if (editingConn.access_token.trim()) payload.access_token = editingConn.access_token.trim();
+      if (editingConn.verify_token.trim()) payload.verify_token = editingConn.verify_token.trim();
+      if (editingConn.app_secret.trim()) payload.app_secret = editingConn.app_secret.trim();
+
+      const res = await fetch("/api/channels/connections", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to update connection");
+        return;
+      }
+      toast.success("Connection updated successfully");
+      setEditingConn(null);
+      await loadConnections();
+    } catch {
+      toast.error("Network error updating connection");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleVerify(conn: ChannelConnection) {
     setVerifyingId(conn.id);
     try {
@@ -246,7 +354,9 @@ export function ChannelsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           channel: simChannel,
+          kind: simKind,
           senderName: simSender.trim() || undefined,
+          text: simMessage.trim(),
           message: simMessage.trim(),
         }),
       });
@@ -256,9 +366,20 @@ export function ChannelsClient({
         return;
       }
       setLastSimConvId(json.conversationId ? String(json.conversationId) : null);
-      toast.success(
-        `Inbound ${CHANNEL_META[simChannel].label} message routed to Inbox & Leads (score ${json.lead?.score ?? 0})`,
-      );
+      if (simKind === "comment") {
+        toast.success(
+          json.leadCaptured
+            ? `Captured new CRM Lead from ${simChannel} comment (score ${json.lead?.score ?? 0})`
+            : `New ${simChannel} comment recorded in Marketing Social Moderation`,
+        );
+      } else if (simKind === "leadgen") {
+        toast.success(`Captured Facebook Lead Ad lead: ${simSender}`);
+      } else {
+        toast.success(
+          `Inbound ${CHANNEL_META[simChannel].label} message routed to Inbox & Leads (score ${json.lead?.score ?? 0})`,
+        );
+      }
+      window.dispatchEvent(new Event(INBOX_UNREAD_REFRESH_EVENT));
     } catch {
       toast.error("Network error running inbound simulation");
     } finally {
@@ -275,6 +396,18 @@ export function ChannelsClient({
         <p className="mt-1 text-sm text-muted-foreground">
           Connect all three Meta messaging channels into one shared CRM inbox with encrypted credentials, webhook routing, and automatic lead scoring.
         </p>
+      </div>
+
+      {/* Meta Portfolio Info Card */}
+      <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4 text-xs text-foreground">
+        <Info className="size-4 shrink-0 text-primary mt-0.5" />
+        <div className="space-y-1">
+          <p className="font-semibold text-foreground">Meta Business Manager ID Reference</p>
+          <p className="text-muted-foreground">
+            In your Meta Business Portfolio (<strong>ZenCyrus Tech</strong>), <strong>1512381731956291</strong> is the Primary <strong>Facebook Page ID</strong>.
+            Your Instagram business account (<strong>ZenCyrus Technologies</strong>) is linked to this Page. You can enter or edit the Facebook Page ID below, or use <strong>Auto-Connect IG &amp; FB</strong> to discover both accounts automatically.
+          </p>
+        </div>
       </div>
 
       {error && (
@@ -351,14 +484,31 @@ export function ChannelsClient({
         {/* Connect / Update Meta Channel Form */}
         <Card className="lg:col-span-7">
           <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <Plug className="size-4 text-primary" />
-              <CardTitle className="text-base font-semibold">
-                Add or Update Meta Channel Connection
-              </CardTitle>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Plug className="size-4 text-primary" />
+                <CardTitle className="text-base font-semibold">
+                  Add or Update Meta Channel Connection
+                </CardTitle>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={discovering}
+                onClick={() => void handleAutoDiscover()}
+                className="h-8 text-xs text-primary border-primary/40 hover:bg-primary/10"
+              >
+                {discovering ? (
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="mr-1.5 size-3.5" />
+                )}
+                Auto-Connect IG &amp; FB
+              </Button>
             </div>
             <CardDescription>
-              Tokens and app secrets are encrypted before storage. Pair with ngrok on port 3000 for live Meta webhooks.
+              Enter credentials manually or click Auto-Connect to resolve Facebook Pages &amp; Instagram Business Accounts automatically.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -421,7 +571,7 @@ export function ChannelsClient({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, display_name: e.target.value }))
                     }
-                    placeholder="Main Brand Account"
+                    placeholder="e.g. ZenCyrus Tech"
                   />
                 </div>
 
@@ -435,7 +585,7 @@ export function ChannelsClient({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, external_id: e.target.value }))
                     }
-                    placeholder="Required for Meta webhook routing"
+                    placeholder={CHANNEL_META[form.channel].externalPlaceholder}
                   />
                 </div>
 
@@ -492,15 +642,40 @@ export function ChannelsClient({
         <Card className="lg:col-span-5">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold">
-              Test Inbound Meta Message
+              Sandbox Inbound Event Simulator
             </CardTitle>
             <CardDescription>
-              Simulate an incoming WhatsApp, Instagram DM, or Facebook message locally to verify Inbox routing and Lead Scoring.
+              Simulate DMs, Instagram/Facebook post comments, or Lead Ads to test real-time alerts &amp; lead capture.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSimulateInbound} className="space-y-3.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sim-kind">Event Type</Label>
+                  <Select
+                    value={simKind}
+                    onValueChange={(val) => {
+                      if (val) setSimKind(val as "message" | "comment" | "leadgen");
+                    }}
+                  >
+                    <SelectTrigger id="sim-kind">
+                      <SelectValue>
+                        {simKind === "message"
+                          ? "Direct Message"
+                          : simKind === "comment"
+                            ? "Post Comment"
+                            : "Lead Ad Form"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="message">Direct Message</SelectItem>
+                      <SelectItem value="comment">Post Comment</SelectItem>
+                      <SelectItem value="leadgen">Lead Ad Form</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="space-y-1.5">
                   <Label htmlFor="sim-channel">Channel</Label>
                   <Select
@@ -514,29 +689,32 @@ export function ChannelsClient({
                         {simChannel === "whatsapp"
                           ? "WhatsApp"
                           : simChannel === "instagram"
-                            ? "Instagram DM"
-                            : "Facebook Messenger"}
+                            ? "Instagram"
+                            : "Facebook"}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="instagram">Instagram</SelectItem>
+                      <SelectItem value="facebook">Facebook</SelectItem>
                       <SelectItem value="whatsapp">WhatsApp</SelectItem>
-                      <SelectItem value="instagram">Instagram DM</SelectItem>
-                      <SelectItem value="facebook">Facebook Messenger</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="sim-sender">Customer name</Label>
-                  <Input
-                    id="sim-sender"
-                    value={simSender}
-                    onChange={(e) => setSimSender(e.target.value)}
-                  />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="sim-message">Customer message</Label>
+                <Label htmlFor="sim-sender">Customer name</Label>
+                <Input
+                  id="sim-sender"
+                  value={simSender}
+                  onChange={(e) => setSimSender(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="sim-message">
+                  {simKind === "comment" ? "Comment text" : "Customer message"}
+                </Label>
                 <Textarea
                   id="sim-message"
                   rows={3}
@@ -548,15 +726,15 @@ export function ChannelsClient({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {lastSimConvId ? (
                   <Link
-                    href={`/inbox?conversationId=${encodeURIComponent(lastSimConvId)}`}
+                    href={`/inbox?c=${encodeURIComponent(lastSimConvId)}`}
                     className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                   >
-                    Open simulated thread
+                    Open thread
                     <ArrowUpRight className="size-3.5" />
                   </Link>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    Creates Contact + Thread + Lead Signal
+                    Routes to Inbox, Marketing Comments &amp; Leads
                   </span>
                 )}
                 <Button type="submit" variant="outline" size="sm" disabled={simulating}>
@@ -565,7 +743,7 @@ export function ChannelsClient({
                   ) : (
                     <Send className="mr-1.5 size-3.5" />
                   )}
-                  Send test inbound
+                  Send test event
                 </Button>
               </div>
             </form>
@@ -578,7 +756,7 @@ export function ChannelsClient({
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-semibold">Configured Connections</CardTitle>
           <CardDescription>
-            Verify credentials against Meta Graph API or remove stale accounts.
+            Click Edit to change IDs or tokens manually, or Verify against Meta Graph API.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -592,101 +770,225 @@ export function ChannelsClient({
               No channel connections configured yet.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {rows.map((row) => {
                 const meta = CHANNEL_META[row.channel] ?? CHANNEL_META.whatsapp;
                 const Icon = meta.icon;
                 const isConfirming = confirmDeleteId === row.id;
+                const isEditing = editingConn?.id === row.id;
+
                 return (
                   <div
                     key={row.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5"
+                    className="rounded-xl border border-border bg-card p-4 transition-colors"
                   >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
-                        <Icon className={cn("size-4", meta.accentClass)} />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-foreground">
-                            {row.display_name || meta.label}
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase",
-                              row.status === "connected"
-                                ? "bg-emerald-500/10 text-emerald-500"
-                                : row.status === "error"
-                                  ? "bg-destructive/10 text-destructive"
-                                  : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {row.status}
-                          </span>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
+                          <Icon className={cn("size-4", meta.accentClass)} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-foreground">
+                              {row.display_name || meta.label}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase",
+                                row.status === "connected"
+                                  ? "bg-emerald-500/10 text-emerald-500"
+                                  : row.status === "error"
+                                    ? "bg-destructive/10 text-destructive"
+                                    : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              {row.status}
+                            </span>
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {meta.label} · External ID:{" "}
+                            <span className="font-mono font-medium text-foreground">{row.external_id || "-"}</span>
+                          </p>
+                          {row.last_error && (
+                            <p className="mt-1 text-xs text-destructive">{row.last_error}</p>
+                          )}
                         </div>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {meta.label} · External ID:{" "}
-                          <span className="font-mono">{row.external_id || "-"}</span>
-                        </p>
-                        {row.last_error && (
-                          <p className="mt-1 text-xs text-destructive">{row.last_error}</p>
-                        )}
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8 text-xs"
-                        disabled={verifyingId === row.id}
-                        onClick={() => void handleVerify(row)}
-                      >
-                        {verifyingId === row.id ? (
-                          <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                        ) : row.status === "connected" ? (
-                          <CheckCircle2 className="mr-1.5 size-3.5 text-emerald-500" />
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs"
+                          onClick={() => handleStartEdit(row)}
+                        >
+                          <Edit2 className="mr-1.5 size-3" />
+                          Edit
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs"
+                          disabled={verifyingId === row.id}
+                          onClick={() => void handleVerify(row)}
+                        >
+                          {verifyingId === row.id ? (
+                            <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                          ) : row.status === "connected" ? (
+                            <CheckCircle2 className="mr-1.5 size-3.5 text-emerald-500" />
+                          ) : (
+                            <ShieldCheck className="mr-1.5 size-3.5" />
+                          )}
+                          Verify
+                        </Button>
+
+                        {isConfirming ? (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="sm"
+                              className="h-8 text-xs"
+                              onClick={() => void handleDelete(row.id)}
+                            >
+                              Confirm
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-xs"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
                         ) : (
-                          <ShieldCheck className="mr-1.5 size-3.5" />
-                        )}
-                        Verify
-                      </Button>
-
-                      {isConfirming ? (
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            className="h-8 text-xs"
-                            onClick={() => void handleDelete(row.id)}
-                          >
-                            Confirm
-                          </Button>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-8 text-xs"
-                            onClick={() => setConfirmDeleteId(null)}
+                            className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                            onClick={() => setConfirmDeleteId(row.id)}
+                          >
+                            <Trash2 className="mr-1 size-3.5" />
+                            Delete
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Inline Manual Edit Form */}
+                    {isEditing && (
+                      <form
+                        onSubmit={handleSaveEdit}
+                        className="mt-4 pt-4 border-t border-border space-y-3 bg-muted/20 p-3 rounded-lg"
+                      >
+                        <div className="flex items-center justify-between pb-1">
+                          <p className="text-xs font-semibold text-foreground">
+                            Edit {meta.label} Connection Details
+                          </p>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0"
+                            onClick={() => setEditingConn(null)}
+                          >
+                            <X className="size-3.5" />
+                          </Button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">Display Name</Label>
+                            <Input
+                              value={editingConn.display_name}
+                              onChange={(e) =>
+                                setEditingConn((p) => p && { ...p, display_name: e.target.value })
+                              }
+                              className="h-8 text-xs bg-background"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">{meta.externalLabel} *</Label>
+                            <Input
+                              value={editingConn.external_id}
+                              onChange={(e) =>
+                                setEditingConn((p) => p && { ...p, external_id: e.target.value })
+                              }
+                              placeholder={meta.externalPlaceholder}
+                              className="h-8 text-xs font-mono bg-background"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">Status</Label>
+                            <select
+                              value={editingConn.status}
+                              onChange={(e) =>
+                                setEditingConn((p) =>
+                                  p
+                                    ? {
+                                        ...p,
+                                        status: e.target.value as "connected" | "disconnected" | "error",
+                                      }
+                                    : null,
+                                )
+                              }
+                              className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs"
+                            >
+                              <option value="connected">Connected</option>
+                              <option value="disconnected">Disconnected</option>
+                              <option value="error">Error</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">New Access Token (optional)</Label>
+                            <Input
+                              type="password"
+                              value={editingConn.access_token}
+                              onChange={(e) =>
+                                setEditingConn((p) => p && { ...p, access_token: e.target.value })
+                              }
+                              placeholder="Leave blank to keep existing"
+                              className="h-8 text-xs bg-background"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">Verify Token (optional)</Label>
+                            <Input
+                              value={editingConn.verify_token}
+                              onChange={(e) =>
+                                setEditingConn((p) => p && { ...p, verify_token: e.target.value })
+                              }
+                              placeholder="Leave blank to keep existing"
+                              className="h-8 text-xs bg-background"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => setEditingConn(null)}
                           >
                             Cancel
                           </Button>
+                          <Button type="submit" size="sm" className="h-7 text-xs" disabled={savingEdit}>
+                            {savingEdit && <Loader2 className="size-3 animate-spin mr-1" />}
+                            Save Changes
+                          </Button>
                         </div>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 text-xs text-muted-foreground hover:text-destructive"
-                          onClick={() => setConfirmDeleteId(row.id)}
-                        >
-                          <Trash2 className="mr-1 size-3.5" />
-                          Delete
-                        </Button>
-                      )}
-                    </div>
+                      </form>
+                    )}
                   </div>
                 );
               })}

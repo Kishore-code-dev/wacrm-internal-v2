@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
-import { buildServerGeminiConfig, hasGeminiEnvKey } from './gemini'
+import {
+  GEMINI_FREE_MODEL,
+  buildServerGeminiConfig,
+  getServerGeminiApiKey,
+  hasGeminiEnvKey,
+} from './gemini'
 import type { AiConfig, AiProvider } from './types'
 
 import { parseBlockedTerms } from './moderation'
@@ -93,7 +98,7 @@ export async function loadAiConfig(
       plainKey = decrypted
     }
   } else if (isGemini) {
-    plainKey = process.env.GEMINI_API_KEY?.trim() || ''
+    plainKey = getServerGeminiApiKey()
   }
 
   let embeddingsApiKey: string | null = null
@@ -125,12 +130,17 @@ export async function loadAiConfig(
       )
     }
   } else if (row.fallback_provider === 'gemini') {
-    fallbackApiKey = process.env.GEMINI_API_KEY?.trim() || null
+    fallbackApiKey = getServerGeminiApiKey() || null
   }
+
+  const resolvedModel =
+    isGemini && (!row.model || row.model === 'gemini-2.5-flash')
+      ? GEMINI_FREE_MODEL
+      : row.model
 
   return {
     provider: row.provider,
-    model: row.model,
+    model: resolvedModel,
     baseUrl: row.base_url,
     apiKey: plainKey,
     systemPrompt: row.system_prompt,

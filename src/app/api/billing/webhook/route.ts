@@ -11,6 +11,8 @@ import {
 } from '@/lib/sql/driver';
 import { getPlanIdByStripePriceId, getSaasPlan, isPlanId } from '@/lib/saas/plans';
 import { getStripeClient } from '@/lib/saas/stripe';
+import { invalidateMysqlSessionCacheByAccount } from '@/lib/auth/session';
+import { invalidateTenantStatusCache } from '@/lib/saas/quotas';
 
 function toSqlDt(secOrDate: number | Date | null | undefined): Date | string | null {
   if (!secOrDate) return null;
@@ -144,6 +146,8 @@ async function syncWorkspaceSubscription(args: {
       args.accountId,
     ],
   );
+  invalidateTenantStatusCache(args.accountId);
+  invalidateMysqlSessionCacheByAccount(args.accountId);
 }
 
 export async function POST(request: Request) {
@@ -257,6 +261,8 @@ export async function POST(request: Request) {
           `UPDATE platform_tenants SET status = 'past_due', updated_at = ? WHERE account_id = ?`,
           [nowDt, accountId],
         );
+        invalidateTenantStatusCache(accountId);
+        invalidateMysqlSessionCacheByAccount(accountId);
       }
       break;
     }

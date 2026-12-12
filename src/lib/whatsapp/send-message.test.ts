@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
+  isSimulatedChannelThread,
   sendMessageToConversation,
   SendMessageError,
   type SendMessageParams,
@@ -530,3 +531,122 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
     );
   });
 });
+
+describe('isSimulatedChannelThread and omnichannel IG/FB routing', () => {
+  it('identifies simulated threads by metadata or synthetic external ID prefix', () => {
+    expect(
+      isSimulatedChannelThread(
+        { channel_external_id: 'instagram-sim-38785', channel_metadata: {} },
+        'instagram-sim-38785'
+      )
+    ).toBe(true);
+    expect(
+      isSimulatedChannelThread({ channel_external_id: '17841400', channel_metadata: { simulated: true } })
+    ).toBe(true);
+    expect(
+      isSimulatedChannelThread(
+        { channel_external_id: '15552438785', channel_metadata: {} },
+        '15552438785',
+        { phone: '+15552438785', ig_user_id: '@instagram-sim-38785' },
+      ),
+    ).toBe(true);
+    expect(
+      isSimulatedChannelThread(
+        { channel_external_id: '1512381731956291', channel_metadata: { source: 'meta_webhook' } },
+        '1512381731956291'
+      )
+    ).toBe(false);
+  });
+
+  it('persists simulated Instagram replies locally without hitting Meta Graph API', async () => {
+    const captured: CapturedWrites = {};
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const simDb = {
+      from(table: string) {
+        const builder: Record<string, unknown> = {
+          select: () => builder,
+          eq: () => builder,
+          insert: (row: Record<string, unknown>) => {
+            if (table === 'messages') captured.message = row;
+            return builder;
+          },
+          update: (row: Record<string, unknown>) => {
+            if (table === 'conversations') captured.conversation = row;
+            return builder;
+          },
+          single: async () => {
+            if (table === 'conversations') {
+              return {
+                data: {
+                  id: 'cv-ig-sim',
+                  channel: 'instagram',
+                  channel_external_id: 'instagram-sim-38785',
+                  channel_metadata: { simulated: true },
+                  contact: { id: 'ct-sim', ig_user_id: 'instagram-sim-38785' },
+                },
+                error: null,
+              };
+            }
+            if (table === 'messages') {
+              return { data: { id: 'msg-sim-1' }, error: null };
+            }
+            return { data: null, error: null };
+          },
+        };
+        return builder;
+      },
+    } as unknown as SupabaseClient;
+
+    const result = await sendMessageToConversation(simDb, 'acct-1', {
+      conversationId: 'cv-ig-sim',
+      messageType: 'text',
+      contentText: 'HIII',
+    });
+
+    expect(result.whatsappMessageId).toMatch(/^sim\.instagram\.agent\./);
+    expect(captured.message?.channel).toBe('instagram');
+    expect(captured.message?.content_text).toBe('HIII');
+    expect(captured.conversation?.last_message_text).toBe('HIII');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('rejects non-simulated Instagram threads whose recipient ID is not numeric', async () => {
+    const nonNumericDb = {
+      from(table: string) {
+        const builder: Record<string, unknown> = {
+          select: () => builder,
+          eq: () => builder,
+          single: async () => {
+            if (table === 'conversations') {
+              return {
+                data: {
+                  id: 'cv-ig-bad',
+                  channel: 'instagram',
+                  channel_external_id: '@kiso0re_',
+                  channel_metadata: {},
+                  contact: { id: 'ct-bad', ig_user_id: '@kiso0re_' },
+                },
+                error: null,
+              };
+            }
+            return { data: null, error: null };
+          },
+        };
+        return builder;
+      },
+    } as unknown as SupabaseClient;
+
+    await expect(
+      sendMessageToConversation(nonNumericDb, 'acct-1', {
+        conversationId: 'cv-ig-bad',
+        messageType: 'text',
+        contentText: 'HIII',
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_recipient',
+      status: 400,
+    });
+  });
+});
+

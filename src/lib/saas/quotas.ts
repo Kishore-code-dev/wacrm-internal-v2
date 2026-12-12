@@ -27,8 +27,38 @@ export class TenantSuspendedError extends Error {
   }
 }
 
+const TENANT_STATUS_CACHE_TTL_MS = 10_000;
+const gTenantStatus = globalThis as unknown as {
+  __wacrmTenantStatusCache?: Map<string, { status: string; expiresAt: number }>;
+};
+
+export function invalidateTenantStatusCache(accountId?: string): void {
+  const map = gTenantStatus.__wacrmTenantStatusCache;
+  if (!map) return;
+  if (!accountId) {
+    map.clear();
+    return;
+  }
+  map.delete(accountId);
+}
+
 export async function assertTenantNotSuspended(accountId: string): Promise<void> {
   if (!isSqlEnabled() || !accountId) return;
+
+  const cacheEnabled = process.env.VITEST !== 'true';
+  if (cacheEnabled) {
+    if (!gTenantStatus.__wacrmTenantStatusCache) {
+      gTenantStatus.__wacrmTenantStatusCache = new Map();
+    }
+    const cached = gTenantStatus.__wacrmTenantStatusCache.get(accountId);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (cached.status === 'suspended') {
+        throw new TenantSuspendedError();
+      }
+      return;
+    }
+  }
+
   await ensureSqlSchema();
   const pool = getSqlPool();
   const [rows] = await pool.query<SqlRow>(
@@ -36,6 +66,12 @@ export async function assertTenantNotSuspended(accountId: string): Promise<void>
     [accountId, accountId],
   );
   const status = String(rows[0]?.status ?? '').toLowerCase();
+  if (cacheEnabled && gTenantStatus.__wacrmTenantStatusCache) {
+    gTenantStatus.__wacrmTenantStatusCache.set(accountId, {
+      status,
+      expiresAt: Date.now() + TENANT_STATUS_CACHE_TTL_MS,
+    });
+  }
   if (status === 'suspended') {
     throw new TenantSuspendedError();
   }

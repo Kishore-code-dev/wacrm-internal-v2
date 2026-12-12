@@ -528,14 +528,43 @@ function buildWhereFromSearchParams(
 
 function resolveSelectColumns(selectExpr: string, meta: TableSchemaMeta): string {
   const trimmed = selectExpr.trim();
-  if (!trimmed || trimmed === '*' || trimmed.includes('(')) {
+  if (!trimmed || trimmed === '*') {
     return '*';
   }
-  const cols = splitTopLevelClauses(trimmed)
-    .map((c) => c.trim())
-    .filter((c) => meta.columns.includes(c));
-  if (cols.length === 0) return '*';
-  return cols.map(quoteId).join(', ');
+  const clauses = splitTopLevelClauses(trimmed);
+  const colSet = new Set<string>();
+  const ensureCol = (col: string) => {
+    if (meta.columns.includes(col)) colSet.add(col);
+  };
+
+  for (const rawClause of clauses) {
+    const clause = rawClause.trim();
+    if (!clause) continue;
+    if (clause === '*') {
+      return '*';
+    }
+    if (clause.includes('(')) {
+      ensureCol('id');
+      const lower = clause.toLowerCase();
+      if (lower.startsWith('contact')) ensureCol('contact_id');
+      if (lower.startsWith('conversation')) ensureCol('conversation_id');
+      if (lower.startsWith('stage')) ensureCol('stage_id');
+      if (lower.startsWith('assignee')) ensureCol('assigned_to');
+      if (lower.startsWith('lead')) ensureCol('lead_id');
+      if (lower.startsWith('automation')) ensureCol('automation_id');
+      if (lower.startsWith('tag')) ensureCol('tag_id');
+      if (lower.startsWith('company')) ensureCol('company_id');
+      if (lower.startsWith('product')) ensureCol('product_id');
+      if (lower.startsWith('requirement')) ensureCol('requirement_id');
+      continue;
+    }
+    if (meta.columns.includes(clause)) {
+      colSet.add(clause);
+    }
+  }
+
+  if (colSet.size === 0) return '*';
+  return [...colSet].map(quoteId).join(', ');
 }
 
 async function fetchByIdsMap(
@@ -578,80 +607,98 @@ async function enrichMysqlRows(
 ): Promise<Record<string, unknown>[]> {
   if (rows.length === 0) return rows;
   const pool = getSqlPool();
-  const hasParen = selectExpr.includes('(');
+  const trimmedSelect = selectExpr.trim();
+  const wantsWildcard = !trimmedSelect || trimmedSelect === '*';
+  const hasParen = trimmedSelect.includes('(');
   const needsRelationHints =
     hasParen ||
-    table === 'conversations' ||
-    table === 'lead_signals' ||
-    table === 'deals' ||
-    table === 'customer_requirements' ||
-    table === 'recovery_opportunities' ||
-    table === 'after_sales_records';
+    (wantsWildcard &&
+      (table === 'conversations' ||
+        table === 'lead_signals' ||
+        table === 'deals' ||
+        table === 'customer_requirements' ||
+        table === 'recovery_opportunities' ||
+        table === 'after_sales_records'));
 
   if (!needsRelationHints) return rows;
 
   const cloned = rows.map((r) => ({ ...r }));
+  const tasks: Array<Promise<void>> = [];
 
   // Contact hydration
   if (
     selectExpr.includes('contact') ||
-    table === 'conversations' ||
-    table === 'lead_signals' ||
-    table === 'deals' ||
-    table === 'leads' ||
-    table === 'tasks' ||
-    table === 'customer_requirements' ||
-    table === 'recovery_opportunities' ||
-    table === 'after_sales_records'
+    (wantsWildcard &&
+      (table === 'conversations' ||
+        table === 'lead_signals' ||
+        table === 'deals' ||
+        table === 'customer_requirements' ||
+        table === 'recovery_opportunities' ||
+        table === 'after_sales_records'))
   ) {
     const contactIds = cloned.map((r) => String(r.contact_id ?? '')).filter(Boolean);
     if (contactIds.length > 0) {
-      const contactMap = await fetchByIdsMap('contacts', contactIds, 'id', scope);
-      const ownedContactIds = [...contactMap.keys()];
-      const contactTagsByContact = new Map<string, { tags: Record<string, unknown>[]; links: Record<string, unknown>[] }>();
-      if ((selectExpr.includes('contact_tags') || selectExpr.includes('tags')) && ownedContactIds.length > 0) {
-        const placeholders = ownedContactIds.map(() => '?').join(', ');
-        const tagWhere = scope?.kind === 'user' ? ' AND c.account_id = ?' : '';
-        const tagParams: unknown[] = [...ownedContactIds];
-        if (scope?.kind === 'user') tagParams.push(scope.accountId);
-        const [ctRows] = await pool.query<SqlRow>(
-          `SELECT ct.*, t.id AS _tag_id, t.name AS _tag_name, t.color AS _tag_color, t.account_id AS _tag_account_id
-           FROM contact_tags ct
-           JOIN contacts c ON c.id = ct.contact_id
-           LEFT JOIN tags t ON t.id = ct.tag_id
-           WHERE ct.contact_id IN (${placeholders})${tagWhere}`,
-          tagParams,
-        );
-        for (const r of ctRows) {
-          const cid = String(r.contact_id);
-          if (!contactTagsByContact.has(cid)) {
-            contactTagsByContact.set(cid, { tags: [], links: [] });
+      tasks.push(
+        (async () => {
+          const contactMap = await fetchByIdsMap('contacts', contactIds, 'id', scope);
+          const ownedContactIds = [...contactMap.keys()];
+          const contactTagsByContact = new Map<
+            string,
+            { tags: Record<string, unknown>[]; links: Record<string, unknown>[] }
+          >();
+          if (
+            (selectExpr.includes('contact_tags') || selectExpr.includes('tags')) &&
+            ownedContactIds.length > 0
+          ) {
+            const placeholders = ownedContactIds.map(() => '?').join(', ');
+            const tagWhere = scope?.kind === 'user' ? ' AND c.account_id = ?' : '';
+            const tagParams: unknown[] = [...ownedContactIds];
+            if (scope?.kind === 'user') tagParams.push(scope.accountId);
+            const [ctRows] = await pool.query<SqlRow>(
+              `SELECT ct.*, t.id AS _tag_id, t.name AS _tag_name, t.color AS _tag_color, t.account_id AS _tag_account_id
+               FROM contact_tags ct
+               JOIN contacts c ON c.id = ct.contact_id
+               LEFT JOIN tags t ON t.id = ct.tag_id
+               WHERE ct.contact_id IN (${placeholders})${tagWhere}`,
+              tagParams,
+            );
+            for (const r of ctRows) {
+              const cid = String(r.contact_id);
+              if (!contactTagsByContact.has(cid)) {
+                contactTagsByContact.set(cid, { tags: [], links: [] });
+              }
+              const entry = contactTagsByContact.get(cid)!;
+              const tagObj = r._tag_id
+                ? {
+                    id: r._tag_id,
+                    name: r._tag_name,
+                    color: r._tag_color,
+                    account_id: r._tag_account_id,
+                  }
+                : null;
+              if (tagObj) entry.tags.push(tagObj);
+              entry.links.push({
+                id: r.id,
+                contact_id: r.contact_id,
+                tag_id: r.tag_id,
+                tag: tagObj,
+                tags: tagObj,
+              });
+            }
           }
-          const entry = contactTagsByContact.get(cid)!;
-          const tagObj = r._tag_id
-            ? { id: r._tag_id, name: r._tag_name, color: r._tag_color, account_id: r._tag_account_id }
-            : null;
-          if (tagObj) entry.tags.push(tagObj);
-          entry.links.push({
-            id: r.id,
-            contact_id: r.contact_id,
-            tag_id: r.tag_id,
-            tag: tagObj,
-            tags: tagObj,
-          });
-        }
-      }
-      for (const r of cloned) {
-        if (r.contact_id && !r.contact) {
-          const c = contactMap.get(String(r.contact_id));
-          if (c) {
-            const ctInfo = contactTagsByContact.get(String(r.contact_id));
-            r.contact = ctInfo
-              ? { ...c, tags: ctInfo.tags, contact_tags: ctInfo.links }
-              : { ...c };
+          for (const r of cloned) {
+            if (r.contact_id && !r.contact) {
+              const c = contactMap.get(String(r.contact_id));
+              if (c) {
+                const ctInfo = contactTagsByContact.get(String(r.contact_id));
+                r.contact = ctInfo
+                  ? { ...c, tags: ctInfo.tags, contact_tags: ctInfo.links }
+                  : { ...c };
+              }
+            }
           }
-        }
-      }
+        })(),
+      );
     }
   }
 
@@ -659,175 +706,286 @@ async function enrichMysqlRows(
   if (table === 'contacts' && (selectExpr.includes('tags') || selectExpr.includes('contact_tags'))) {
     const contactIds = cloned.map((r) => String(r.id ?? '')).filter(Boolean);
     if (contactIds.length > 0) {
-      const placeholders = contactIds.map(() => '?').join(', ');
-      const acctFilter = scope?.kind === 'user' ? ' AND c.account_id = ?' : '';
-      const params: unknown[] = [...contactIds];
-      if (scope?.kind === 'user') params.push(scope.accountId);
-      const [ctRows] = await pool.query<SqlRow>(
-        `SELECT ct.*, t.id AS _tag_id, t.name AS _tag_name, t.color AS _tag_color, t.account_id AS _tag_account_id
-         FROM contact_tags ct
-         JOIN contacts c ON c.id = ct.contact_id
-         LEFT JOIN tags t ON t.id = ct.tag_id
-         WHERE ct.contact_id IN (${placeholders})${acctFilter}`,
-        params,
+      tasks.push(
+        (async () => {
+          const placeholders = contactIds.map(() => '?').join(', ');
+          const acctFilter = scope?.kind === 'user' ? ' AND c.account_id = ?' : '';
+          const params: unknown[] = [...contactIds];
+          if (scope?.kind === 'user') params.push(scope.accountId);
+          const [ctRows] = await pool.query<SqlRow>(
+            `SELECT ct.*, t.id AS _tag_id, t.name AS _tag_name, t.color AS _tag_color, t.account_id AS _tag_account_id
+             FROM contact_tags ct
+             JOIN contacts c ON c.id = ct.contact_id
+             LEFT JOIN tags t ON t.id = ct.tag_id
+             WHERE ct.contact_id IN (${placeholders})${acctFilter}`,
+            params,
+          );
+          const map = new Map<
+            string,
+            { tags: Record<string, unknown>[]; links: Record<string, unknown>[] }
+          >();
+          for (const r of ctRows) {
+            const cid = String(r.contact_id);
+            if (!map.has(cid)) map.set(cid, { tags: [], links: [] });
+            const entry = map.get(cid)!;
+            const tagObj = r._tag_id
+              ? {
+                  id: r._tag_id,
+                  name: r._tag_name,
+                  color: r._tag_color,
+                  account_id: r._tag_account_id,
+                }
+              : null;
+            if (tagObj) entry.tags.push(tagObj);
+            entry.links.push({
+              id: r.id,
+              contact_id: r.contact_id,
+              tag_id: r.tag_id,
+              tag: tagObj,
+              tags: tagObj,
+            });
+          }
+          for (const r of cloned) {
+            const info = map.get(String(r.id)) ?? { tags: [], links: [] };
+            r.tags = info.tags;
+            r.contact_tags = info.links;
+          }
+        })(),
       );
-      const map = new Map<string, { tags: Record<string, unknown>[]; links: Record<string, unknown>[] }>();
-      for (const r of ctRows) {
-        const cid = String(r.contact_id);
-        if (!map.has(cid)) map.set(cid, { tags: [], links: [] });
-        const entry = map.get(cid)!;
-        const tagObj = r._tag_id
-          ? { id: r._tag_id, name: r._tag_name, color: r._tag_color, account_id: r._tag_account_id }
-          : null;
-        if (tagObj) entry.tags.push(tagObj);
-        entry.links.push({ id: r.id, contact_id: r.contact_id, tag_id: r.tag_id, tag: tagObj, tags: tagObj });
-      }
-      for (const r of cloned) {
-        const info = map.get(String(r.id)) ?? { tags: [], links: [] };
-        r.tags = info.tags;
-        r.contact_tags = info.links;
-      }
     }
   }
 
   // Conversation hydration
-  if (selectExpr.includes('conversation') || table === 'lead_signals') {
+  if (selectExpr.includes('conversation') || (wantsWildcard && table === 'lead_signals')) {
     const convIds = cloned.map((r) => String(r.conversation_id ?? '')).filter(Boolean);
     if (convIds.length > 0) {
-      const convMap = await fetchByIdsMap('conversations', convIds, 'id', scope);
-      const nestedContactIds = [...convMap.values()].map((c) => String(c.contact_id ?? '')).filter(Boolean);
-      const nestedContacts = nestedContactIds.length > 0 ? await fetchByIdsMap('contacts', nestedContactIds, 'id', scope) : new Map();
-      for (const r of cloned) {
-        if (r.conversation_id) {
-          const conv = convMap.get(String(r.conversation_id));
-          if (conv) {
-            const cObj = conv.contact_id ? nestedContacts.get(String(conv.contact_id)) ?? null : null;
-            if (!r.conversation) r.conversation = { ...conv };
-            if (selectExpr.includes('conversations') && !r.conversations) {
-              r.conversations = { ...conv, contacts: cObj ? { ...cObj } : null };
+      tasks.push(
+        (async () => {
+          const convMap = await fetchByIdsMap('conversations', convIds, 'id', scope);
+          const nestedContactIds = [...convMap.values()]
+            .map((c) => String(c.contact_id ?? ''))
+            .filter(Boolean);
+          const nestedContacts =
+            nestedContactIds.length > 0 && selectExpr.includes('contacts')
+              ? await fetchByIdsMap('contacts', nestedContactIds, 'id', scope)
+              : new Map();
+          for (const r of cloned) {
+            if (r.conversation_id) {
+              const conv = convMap.get(String(r.conversation_id));
+              if (conv) {
+                const cObj = conv.contact_id
+                  ? nestedContacts.get(String(conv.contact_id)) ?? null
+                  : null;
+                if (!r.conversation) r.conversation = { ...conv };
+                if (selectExpr.includes('conversations') && !r.conversations) {
+                  r.conversations = { ...conv, contacts: cObj ? { ...cObj } : null };
+                }
+              }
             }
           }
-        }
-      }
+        })(),
+      );
     }
   }
 
   if (table === 'automation_logs' && selectExpr.includes('automation')) {
     const autoIds = cloned.map((r) => String(r.automation_id ?? '')).filter(Boolean);
-    const autoMap = await fetchByIdsMap('automations', autoIds, 'id', scope);
-    for (const r of cloned) {
-      if (r.automation_id && !r.automation) {
-        const a = autoMap.get(String(r.automation_id));
-        if (a) r.automation = a;
-      }
+    if (autoIds.length > 0) {
+      tasks.push(
+        (async () => {
+          const autoMap = await fetchByIdsMap('automations', autoIds, 'id', scope);
+          for (const r of cloned) {
+            if (r.automation_id && !r.automation) {
+              const a = autoMap.get(String(r.automation_id));
+              if (a) r.automation = a;
+            }
+          }
+        })(),
+      );
     }
   }
 
   if (table === 'deals') {
-    if (selectExpr.includes('stage')) {
+    if (selectExpr.includes('stage') || wantsWildcard) {
       const stageIds = cloned.map((r) => String(r.stage_id ?? '')).filter(Boolean);
-      const stageMap = await fetchByIdsMap('pipeline_stages', stageIds, 'id', scope);
-      for (const r of cloned) {
-        if (r.stage_id && !r.stage) {
-          const st = stageMap.get(String(r.stage_id));
-          if (st) r.stage = st;
-        }
+      if (stageIds.length > 0) {
+        tasks.push(
+          (async () => {
+            const stageMap = await fetchByIdsMap('pipeline_stages', stageIds, 'id', scope);
+            for (const r of cloned) {
+              if (r.stage_id && !r.stage) {
+                const st = stageMap.get(String(r.stage_id));
+                if (st) r.stage = st;
+              }
+            }
+          })(),
+        );
       }
     }
-    if (selectExpr.includes('assignee')) {
+    if (selectExpr.includes('assignee') || wantsWildcard) {
       const userIds = cloned.map((r) => String(r.assigned_to ?? '')).filter(Boolean);
-      const profMap = await fetchByIdsMap('profiles', userIds, 'user_id', scope);
-      for (const r of cloned) {
-        if (r.assigned_to && !r.assignee) {
-          const p = profMap.get(String(r.assigned_to));
-          if (p) r.assignee = p;
-        }
+      if (userIds.length > 0) {
+        tasks.push(
+          (async () => {
+            const profMap = await fetchByIdsMap('profiles', userIds, 'user_id', scope);
+            for (const r of cloned) {
+              if (r.assigned_to && !r.assignee) {
+                const p = profMap.get(String(r.assigned_to));
+                if (p) r.assignee = p;
+              }
+            }
+          })(),
+        );
       }
     }
   }
 
   if (table === 'leads' && selectExpr.includes('assignee')) {
     const userIds = cloned.map((r) => String(r.assigned_to ?? '')).filter(Boolean);
-    const profMap = await fetchByIdsMap('profiles', userIds, 'user_id', scope);
-    for (const r of cloned) {
-      if (r.assigned_to && !r.assignee) {
-        const p = profMap.get(String(r.assigned_to));
-        if (p) r.assignee = p;
-      }
+    if (userIds.length > 0) {
+      tasks.push(
+        (async () => {
+          const profMap = await fetchByIdsMap('profiles', userIds, 'user_id', scope);
+          for (const r of cloned) {
+            if (r.assigned_to && !r.assignee) {
+              const p = profMap.get(String(r.assigned_to));
+              if (p) r.assignee = p;
+            }
+          }
+        })(),
+      );
     }
   }
 
   if (table === 'tasks' && selectExpr.includes('lead')) {
     const leadIds = cloned.map((r) => String(r.lead_id ?? '')).filter(Boolean);
-    const leadMap = await fetchByIdsMap('leads', leadIds, 'id', scope);
-    for (const r of cloned) {
-      if (r.lead_id && !r.lead) {
-        const l = leadMap.get(String(r.lead_id));
-        if (l) r.lead = l;
-      }
+    if (leadIds.length > 0) {
+      tasks.push(
+        (async () => {
+          const leadMap = await fetchByIdsMap('leads', leadIds, 'id', scope);
+          for (const r of cloned) {
+            if (r.lead_id && !r.lead) {
+              const l = leadMap.get(String(r.lead_id));
+              if (l) r.lead = l;
+            }
+          }
+        })(),
+      );
     }
   }
 
   if (table === 'contact_tags' && selectExpr.includes('tags')) {
     const tagIds = cloned.map((r) => String(r.tag_id ?? '')).filter(Boolean);
-    const tagMap = await fetchByIdsMap('tags', tagIds, 'id', scope);
-    for (const r of cloned) {
-      const t = r.tag_id ? tagMap.get(String(r.tag_id)) ?? null : null;
-      r.tags = t;
-      r.tag = t;
+    if (tagIds.length > 0) {
+      tasks.push(
+        (async () => {
+          const tagMap = await fetchByIdsMap('tags', tagIds, 'id', scope);
+          for (const r of cloned) {
+            const t = r.tag_id ? tagMap.get(String(r.tag_id)) ?? null : null;
+            r.tags = t;
+            r.tag = t;
+          }
+        })(),
+      );
     }
   }
 
   if (table === 'pipelines' && selectExpr.includes('pipeline_stages')) {
     const pIds = cloned.map((r) => String(r.id ?? '')).filter(Boolean);
     if (pIds.length > 0) {
-      const placeholders = pIds.map(() => '?').join(', ');
-      const acctFilter = scope?.kind === 'user' ? ' AND EXISTS (SELECT 1 FROM pipelines _p WHERE _p.id = pipeline_stages.pipeline_id AND _p.account_id = ?)' : '';
-      const params: unknown[] = [...pIds];
-      if (scope?.kind === 'user') params.push(scope.accountId);
-      const [stageRows] = await pool.query<SqlRow>(
-        `SELECT * FROM pipeline_stages WHERE pipeline_id IN (${placeholders})${acctFilter} ORDER BY position ASC`,
-        params,
+      tasks.push(
+        (async () => {
+          const placeholders = pIds.map(() => '?').join(', ');
+          const acctFilter =
+            scope?.kind === 'user'
+              ? ' AND EXISTS (SELECT 1 FROM pipelines _p WHERE _p.id = pipeline_stages.pipeline_id AND _p.account_id = ?)'
+              : '';
+          const params: unknown[] = [...pIds];
+          if (scope?.kind === 'user') params.push(scope.accountId);
+          const [stageRows] = await pool.query<SqlRow>(
+            `SELECT * FROM pipeline_stages WHERE pipeline_id IN (${placeholders})${acctFilter} ORDER BY position ASC`,
+            params,
+          );
+          const byPipe = new Map<string, Record<string, unknown>[]>();
+          for (const s of stageRows) {
+            const pid = String(s.pipeline_id);
+            if (!byPipe.has(pid)) byPipe.set(pid, []);
+            byPipe
+              .get(pid)!
+              .push(normalizeReadRow('pipeline_stages', s as Record<string, unknown>, scope));
+          }
+          for (const r of cloned) {
+            r.pipeline_stages = byPipe.get(String(r.id)) ?? [];
+          }
+        })(),
       );
-      const byPipe = new Map<string, Record<string, unknown>[]>();
-      for (const s of stageRows) {
-        const pid = String(s.pipeline_id);
-        if (!byPipe.has(pid)) byPipe.set(pid, []);
-        byPipe.get(pid)!.push(normalizeReadRow('pipeline_stages', s as Record<string, unknown>, scope));
+    }
+  }
+
+  if (
+    table === 'customer_requirements' ||
+    table === 'recovery_opportunities' ||
+    table === 'after_sales_records'
+  ) {
+    const wantsCompany = wantsWildcard || selectExpr.includes('company');
+    const wantsProduct = wantsWildcard || selectExpr.includes('product');
+    const wantsReq =
+      table === 'recovery_opportunities' && (wantsWildcard || selectExpr.includes('requirement'));
+
+    if (wantsCompany) {
+      const compIds = cloned.map((r) => String(r.company_id ?? '')).filter(Boolean);
+      if (compIds.length > 0) {
+        tasks.push(
+          (async () => {
+            const compMap = await fetchByIdsMap('companies', compIds, 'id', scope);
+            for (const r of cloned) {
+              if (r.company_id && !r.company) {
+                const comp = compMap.get(String(r.company_id));
+                if (comp) r.company = comp;
+              }
+            }
+          })(),
+        );
       }
-      for (const r of cloned) {
-        r.pipeline_stages = byPipe.get(String(r.id)) ?? [];
+    }
+
+    if (wantsProduct) {
+      const prodIds = cloned.map((r) => String(r.product_id ?? '')).filter(Boolean);
+      if (prodIds.length > 0) {
+        tasks.push(
+          (async () => {
+            const prodMap = await fetchByIdsMap('products', prodIds, 'id', scope);
+            for (const r of cloned) {
+              if (r.product_id && !r.product) {
+                const prod = prodMap.get(String(r.product_id));
+                if (prod) r.product = prod;
+              }
+            }
+          })(),
+        );
+      }
+    }
+
+    if (wantsReq) {
+      const reqIds = cloned.map((r) => String(r.requirement_id ?? '')).filter(Boolean);
+      if (reqIds.length > 0) {
+        tasks.push(
+          (async () => {
+            const reqMap = await fetchByIdsMap('customer_requirements', reqIds, 'id', scope);
+            for (const r of cloned) {
+              if (r.requirement_id && !r.requirement) {
+                const req = reqMap.get(String(r.requirement_id));
+                if (req) r.requirement = req;
+              }
+            }
+          })(),
+        );
       }
     }
   }
 
-  if (table === 'customer_requirements' || table === 'recovery_opportunities' || table === 'after_sales_records') {
-    const compIds = cloned.map((r) => String(r.company_id ?? '')).filter(Boolean);
-    const prodIds = cloned.map((r) => String(r.product_id ?? '')).filter(Boolean);
-    const [compMap, prodMap] = await Promise.all([
-      fetchByIdsMap('companies', compIds, 'id', scope),
-      fetchByIdsMap('products', prodIds, 'id', scope),
-    ]);
-    const reqIds =
-      table === 'recovery_opportunities'
-        ? cloned.map((r) => String(r.requirement_id ?? '')).filter(Boolean)
-        : [];
-    const reqMap = reqIds.length > 0 ? await fetchByIdsMap('customer_requirements', reqIds, 'id', scope) : new Map();
-
-    for (const r of cloned) {
-      if (r.company_id && !r.company) {
-        const comp = compMap.get(String(r.company_id));
-        if (comp) r.company = comp;
-      }
-      if (r.product_id && !r.product) {
-        const prod = prodMap.get(String(r.product_id));
-        if (prod) r.product = prod;
-      }
-      if (table === 'recovery_opportunities' && r.requirement_id && !r.requirement) {
-        const req = reqMap.get(String(r.requirement_id));
-        if (req) r.requirement = req;
-      }
-    }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
   }
 
   return cloned;
@@ -1086,6 +1244,22 @@ export async function handleMysqlSupabaseRequest(
         if (scope.kind === 'user') {
           if (meta.tenantScope.kind === 'account') {
             item[meta.tenantScope.column] = scope.accountId;
+          }
+          if (meta.tenantScope.kind === 'via_message') {
+            const convId = typeof item.conversation_id === 'string' ? item.conversation_id.trim() : '';
+            if (!convId) {
+              throw new MysqlRpcError('conversation_id is required', '23502', 400);
+            }
+            const [ownedConv] = await pool.query<SqlRow>(
+              `SELECT \`id\` FROM \`conversations\` WHERE \`id\` = ? AND \`account_id\` = ? LIMIT 1`,
+              [convId, scope.accountId],
+            );
+            if (ownedConv.length === 0) {
+              throw new MysqlRpcError('Conversation not found in workspace', '42501', 403);
+            }
+            if (meta.columns.includes('account_id')) {
+              item.account_id = scope.accountId;
+            }
           }
           if (tableName === 'profiles') {
             item.user_id = scope.userId;

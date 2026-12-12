@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { formatCurrency } from '@/lib/currency';
 import type { GlobalSearchResult } from '@/types';
 
 export async function GET(request: Request) {
@@ -30,11 +31,11 @@ export async function GET(request: Request) {
       db.from('contacts').select('id, name, phone, email, company, archived_at').eq('account_id', accountId).limit(100),
       db.from('leads').select('id, name, company, email, phone, stage, score').eq('account_id', accountId).limit(100),
       db.from('conversations').select('id, channel, status, last_message_text, contact:contacts(name, phone)').eq('account_id', accountId).limit(100),
-      db.from('deals').select('id, title, value, status').eq('account_id', accountId).limit(100),
+      db.from('deals').select('id, title, value, currency, status').eq('account_id', accountId).limit(100),
       db.from('campaigns').select('id, name, channel, status').eq('account_id', accountId).limit(50),
       db.from('tasks').select('id, title, priority, status').eq('account_id', accountId).limit(100),
       db.from('companies').select('id, name, industry, location, relationship_health').eq('account_id', accountId).limit(80),
-      db.from('products').select('id, name, sku, category, price_usd, availability_status').eq('account_id', accountId).limit(80),
+      db.from('products').select('id, name, sku, category, price_usd, currency, availability_status').eq('account_id', accountId).limit(80),
       db.from('customer_requirements').select('id, title, product_category, status').eq('account_id', accountId).limit(80),
       db.from('recovery_opportunities').select('id, match_type, match_reason, status, estimated_value_usd').eq('account_id', accountId).limit(80),
     ]);
@@ -77,7 +78,7 @@ export async function GET(request: Request) {
           id: String(p.id),
           type: 'product',
           title: String(p.name),
-          subtitle: `${p.sku} · $${Number(p.price_usd ?? 0).toLocaleString()}`,
+          subtitle: `${p.sku} · ${formatCurrency(Number(p.price_usd ?? 0), String((p as { currency?: string | null }).currency || 'INR'))}`,
           badge: String(p.availability_status || 'in_stock'),
           href: `/products?productId=${p.id}`,
         });
@@ -106,7 +107,7 @@ export async function GET(request: Request) {
           type: 'opportunity',
           title: `Recovery: ${String(opp.match_type).replace(/_/g, ' ')}`,
           subtitle: `${opp.match_reason}`,
-          badge: `$${Number(opp.estimated_value_usd ?? 0).toLocaleString()}`,
+          badge: formatCurrency(Number(opp.estimated_value_usd ?? 0), 'INR'),
           href: `/recovery?oppId=${opp.id}`,
         });
       }
@@ -148,7 +149,7 @@ export async function GET(request: Request) {
           id: String(d.id),
           type: 'deal',
           title: String(d.title),
-          subtitle: `$${Number(d.value ?? 0).toLocaleString()} · ${d.status || 'open'}`,
+          subtitle: `${formatCurrency(Number(d.value ?? 0), String((d as { currency?: string | null }).currency || 'INR'))} · ${d.status || 'open'}`,
           badge: 'Deal',
           href: `/pipelines?dealId=${d.id}`,
         });

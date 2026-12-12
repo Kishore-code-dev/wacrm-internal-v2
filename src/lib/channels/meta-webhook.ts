@@ -63,11 +63,19 @@ interface RawMetaChange {
   field?: unknown;
   value?: {
     from?: { id?: unknown; name?: unknown; username?: unknown };
-    sender?: { id?: unknown; name?: unknown };
+    sender?: { id?: unknown; name?: unknown; username?: unknown };
+    recipient?: { id?: unknown };
     to?: { id?: unknown };
     timestamp?: unknown;
     created_time?: unknown;
-    message?: unknown;
+    message?:
+      | unknown
+      | {
+          is_echo?: unknown;
+          text?: unknown;
+          mid?: unknown;
+          attachments?: Array<{ type?: unknown; payload?: { url?: unknown } }>;
+        };
     text?: unknown;
     mid?: unknown;
     item?: unknown;
@@ -98,6 +106,17 @@ function mapAttachmentType(rawType: unknown): 'image' | 'video' | 'audio' | 'doc
   return 'document';
 }
 
+function normalizeUnixTimestampMs(raw: unknown): number | undefined {
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== '' && /^\d+$/.test(raw.trim())
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  return num < 1_000_000_000_000 ? num * 1000 : num;
+}
+
 function normalizeMessagingEvent(
   channel: 'instagram' | 'facebook',
   externalId: string | undefined,
@@ -105,7 +124,7 @@ function normalizeMessagingEvent(
 ): NormalizedMetaInbound | null {
   const senderId = ev?.sender?.id ? String(ev.sender.id) : '';
   const recipientId = ev?.recipient?.id ? String(ev.recipient.id) : undefined;
-  const timestamp = typeof ev?.timestamp === 'number' ? ev.timestamp : undefined;
+  const timestamp = normalizeUnixTimestampMs(ev?.timestamp);
   if (!senderId) return null;
 
   if (ev?.delivery) {
@@ -297,20 +316,55 @@ export function normalizeMetaWebhookPayload(
           ? String(value.sender.id)
           : null;
       if (!senderId) continue;
-      const changeText = value?.message ?? value?.text ?? null;
-      const mid = value?.mid ? String(value.mid) : null;
+
+      const msgObj =
+        value?.message && typeof value.message === 'object'
+          ? (value.message as {
+              is_echo?: unknown;
+              text?: unknown;
+              mid?: unknown;
+              attachments?: Array<{ type?: unknown; payload?: { url?: unknown } }>;
+            })
+          : null;
+
+      const attachment = msgObj && Array.isArray(msgObj.attachments) ? msgObj.attachments[0] : null;
+      const contentType = attachment ? mapAttachmentType(attachment.type) : 'text';
+      const mediaUrl =
+        typeof attachment?.payload?.url === 'string' ? attachment.payload.url : null;
+      const changeText = msgObj
+        ? msgObj.text ?? null
+        : typeof value?.message === 'string'
+          ? value.message
+          : value?.text ?? null;
+      const mid = msgObj?.mid
+        ? String(msgObj.mid)
+        : value?.mid
+          ? String(value.mid)
+          : null;
+      const kind: MetaEventKind = msgObj?.is_echo ? 'echo' : 'message';
+      const senderName =
+        (value?.from?.name ? String(value.from.name) : null) ??
+        (value?.from?.username ? `@${String(value.from.username)}` : null) ??
+        (value?.sender?.name ? String(value.sender.name) : null) ??
+        (value?.sender?.username ? `@${String(value.sender.username)}` : null);
+
       out.push({
-        kind: 'message',
+        kind,
         channel,
         eventKey: mid ? `chg:${mid}` : null,
         externalId,
         senderId,
-        senderName: value?.from?.name ? String(value.from.name) : null,
-        recipientId: value?.to?.id ? String(value.to.id) : undefined,
-        timestamp: typeof value?.timestamp === 'number' ? value.timestamp : undefined,
+        senderName,
+        recipientId: value?.recipient?.id
+          ? String(value.recipient.id)
+          : value?.to?.id
+            ? String(value.to.id)
+            : undefined,
+        timestamp: normalizeUnixTimestampMs(value?.timestamp),
         text: changeText != null ? String(changeText) : null,
         mid,
-        contentType: 'text',
+        contentType,
+        mediaUrl,
         raw: change,
       });
     }

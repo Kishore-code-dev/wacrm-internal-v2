@@ -266,8 +266,13 @@ export async function generateImageContent(args: {
   }
 
   // Zero-dependency campaign graphic SVG creative fallback (works offline + zero cost)
+  const rawHeadline = args.prompt.trim().replace(/\s+/g, ' ');
+  const cleanHeadline =
+    rawHeadline.length <= 62
+      ? rawHeadline
+      : rawHeadline.slice(0, 62).replace(/\s+\S*$/, '').trim() || rawHeadline.slice(0, 62);
   const fallbackSpec: MarketingGraphicSpec = {
-    headline: args.prompt.trim().slice(0, 44) || 'Omnichannel Campaign',
+    headline: cleanHeadline || 'Omnichannel Campaign',
     subheadline: 'Turn WhatsApp, Instagram & Facebook replies into pipeline revenue',
     badgeText: 'WACRM CAMPAIGN',
     ctaText: 'Message on WhatsApp',

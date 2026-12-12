@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { verifySameOriginMutation } from '@/lib/security/origin';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import { decrypt } from '@/lib/whatsapp/encryption';
 
 export async function POST(request: Request) {
   try {
+    const originCheck = verifySameOriginMutation(request);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+    }
     const ctx = await requireRole('admin');
     const body = await request.json().catch(() => null);
     const id = typeof body?.id === 'string' ? body.id.trim() : '';
@@ -71,14 +76,43 @@ export async function POST(request: Request) {
     }
 
     const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
-    const fields = channel === 'whatsapp' ? 'id,display_phone_number,verified_name' : 'id,name';
-    const graphRes = await fetch(
-      `https://graph.facebook.com/${version}/${encodeURIComponent(externalId)}?fields=${fields}`,
-      {
+    const isInstagramLoginToken = channel === 'instagram' && accessToken.startsWith('IGA');
+    const buildGraphUrl = (fields: string) =>
+      isInstagramLoginToken
+        ? `https://graph.instagram.com/${version}/me?fields=${fields}`
+        : `https://graph.facebook.com/${version}/${encodeURIComponent(externalId)}?fields=${fields}`;
+
+    const initialFields = isInstagramLoginToken
+      ? 'user_id,username,name'
+      : channel === 'whatsapp'
+        ? 'id,display_phone_number,verified_name'
+        : channel === 'instagram'
+          ? 'id,username,name'
+          : 'id,name';
+
+    let graphRes = await fetch(buildGraphUrl(initialFields), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    let graphJson = (await graphRes.json().catch(() => ({}))) as {
+      error?: { message?: string; code?: number };
+      [key: string]: unknown;
+    };
+
+    // Some Instagram-linked Page nodes omit `username` on graph.facebook.com; fall back to `id,name`.
+    if (
+      !graphRes.ok &&
+      !isInstagramLoginToken &&
+      channel === 'instagram' &&
+      graphJson?.error?.code === 100
+    ) {
+      graphRes = await fetch(buildGraphUrl('id,name'), {
         headers: { Authorization: `Bearer ${accessToken}` },
-      },
-    );
-    const graphJson = await graphRes.json().catch(() => ({}));
+      });
+      graphJson = (await graphRes.json().catch(() => ({}))) as {
+        error?: { message?: string; code?: number };
+        [key: string]: unknown;
+      };
+    }
 
     if (!graphRes.ok) {
       const errMsg = graphJson?.error?.message || `Meta Graph API returned HTTP ${graphRes.status}`;

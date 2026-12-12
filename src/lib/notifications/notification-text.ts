@@ -10,6 +10,11 @@ export function notificationText(
   if (notification.type !== 'conversation_assigned') {
     return { title: notification.title, body: notification.body };
   }
+  const hasActor = Boolean(names.actor?.trim());
+  const looksLikeAssignment = /\bassigned\b/i.test(notification.title ?? '');
+  if (!hasActor && notification.title.trim() && !looksLikeAssignment) {
+    return { title: notification.title, body: notification.body };
+  }
   return {
     title: t('assignedTitle'),
     body: t('assignedBody', {

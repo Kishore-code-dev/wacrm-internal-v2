@@ -21,6 +21,7 @@ import {
 import { apiClient, normalizeApiError } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { hasMinRole } from "@/lib/auth/roles";
+import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,7 +62,7 @@ const HEALTH_STYLE: Record<RelationshipHealth, { label: string; cls: string }> =
 };
 
 export function CompaniesClient() {
-  const { accountRole } = useAuth();
+  const { accountRole, defaultCurrency } = useAuth();
   const canEdit = hasMinRole(accountRole ?? "owner", "agent");
 
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -335,7 +336,7 @@ export function CompaniesClient() {
               type="number"
               min="0"
               onChange={(e) => setNewRevenue(e.target.value)}
-              placeholder="Annual revenue USD"
+              placeholder={`Annual revenue (${defaultCurrency})`}
               className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
             />
             <div className="flex gap-2">
@@ -404,7 +405,7 @@ export function CompaniesClient() {
                     </span>
                     {Number(co.annual_revenue_usd ?? 0) > 0 && (
                       <span className="font-semibold text-emerald-300 in-data-[mode=light]:text-emerald-700">
-                        ${Number(co.annual_revenue_usd).toLocaleString()}/yr
+                        {formatCurrency(Number(co.annual_revenue_usd), defaultCurrency)}/yr
                       </span>
                     )}
                   </div>
@@ -576,7 +577,7 @@ export function CompaniesClient() {
                                 {ctr.title}
                               </span>
                               <span className="font-bold text-emerald-300 in-data-[mode=light]:text-emerald-700 tabular-nums shrink-0">
-                                ${Number(ctr.value_usd).toLocaleString()}
+                                {formatCurrency(Number(ctr.value_usd), defaultCurrency)}
                               </span>
                             </div>
                             <p className="mt-1 text-muted-foreground capitalize">

@@ -11,7 +11,7 @@ import { embedTexts } from '@/lib/ai/embeddings'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
-import { hasGeminiEnvKey } from '@/lib/ai/gemini'
+import { getServerGeminiApiKey, hasGeminiEnvKey } from '@/lib/ai/gemini'
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { parseBlockedTerms } from '@/lib/ai/moderation'
 import { getT } from '@/lib/i18n/translate'
@@ -232,8 +232,8 @@ export async function POST(request: Request) {
       } catch {
         return bad(t('ai.storedKeyReenter'))
       }
-    } else if (provider === 'gemini' && (hasGeminiEnvKey() || localMode)) {
-      apiKeyPlain = process.env.GEMINI_API_KEY?.trim() || ''
+    } else if (provider === 'gemini') {
+      apiKeyPlain = getServerGeminiApiKey()
     } else if (localMode) {
       apiKeyPlain = ''
     } else {
@@ -383,9 +383,16 @@ export async function POST(request: Request) {
     }
 
     if (existing) {
+      const clearOldProviderKey =
+        provider === 'gemini' && existing.provider !== 'gemini' && !rawKey
+      const updatePayload = encryptedKey
+        ? { ...shared, api_key: encryptedKey }
+        : clearOldProviderKey
+          ? { ...shared, api_key: null }
+          : shared
       const { error: upErr } = await supabase
         .from('ai_configs')
-        .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
+        .update(updatePayload)
         .eq('account_id', accountId)
       if (upErr) {
         console.error('[ai/config POST] update error:', upErr)
@@ -398,7 +405,7 @@ export async function POST(request: Request) {
       const { error: insErr } = await supabase.from('ai_configs').insert({
         account_id: accountId,
         created_by: userId,
-        api_key: encryptedKey, // guaranteed non-null: rawKey required when no existing row
+        api_key: encryptedKey, // nullable for free-tier Gemini using server GEMINI_API_KEY
         ...shared,
       })
       if (insErr) {
@@ -422,7 +429,9 @@ export async function POST(request: Request) {
  * Removes the account's AI config (turns everything off and forgets the
  * key). Also used to recover from a corrupted encrypted key.
  */
-export async function DELETE(request?: Request) {
+export async function DELETE(request: Request): Promise<Response | NextResponse>
+export async function DELETE(): Promise<Response | NextResponse>
+export async function DELETE(request?: Request): Promise<Response | NextResponse> {
   try {
     const originCheck = verifySameOriginMutation(request)
     if (!originCheck.ok) {

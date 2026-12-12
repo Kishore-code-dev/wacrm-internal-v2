@@ -14,6 +14,7 @@ import type {
   SocialPost,
 } from '@/types';
 import { useAuth } from '@/hooks/use-auth';
+import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -52,6 +53,7 @@ import {
   ShieldAlert,
   Camera,
   MessagesSquare,
+  UserPlus,
 } from 'lucide-react';
 import { CampaignDetailDrawer } from '@/components/marketing/campaign-detail-drawer';
 
@@ -66,7 +68,7 @@ export function MarketingClient() {
 function MarketingClientInner() {
   const searchParams = useSearchParams();
   const deepLinkCampaignId = searchParams.get('campaignId');
-  const { canSendMessages, canApproveWorkflows } = useAuth();
+  const { canSendMessages, canApproveWorkflows, defaultCurrency } = useAuth();
 
   const [tab, setTab] = useState(deepLinkCampaignId ? 'planner' : 'overview');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -117,8 +119,12 @@ function MarketingClientInner() {
   const [postCaption, setPostCaption] = useState('');
   const [postMediaUrl, setPostMediaUrl] = useState('');
   const [postScheduleAt, setPostScheduleAt] = useState('');
+  const [convertingCommentId, setConvertingCommentId] = useState<string | null>(null);
   const [postAsDraft, setPostAsDraft] = useState(false);
+  const [postPendingApproval, setPostPendingApproval] = useState(true);
   const [savingPost, setSavingPost] = useState(false);
+  const [publishingPostId, setPublishingPostId] = useState<string | null>(null);
+  const [publishingDue, setPublishingDue] = useState(false);
   const [commentReplies, setCommentReplies] = useState<Record<string, string>>({});
   const [replyingId, setReplyingId] = useState<string | null>(null);
 
@@ -285,6 +291,13 @@ function MarketingClientInner() {
       return;
     }
     setSavingPost(true);
+    const targetStatus = postAsDraft
+      ? 'draft'
+      : postPendingApproval
+        ? 'pending_approval'
+        : postScheduleAt
+          ? 'scheduled'
+          : 'published';
     try {
       const res = await fetch('/api/channels/social', {
         method: 'POST',
@@ -296,15 +309,24 @@ function MarketingClientInner() {
           caption: postCaption.trim(),
           media_url: postMediaUrl.trim() || undefined,
           scheduled_at: postScheduleAt || undefined,
-          status: postAsDraft ? 'draft' : postScheduleAt ? 'scheduled' : 'published',
+          status: targetStatus,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(json.error || 'Failed to save social post');
+        await loadAll();
         return;
       }
-      toast.success(postAsDraft ? 'Saved draft post' : postScheduleAt ? 'Post scheduled' : 'Post published');
+      toast.success(
+        targetStatus === 'draft'
+          ? 'Saved draft post'
+          : targetStatus === 'pending_approval'
+            ? 'Post saved in DB for approval before auto-posting'
+            : targetStatus === 'scheduled'
+              ? 'Post scheduled'
+              : 'Post published live to Meta',
+      );
       setPostTitle('');
       setPostCaption('');
       setPostMediaUrl('');
@@ -313,6 +335,43 @@ function MarketingClientInner() {
       await loadAll();
     } finally {
       setSavingPost(false);
+    }
+  }
+
+  async function handleApproveAndPublishPost(postId: string) {
+    setPublishingPostId(postId);
+    try {
+      const res = await fetch('/api/channels/social', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'post', id: postId, action: 'approve_and_publish' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Live publish failed');
+        await loadAll();
+        return;
+      }
+      toast.success('Approved and published to Meta');
+      await loadAll();
+    } finally {
+      setPublishingPostId(null);
+    }
+  }
+
+  async function handlePublishDuePosts() {
+    setPublishingDue(true);
+    try {
+      const res = await fetch('/api/channels/social/publish-due', { method: 'POST' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Failed to publish scheduled posts');
+        return;
+      }
+      toast.success(`Processed ${json.processed ?? 0} scheduled posts (${json.published ?? 0} published)`);
+      await loadAll();
+    } finally {
+      setPublishingDue(false);
     }
   }
 
@@ -356,6 +415,35 @@ function MarketingClientInner() {
     }
     toast.success(nextStatus === 'hidden' ? 'Comment hidden' : 'Comment restored');
     await loadAll();
+  }
+
+  async function handleConvertCommentToLead(commentId: string) {
+    setConvertingCommentId(commentId);
+    try {
+      const res = await fetch('/api/channels/social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_lead',
+          comment_id: commentId,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not create lead from comment');
+        return;
+      }
+      toast.success(
+        json.deduped
+          ? 'Lead already linked to this comment'
+          : `Lead created in CRM (score ${json.data?.score ?? 0})`,
+      );
+      await loadAll();
+    } catch {
+      toast.error('Network error creating lead');
+    } finally {
+      setConvertingCommentId(null);
+    }
   }
 
   return (
@@ -431,7 +519,7 @@ function MarketingClientInner() {
               <CardHeader className="pb-2">
                 <CardDescription>Attributed Revenue</CardDescription>
                 <CardTitle className="text-3xl font-bold text-primary">
-                  ${metrics.totalRevenue.toLocaleString()}
+                  {formatCurrency(metrics.totalRevenue, defaultCurrency)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
@@ -604,19 +692,37 @@ function MarketingClientInner() {
                       className="bg-muted border-border text-xs"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={postAsDraft}
-                        onChange={(e) => setPostAsDraft(e.target.checked)}
-                        className="rounded border-border"
-                      />
-                      Save as draft
-                    </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={postPendingApproval}
+                          disabled={postAsDraft}
+                          onChange={(e) => setPostPendingApproval(e.target.checked)}
+                          className="rounded border-border"
+                        />
+                        Require approval
+                      </label>
+                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={postAsDraft}
+                          onChange={(e) => setPostAsDraft(e.target.checked)}
+                          className="rounded border-border"
+                        />
+                        Save as draft
+                      </label>
+                    </div>
                     <Button type="submit" size="sm" disabled={!canSendMessages || savingPost}>
                       {savingPost && <Loader2 className="size-3.5 animate-spin mr-1" />}
-                      {postAsDraft ? 'Save Draft' : postScheduleAt ? 'Schedule Post' : 'Publish Now'}
+                      {postAsDraft
+                        ? 'Save Draft'
+                        : postPendingApproval
+                          ? 'Queue for Approval'
+                          : postScheduleAt
+                            ? 'Schedule Post'
+                            : 'Publish Now'}
                     </Button>
                   </div>
                 </form>
@@ -626,47 +732,97 @@ function MarketingClientInner() {
             {/* Posts & Comment Moderation */}
             <div className="lg:col-span-7 space-y-4">
               <Card>
-                <CardHeader className="pb-2">
+                <CardHeader className="pb-2 flex flex-row flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-base">Recent &amp; Scheduled Posts ({socialPosts.length})</CardTitle>
+                  {canSendMessages && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={publishingDue}
+                      onClick={() => void handlePublishDuePosts()}
+                      className="h-7 text-xs"
+                    >
+                      {publishingDue && <Loader2 className="size-3 animate-spin mr-1" />}
+                      Run Due Schedule
+                    </Button>
+                  )}
                 </CardHeader>
                 <CardContent className="space-y-2.5">
                   {socialPosts.length === 0 ? (
                     <p className="text-xs text-muted-foreground py-4 text-center">No social posts created yet.</p>
                   ) : (
-                    socialPosts.map((post) => (
-                      <div key={post.id} className="rounded-lg border border-border bg-muted/30 p-3 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Badge variant="outline" className="text-[10px] capitalize shrink-0">
-                              {post.channel}
-                            </Badge>
-                            <span className="text-sm font-semibold text-foreground truncate">{post.title}</span>
+                    socialPosts.map((post) => {
+                      const publishError =
+                        post.metrics && typeof post.metrics === 'object' && typeof post.metrics.publish_error === 'string'
+                          ? post.metrics.publish_error
+                          : null;
+                      return (
+                        <div key={post.id} className="rounded-lg border border-border bg-muted/30 p-3 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+                                {post.channel}
+                              </Badge>
+                              <span className="text-sm font-semibold text-foreground truncate">{post.title}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  'text-[10px] capitalize shrink-0',
+                                  post.status === 'published'
+                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 in-data-[mode=light]:text-emerald-700'
+                                    : post.status === 'scheduled'
+                                      ? 'border-blue-500/40 bg-blue-500/10 text-blue-300 in-data-[mode=light]:text-blue-700'
+                                      : post.status === 'pending_approval'
+                                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 in-data-[mode=light]:text-amber-700'
+                                        : post.status === 'failed'
+                                          ? 'border-red-500/40 bg-red-500/10 text-red-400 in-data-[mode=light]:text-red-700'
+                                          : 'border-border text-muted-foreground',
+                                )}
+                              >
+                                {post.status.replace(/_/g, ' ')}
+                              </Badge>
+                              {canApproveWorkflows && post.status !== 'published' && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={publishingPostId === post.id}
+                                  onClick={() => void handleApproveAndPublishPost(post.id)}
+                                  className="h-6 px-2 text-[11px]"
+                                >
+                                  {publishingPostId === post.id ? (
+                                    <Loader2 className="size-3 animate-spin mr-1" />
+                                  ) : (
+                                    <Rocket className="size-3 mr-1" />
+                                  )}
+                                  Approve &amp; Publish
+                                </Button>
+                              )}
+                            </div>
                           </div>
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              'text-[10px] capitalize shrink-0',
-                              post.status === 'published'
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 in-data-[mode=light]:text-emerald-700'
-                                : post.status === 'scheduled'
-                                  ? 'border-blue-500/40 bg-blue-500/10 text-blue-300 in-data-[mode=light]:text-blue-700'
-                                  : 'border-border text-muted-foreground',
-                            )}
-                          >
-                            {post.status}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-muted-foreground line-clamp-2">{post.caption}</p>
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
-                          <span>Likes: {post.likes_count}</span>
-                          <span>Comments: {post.comments_count}</span>
-                          <span>Reach: {post.reach_count.toLocaleString()}</span>
-                          {post.scheduled_at && (
-                            <span>Scheduled: {new Date(post.scheduled_at).toLocaleString()}</span>
+                          <p className="text-xs text-muted-foreground line-clamp-2">{post.caption}</p>
+                          {publishError && (
+                            <p className="text-[11px] text-red-400 in-data-[mode=light]:text-red-700">
+                              Publish error: {publishError}
+                            </p>
                           )}
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
+                            <span>Likes: {post.likes_count}</span>
+                            <span>Comments: {post.comments_count}</span>
+                            <span>Reach: {post.reach_count.toLocaleString()}</span>
+                            {post.external_post_id && (
+                              <span className="font-mono">Meta ID: {post.external_post_id}</span>
+                            )}
+                            {post.scheduled_at && (
+                              <span>Scheduled: {new Date(post.scheduled_at).toLocaleString()}</span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </CardContent>
               </Card>
@@ -678,7 +834,7 @@ function MarketingClientInner() {
                     Social Comment Moderation ({socialComments.length})
                   </CardTitle>
                   <CardDescription>
-                    Reply publicly to Instagram &amp; Facebook post comments or hide spam.
+                    Auto-captures qualified IG/FB post comments as CRM leads, or convert manually and reply publicly.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -688,7 +844,7 @@ function MarketingClientInner() {
                     socialComments.map((cmt) => (
                       <div key={cmt.id} className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <Badge variant="outline" className="text-[10px] capitalize">
                               {cmt.channel}
                             </Badge>
@@ -706,25 +862,53 @@ function MarketingClientInner() {
                             >
                               {cmt.status}
                             </Badge>
+                            {cmt.lead_id && (
+                              <Link
+                                href={`/leads?leadId=${encodeURIComponent(cmt.lead_id)}`}
+                                className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 hover:bg-emerald-500/20 in-data-[mode=light]:text-emerald-700"
+                              >
+                                <CheckCircle2 className="size-2.5" />
+                                Lead{typeof cmt.lead_score === 'number' ? ` · ${cmt.lead_score}` : ''}
+                              </Link>
+                            )}
                           </div>
                           {canSendMessages && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 text-xs"
-                              onClick={() => void handleToggleCommentVisibility(cmt)}
-                            >
-                              {cmt.status === 'hidden' ? (
-                                <>
-                                  <Eye className="size-3 mr-1" /> Restore
-                                </>
-                              ) : (
-                                <>
-                                  <EyeOff className="size-3 mr-1" /> Hide
-                                </>
+                            <div className="flex items-center gap-1">
+                              {!cmt.lead_id && cmt.status !== 'hidden' && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={convertingCommentId === cmt.id}
+                                  className="h-7 text-xs whitespace-nowrap shrink-0"
+                                  onClick={() => void handleConvertCommentToLead(cmt.id)}
+                                >
+                                  {convertingCommentId === cmt.id ? (
+                                    <Loader2 className="size-3 animate-spin mr-1" />
+                                  ) : (
+                                    <UserPlus className="size-3 mr-1" />
+                                  )}
+                                  Convert to Lead
+                                </Button>
                               )}
-                            </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs"
+                                onClick={() => void handleToggleCommentVisibility(cmt)}
+                              >
+                                {cmt.status === 'hidden' ? (
+                                  <>
+                                    <Eye className="size-3 mr-1" /> Restore
+                                  </>
+                                ) : (
+                                  <>
+                                    <EyeOff className="size-3 mr-1" /> Hide
+                                  </>
+                                )}
+                              </Button>
+                            </div>
                           )}
                         </div>
                         <p className="text-xs text-foreground">{cmt.comment_text}</p>
@@ -991,8 +1175,8 @@ function MarketingClientInner() {
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {camp.objective || 'No objective specified'} · Audience {camp.audience_count ?? 0} · Budget $
-                      {Number(camp.budget_usd ?? 0).toLocaleString()} · Leads {camp.leads_count ?? 0}
+                      {camp.objective || 'No objective specified'} · Audience {camp.audience_count ?? 0} · Budget{' '}
+                      {formatCurrency(Number(camp.budget_usd ?? 0), defaultCurrency)} · Leads {camp.leads_count ?? 0}
                     </p>
                   </div>
 
@@ -1178,7 +1362,7 @@ function MarketingClientInner() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Budget (USD)</Label>
+                <Label className="text-xs text-muted-foreground">Budget ({defaultCurrency})</Label>
                 <Input
                   type="number"
                   value={newBudget}

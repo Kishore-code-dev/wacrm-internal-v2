@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
+import { buildServerGeminiConfig, hasGeminiEnvKey } from './gemini'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
@@ -69,7 +70,10 @@ export async function dispatchInboundToAiReply(
   try {
     const db = supabaseAdmin()
 
-    const config = await loadAiConfig(db, accountId)
+    let config = await loadAiConfig(db, accountId)
+    if (!config && hasGeminiEnvKey()) {
+      config = buildServerGeminiConfig()
+    }
     if (!config || !config.autoReplyEnabled) return
 
     try {
@@ -118,7 +122,7 @@ export async function dispatchInboundToAiReply(
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
-      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
+      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, channel')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
@@ -153,7 +157,8 @@ export async function dispatchInboundToAiReply(
     // 25 s or when our reply lands, whichever is first, so there's
     // nothing to undo on the handoff / no-text path. Strictly
     // best-effort: a failed indicator must never cost us the reply.
-    if (inboundMessageId) {
+    const convChannel = (conv as { channel?: string | null }).channel
+    if (inboundMessageId && (!convChannel || convChannel === 'whatsapp')) {
       await showTypingIndicator(db, accountId, inboundMessageId)
     }
 

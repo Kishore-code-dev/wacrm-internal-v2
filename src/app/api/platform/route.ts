@@ -14,8 +14,10 @@ import {
 import {
   getMysqlSession,
   hashPassword,
+  invalidateMysqlSessionCacheByAccount,
   provisionMysqlWorkspaceForUser,
 } from '@/lib/auth/session';
+import { invalidateTenantStatusCache } from '@/lib/saas/quotas';
 import { isPlatformSuperAdmin } from '@/lib/auth/super-admin';
 import { hasGeminiEnvKey } from '@/lib/ai/gemini';
 import { recordAuditLog } from '@/lib/audit';
@@ -622,6 +624,9 @@ export async function PATCH(request: Request) {
       entityId: targetAccountId,
       summary: `Updated tenant governance settings (${Object.keys(patch).join(', ')})`,
     });
+
+    invalidateTenantStatusCache(targetAccountId);
+    invalidateMysqlSessionCacheByAccount(targetAccountId);
 
     return NextResponse.json({ tenant: updatedTenant });
   } catch (err) {

@@ -5,6 +5,7 @@ import { DUMMY_SEED_VERSION, DUMMY_USER_ID, getDummyState, handleDummySupabaseRe
 import { isLocalDataProvider } from '@/lib/data-provider'
 import { clearWacrmLocalStorage, idbClearAll, idbGet, idbSet } from '@/lib/data-provider/indexeddb'
 import { buildMysqlPublicUrl } from '@/lib/mysql/public-url'
+import type { BrowserSessionPayload } from '@/lib/auth/client-session-types'
 import type { Message } from '@/types'
 
 const IDB_DUMMY_TABLES_KEY = 'wacrm:supabase_dummy_tables'
@@ -36,6 +37,78 @@ let browserClient: SupabaseClient | undefined
 let browserClientMode: 'mysql' | 'dummy' | 'supabase' | undefined
 let hydrationPromise: Promise<void> | null = null
 let hydrated = false
+
+const BROWSER_SESSION_CACHE_TTL_MS = 10_000;
+let cachedSessionPayload: BrowserSessionPayload | null = null;
+let cachedSessionExpiresAt = 0;
+let sessionInFlight: Promise<BrowserSessionPayload> | null = null;
+
+export function seedBrowserSessionCache(payload: BrowserSessionPayload | null | undefined): void {
+  if (payload === undefined) return;
+  if (payload === null) {
+    cachedSessionPayload = {
+      authenticated: false,
+      isSuperAdmin: false,
+      user: null,
+      profile: null,
+      account: null,
+    };
+  } else {
+    cachedSessionPayload = payload;
+  }
+  cachedSessionExpiresAt = Date.now() + BROWSER_SESSION_CACHE_TTL_MS;
+}
+
+export function invalidateBrowserSessionCache(): void {
+  cachedSessionPayload = null;
+  cachedSessionExpiresAt = 0;
+  sessionInFlight = null;
+}
+
+export async function fetchBrowserSessionPayload(options?: {
+  forceRefresh?: boolean;
+}): Promise<BrowserSessionPayload> {
+  const forceRefresh = options?.forceRefresh === true;
+  if (
+    !forceRefresh &&
+    cachedSessionPayload !== null &&
+    Date.now() < cachedSessionExpiresAt
+  ) {
+    return cachedSessionPayload;
+  }
+
+  if (!forceRefresh && sessionInFlight) {
+    return sessionInFlight;
+  }
+
+  const req = (async (): Promise<BrowserSessionPayload> => {
+    const res = await fetch('/api/auth/session', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      throw new Error('Unable to load workspace session');
+    }
+    const data = (await res.json()) as Partial<BrowserSessionPayload>;
+    const normalized: BrowserSessionPayload = {
+      authenticated: Boolean(data.authenticated && data.user),
+      isSuperAdmin: Boolean(data.isSuperAdmin),
+      user: data.authenticated ? (data.user ?? null) : null,
+      profile: data.authenticated ? (data.profile ?? null) : null,
+      account: data.authenticated ? (data.account ?? null) : null,
+    };
+    cachedSessionPayload = normalized;
+    cachedSessionExpiresAt = Date.now() + BROWSER_SESSION_CACHE_TTL_MS;
+    return normalized;
+  })().finally(() => {
+    if (sessionInFlight === req) {
+      sessionInFlight = null;
+    }
+  });
+
+  sessionInFlight = req;
+  return req;
+}
 
 export async function ensureBrowserDummyHydrated(): Promise<void> {
   if (typeof window === 'undefined' || isSqlBrowserMode() || hydrated) return
@@ -153,6 +226,7 @@ export async function resetAllLocalData(): Promise<void> {
 export function resetBrowserHydrationStateForTests(): void {
   hydrated = false
   hydrationPromise = null
+  invalidateBrowserSessionCache()
 }
 
 export async function syncLocalSentMessage(msg: Message): Promise<void> {
@@ -320,14 +394,7 @@ function createMysqlBrowserClient(): SupabaseClient {
     } as unknown as User;
   };
 
-  const fetchSessionPayload = async () => {
-    const res = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
-    if (!res.ok) return { authenticated: false, user: null };
-    return (await res.json()) as {
-      authenticated?: boolean;
-      user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
-    };
-  };
+  const fetchSessionPayload = () => fetchBrowserSessionPayload();
 
   client.auth.getUser = (async () => {
     try {
@@ -373,6 +440,7 @@ function createMysqlBrowserClient(): SupabaseClient {
         error: { message: payload.error || 'Sign in failed' },
       };
     }
+    invalidateBrowserSessionCache();
     const user = toUser(payload.user);
     const session = user ? ({ access_token: 'mysql-session', user } as unknown as Session) : null;
     notifyAuth('SIGNED_IN', session);
@@ -406,6 +474,7 @@ function createMysqlBrowserClient(): SupabaseClient {
         error: { message: payload.error || 'Signup failed' },
       };
     }
+    invalidateBrowserSessionCache();
     const user = toUser(payload.user);
     const session = user ? ({ access_token: 'mysql-session', user } as unknown as Session) : null;
     notifyAuth('SIGNED_IN', session);
@@ -424,6 +493,7 @@ function createMysqlBrowserClient(): SupabaseClient {
         // Continue clearing server session cookie
       }
     }
+    invalidateBrowserSessionCache();
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     notifyAuth('SIGNED_OUT', null);
     return { error: null };
@@ -460,6 +530,7 @@ function createMysqlBrowserClient(): SupabaseClient {
     if (!res.ok || !payload.user) {
       return { data: { user: null }, error: { message: payload.error || 'Update failed' } };
     }
+    invalidateBrowserSessionCache();
     return { data: { user: toUser(payload.user) }, error: null };
   }) as unknown as typeof client.auth.updateUser;
 

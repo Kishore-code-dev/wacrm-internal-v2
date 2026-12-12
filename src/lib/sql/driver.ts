@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { pool as pgPool } from '@/db/index';
 import { ensureMysqlSchema, getMysqlPool } from '@/lib/mysql/pool';
 import { getSqlDialect, isSqlEnabled, type SqlDialect } from './config';
+import { withSqlRetry } from './retry';
 
 export { getSqlDialect, isSqlEnabled, type SqlDialect };
 
@@ -129,14 +130,14 @@ export function getSqlPool(): SqlPoolLike {
       dialect: 'postgres',
       async query<T = SqlRow>(sql: string, params: unknown[] = []): Promise<[T[], SqlResultMeta]> {
         const pgSql = convertMysqlSqlToPostgres(sql);
-        const res = await pgPool.query(pgSql, params);
+        const res = await withSqlRetry(() => pgPool.query(pgSql, params));
         return [
           res.rows as T[],
           { affectedRows: res.rowCount ?? 0, rowCount: res.rowCount },
         ];
       },
       async getConnection(): Promise<SqlConnectionLike> {
-        const client = await pgPool.connect();
+        const client = await withSqlRetry(() => pgPool.connect());
         return wrapPgClient(client);
       },
     };
@@ -146,7 +147,7 @@ export function getSqlPool(): SqlPoolLike {
   return {
     dialect: 'mysql',
     async query<T = SqlRow>(sql: string, params: unknown[] = []): Promise<[T[], SqlResultMeta]> {
-      const [rows] = await mysqlPool.query(sql, params);
+      const [rows] = await withSqlRetry(() => mysqlPool.query(sql, params));
       const meta = rows as unknown as { affectedRows?: number };
       return [
         Array.isArray(rows) ? (rows as T[]) : ([] as T[]),

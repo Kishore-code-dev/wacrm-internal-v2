@@ -7,6 +7,7 @@ import type {
   PriorityItem,
   RecoveryOpportunity,
 } from '@/types';
+import { formatCurrency } from '@/lib/currency';
 
 export const LEAD_STAGES: readonly LeadStage[] = [
   'new',
@@ -165,7 +166,7 @@ export function buildPriorityItems(input: PriorityBuildInput): PriorityItem[] {
         kind: 'recovery_opportunity',
         urgency: opp.match_type === 'exact_match' ? 'critical' : 'high',
         title: `Recovery match: ${contactLabel} · ${productLabel}`,
-        subtitle: `${opp.match_type.replace('_', ' ')} ($${Number(opp.estimated_value_usd || 0).toLocaleString()}) · ${opp.match_reason}`,
+        subtitle: `${(opp.match_type || 'exact_match').replace(/_/g, ' ')} (${formatCurrency(Number(opp.estimated_value_usd || 0), opp.product?.currency || 'INR')}) · ${opp.match_reason || ''}`,
         href: `/recovery?oppId=${opp.id}`,
         entity_type: 'recovery_opportunity',
         entity_id: opp.id,
@@ -191,7 +192,7 @@ export function buildPriorityItems(input: PriorityBuildInput): PriorityItem[] {
         kind: 'after_sales_urgent',
         urgency: rec.priority === 'urgent' || rec.status === 'churn_risk' ? 'critical' : 'high',
         title: `${rec.record_type === 'complaint' ? 'Customer complaint' : 'After-sales alert'}: ${rec.title}`,
-        subtitle: `${rec.contact?.name || 'Customer'}${rec.company?.name ? ` (${rec.company.name})` : ''} · ${rec.status.replace('_', ' ')}`,
+        subtitle: `${rec.contact?.name || 'Customer'}${rec.company?.name ? ` (${rec.company.name})` : ''} · ${(rec.status || 'open').replace(/_/g, ' ')}`,
         href: `/after-sales?recordId=${rec.id}`,
         entity_type: 'after_sales_record',
         entity_id: rec.id,
@@ -238,7 +239,7 @@ export function buildPriorityItems(input: PriorityBuildInput): PriorityItem[] {
         title: task.title,
         subtitle: isOverdue
           ? `Overdue follow-up · ${task.contact?.name || task.lead?.name || 'CRM Task'}`
-          : `${task.priority.toUpperCase()} priority task`,
+          : `${(task.priority || 'medium').toUpperCase()} priority task`,
         href: `/tasks?taskId=${task.id}`,
         entity_type: 'task',
         entity_id: task.id,

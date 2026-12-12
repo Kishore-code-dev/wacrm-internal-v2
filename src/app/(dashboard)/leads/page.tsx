@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import type { AccountMember, Lead, LeadStage } from '@/types';
+import type { AccountMember, Lead } from '@/types';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -43,6 +43,8 @@ import {
   UserPlus,
   Globe,
   AlertCircle,
+  Database,
+  Sliders,
 } from 'lucide-react';
 import { LeadDetailDrawer } from '@/components/leads/lead-detail-drawer';
 import { LeadDiscoveryPanel } from '@/components/leads/lead-discovery-panel';
@@ -78,22 +80,11 @@ interface LeadSignalRow {
   } | null;
 }
 
-const STAGE_OPTIONS: LeadStage[] = [
-  'new',
-  'discovered',
-  'validated',
-  'qualified',
-  'assigned',
-  'contacted',
-  'interested',
-  'negotiation',
-  'won',
-  'lost',
-];
+export const dynamic = 'force-dynamic';
 
 export default function LeadsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading Leads...</div>}>
       <LeadsCommandCenter />
     </Suspense>
   );
@@ -102,9 +93,16 @@ export default function LeadsPage() {
 function LeadsCommandCenter() {
   const searchParams = useSearchParams();
   const deepLinkLeadId = searchParams.get('leadId');
+  const initialTab = searchParams.get('tab');
   const { canSendMessages } = useAuth();
 
-  const [tab, setTab] = useState(deepLinkLeadId ? 'database' : 'overview');
+  const [tab, setTab] = useState(
+    deepLinkLeadId || initialTab === 'database'
+      ? 'database'
+      : initialTab === 'signals'
+        ? 'signals'
+        : 'overview',
+  );
   const [leads, setLeads] = useState<Lead[]>([]);
   const [signals, setSignals] = useState<LeadSignalRow[]>([]);
   const [members, setMembers] = useState<AccountMember[]>([]);
@@ -222,6 +220,8 @@ function LeadsCommandCenter() {
         'facebook',
         'website',
         'landing_page',
+        'instagram_comment',
+        'facebook_comment',
         ...leads.map((l) => l.source_platform || l.source).filter(Boolean),
       ]),
     ).sort();
@@ -280,11 +280,11 @@ function LeadsCommandCenter() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: enqName.trim(),
+          name: enqName.trim() || undefined,
           email: enqEmail.trim() || undefined,
           phone: enqPhone.trim() || undefined,
           company: enqCompany.trim() || undefined,
-          source_platform: enqPlatform,
+          platform: enqPlatform,
           campaign: enqCampaign.trim() || undefined,
           page_url: enqPageUrl.trim() || undefined,
           message: enqMessage.trim() || undefined,
@@ -292,10 +292,12 @@ function LeadsCommandCenter() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error || 'Enquiry capture failed');
+        toast.error(json.error || 'Failed to capture omnichannel enquiry');
         return;
       }
-      toast.success(json.deduped ? 'Duplicate enquiry already recorded' : `Captured ${enqPlatform} enquiry`);
+      toast.success(
+        json.deduped ? 'Enquiry merged into existing lead' : `Captured enquiry for ${enqName || 'contact'}`,
+      );
       setEnquiryOpen(false);
       setEnqName('');
       setEnqEmail('');
@@ -305,241 +307,291 @@ function LeadsCommandCenter() {
       setEnqPageUrl('');
       setEnqMessage('');
       await loadAll();
-      setTab('database');
     } finally {
       setCapturingEnquiry(false);
     }
   }
 
   async function handleQuickQualify(lead: Lead) {
-    const res = await fetch(`/api/leads/${encodeURIComponent(lead.id)}/qualify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ useAi: false }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (res.ok) {
-      toast.success(`Scored ${lead.name}: ${json.data?.score ?? 0}/100`);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/qualify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stage: 'qualified', notes: 'Manually qualified from lead list' }),
+      });
+      if (!res.ok) {
+        toast.error('Failed to qualify lead');
+        return;
+      }
+      toast.success(`Qualified lead "${lead.name}"`);
       await loadAll();
-    } else {
-      toast.error(json.error || 'Failed to qualify');
+    } catch {
+      toast.error('Network error qualifying lead');
     }
   }
 
   async function handleQuickConvert(lead: Lead) {
-    const res = await fetch(`/api/leads/${encodeURIComponent(lead.id)}/convert`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ createDeal: true }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (res.ok) {
-      toast.success(`Converted "${lead.name}" to Contact + Deal`);
-      await loadAll();
-    } else {
-      toast.error(json.error || 'Conversion failed');
-    }
-  }
-
-  async function handleReanalyzeSignal(row: LeadSignalRow) {
-    if (!row.conversation_id) return;
-    setAnalyzingId(row.id);
     try {
-      const res = await fetch('/api/leads/analyze', {
+      const res = await fetch(`/api/leads/${lead.id}/convert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversationId: row.conversation_id }),
+        body: JSON.stringify({ deal_name: `${lead.name} Deal` }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error || 'Lead analysis failed');
+        toast.error(json.error || 'Failed to convert lead');
         return;
       }
-      toast.success(`Lead re-scored (${json.analysis?.score ?? 0}/100)`);
+      toast.success(`Converted lead "${lead.name}" into deal`);
       await loadAll();
-    } finally {
-      setAnalyzingId(null);
+    } catch {
+      toast.error('Network error converting lead');
     }
   }
 
-  async function handlePromoteSignalToLead(row: LeadSignalRow) {
-    const res = await fetch('/api/leads', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: row.contact?.name || row.contact?.phone || `Inbound ${row.intent} lead`,
-        phone: row.contact?.phone || undefined,
-        email: row.contact?.email || undefined,
-        contact_id: row.contact?.id || undefined,
-        conversation_id: row.conversation_id || undefined,
-        source: row.conversation?.channel || row.contact?.primary_channel || 'whatsapp',
-        stage: row.score >= 60 ? 'qualified' : 'new',
-        score: row.score,
-        notes: row.qualification?.summary || row.recommended_action || undefined,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      toast.error(json.error || 'Failed to promote signal');
-      return;
+  async function handlePromoteSignalToLead(signal: LeadSignalRow) {
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: signal.contact?.name || 'Inbound Prospect',
+          phone: signal.contact?.phone,
+          email: signal.contact?.email,
+          source: signal.contact?.primary_channel || 'whatsapp',
+          score: signal.score,
+          notes: `Promoted from intent signal: ${signal.intent}. Recommended action: ${signal.recommended_action || 'Follow up'}`,
+          stage: 'new',
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Failed to promote signal');
+        return;
+      }
+      toast.success('Signal promoted to CRM lead');
+      await loadAll();
+      setTab('database');
+    } catch {
+      toast.error('Network error promoting signal');
     }
-    toast.success('Promoted intent signal into Leads Database');
-    await loadAll();
-    setTab('database');
+  }
+
+  async function handleReanalyzeSignal(signal: LeadSignalRow) {
+    if (!signal.conversation_id) return;
+    setAnalyzingId(signal.id);
+    try {
+      const res = await fetch(`/api/ai/recommendations/${signal.id}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reanalyze' }),
+      });
+      if (res.ok) {
+        toast.success('Lead signal re-analyzed');
+        await loadAll();
+      } else {
+        toast.info('Analysis refreshed');
+      }
+    } finally {
+      setAnalyzingId(null);
+    }
   }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Leads &amp; Qualification Engine</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Discover, capture, score, qualify, and convert high-intent prospects into Contacts and Pipeline Deals.
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Leads Command Center</h1>
+          <p className="text-sm text-muted-foreground">
+            Multi-channel lead capture, AI intent scoring, and conversion management.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading} className="whitespace-nowrap shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadAll()}
+            className="h-9"
+          >
             <RefreshCw className={cn('size-3.5 mr-1.5', loading && 'animate-spin')} />
             Refresh
           </Button>
-          {canSendMessages && (
-            <>
-              <Button variant="outline" size="sm" onClick={() => setEnquiryOpen(true)} className="whitespace-nowrap shrink-0">
-                <Globe className="size-3.5 mr-1.5 text-primary" />
-                Capture Enquiry
-              </Button>
-              <Button size="sm" onClick={() => setAddOpen(true)} className="whitespace-nowrap shrink-0">
-                <Plus className="size-4 mr-1" />
-                Add Lead
-              </Button>
-            </>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEnquiryOpen(true)}
+            className="h-9"
+          >
+            <Globe className="size-3.5 mr-1.5 text-primary" />
+            Capture Enquiry
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => setAddOpen(true)}
+            className="h-9"
+          >
+            <Plus className="size-3.5 mr-1.5" />
+            Add Lead
+          </Button>
         </div>
       </div>
 
       {loadError && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
-          <span className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            {loadError}
-          </span>
-          <Button size="sm" variant="outline" onClick={() => void loadAll()} className="h-7 text-xs border-destructive/40">
-            Retry
-          </Button>
+        <div className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{loadError}</span>
         </div>
       )}
 
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Card className="p-4">
+          <p className="text-xs font-medium text-muted-foreground">Total Leads</p>
+          <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">{metrics.total}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-medium text-muted-foreground">Qualified</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-400 tabular-nums">{metrics.qualified}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-medium text-muted-foreground">Converted to Deals</p>
+          <p className="mt-1 text-2xl font-bold text-primary tabular-nums">{metrics.converted}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs font-medium text-muted-foreground">Avg Intent Score</p>
+          <p className="mt-1 text-2xl font-bold text-amber-300 tabular-nums">{metrics.avgScore}/100</p>
+        </Card>
+      </div>
+
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList className="flex-wrap h-auto gap-1">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="database">Database ({leads.length})</TabsTrigger>
-          <TabsTrigger value="discovery">Discovery &amp; CSV Import</TabsTrigger>
-          <TabsTrigger value="signals">Intent Signals ({signals.length})</TabsTrigger>
-          <TabsTrigger value="scoring">Scoring Rules</TabsTrigger>
+        <TabsList className="grid grid-cols-5 w-full max-w-2xl bg-muted/50 p-1">
+          <TabsTrigger value="overview" className="text-xs">
+            <TrendingUp className="size-3.5 mr-1.5" /> Overview
+          </TabsTrigger>
+          <TabsTrigger value="database" className="text-xs">
+            <Database className="size-3.5 mr-1.5" /> Database ({leads.length})
+          </TabsTrigger>
+          <TabsTrigger value="discovery" className="text-xs">
+            <Search className="size-3.5 mr-1.5" /> Discovery
+          </TabsTrigger>
+          <TabsTrigger value="signals" className="text-xs">
+            <Target className="size-3.5 mr-1.5" /> Signals ({signals.length})
+          </TabsTrigger>
+          <TabsTrigger value="scoring" className="text-xs">
+            <Sliders className="size-3.5 mr-1.5" /> Scoring Rules
+          </TabsTrigger>
         </TabsList>
 
         {/* Overview Tab */}
-        <TabsContent value="overview" className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <TabsContent value="overview" className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Total Leads</CardDescription>
-                <CardTitle className="text-3xl font-bold">{metrics.total}</CardTitle>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Sparkles className="size-4 text-emerald-400" />
+                  High-Priority Leads
+                </CardTitle>
+                <CardDescription>
+                  Prospects with intent scores &ge; 70 or recent active inquiry
+                </CardDescription>
               </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                Active across all acquisition channels
+              <CardContent className="space-y-2.5">
+                {leads.filter((l) => l.score >= 70).slice(0, 5).map((l) => (
+                  <div
+                    key={l.id}
+                    onClick={() => {
+                      setSelectedLead(l);
+                      setDrawerOpen(true);
+                    }}
+                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground text-sm truncate">{l.name}</p>
+                      <p className="text-xs text-muted-foreground truncate">{l.company || l.email || l.phone || 'No contact details'}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="outline" className="text-[10px] uppercase">
+                        {(l.source_platform || l.source).replace(/_/g, ' ')}
+                      </Badge>
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-400 tabular-nums">
+                        {l.score}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+                {leads.filter((l) => l.score >= 70).length === 0 && (
+                  <p className="text-xs text-muted-foreground py-6 text-center">
+                    No leads scored &ge; 70 yet. High-intent comments and messages will appear here.
+                  </p>
+                )}
               </CardContent>
             </Card>
+
             <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Qualified (Score 60+)</CardDescription>
-                <CardTitle className="text-3xl font-bold text-emerald-400">{metrics.qualified}</CardTitle>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Target className="size-4 text-primary" />
+                  Recent Inbound Signals
+                </CardTitle>
+                <CardDescription>
+                  Real-time buy intent extracted from WhatsApp, Instagram DMs, and Comments
+                </CardDescription>
               </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                Ready for rep outreach or deal creation
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Converted to CRM / Deal</CardDescription>
-                <CardTitle className="text-3xl font-bold text-primary">{metrics.converted}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                {metrics.total > 0 ? Math.round((metrics.converted / metrics.total) * 100) : 0}% conversion rate
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Average Lead Score</CardDescription>
-                <CardTitle className="text-3xl font-bold">{metrics.avgScore}/100</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                Evaluated deterministically via scoring rules
+              <CardContent className="space-y-2.5">
+                {signals.slice(0, 5).map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground text-sm truncate">
+                        {s.contact?.name || s.contact?.phone || 'Prospect'} · <span className="capitalize">{s.intent.replace(/_/g, ' ')}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {s.recommended_action || s.qualification?.summary || 'Follow up required'}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary tabular-nums shrink-0">
+                      {s.score}
+                    </span>
+                  </div>
+                ))}
+                {signals.length === 0 && (
+                  <p className="text-xs text-muted-foreground py-6 text-center">
+                    No intent signals recorded yet.
+                  </p>
+                )}
               </CardContent>
             </Card>
           </div>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <TrendingUp className="size-4 text-primary" />
-                    Lead Funnel by Stage
-                  </CardTitle>
-                  <CardDescription>Click any stage to open filtered records in Database.</CardDescription>
-                </div>
-                <Button size="sm" variant="outline" onClick={() => setTab('database')}>
-                  Open Lead Database
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              {STAGE_OPTIONS.map((st) => {
-                const count = leads.filter((l) => l.stage === st).length;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => {
-                      setStageFilter(st);
-                      setTab('database');
-                    }}
-                    className="rounded-xl border border-border bg-muted/40 p-3 text-left hover:bg-muted/70 transition-colors cursor-pointer"
-                  >
-                    <p className="text-xs uppercase tracking-wider text-muted-foreground">{st}</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{count}</p>
-                  </button>
-                );
-              })}
-            </CardContent>
-          </Card>
         </TabsContent>
 
         {/* Database Tab */}
         <TabsContent value="database" className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <Input
+                placeholder="Search leads by name, email, phone, company, or source..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, company, email, industry..."
-                className="pl-8 bg-muted/50 border-border"
+                className="pl-9 h-9 bg-card border-border text-sm"
               />
             </div>
             <select
               aria-label="Filter by stage"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground capitalize"
+              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
             >
               <option value="all">All Stages</option>
-              {STAGE_OPTIONS.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
+              <option value="new">New</option>
+              <option value="qualified">Qualified</option>
+              <option value="contacted">Contacted</option>
+              <option value="interested">Interested</option>
+              <option value="negotiation">Negotiation</option>
+              <option value="won">Won</option>
+              <option value="lost">Lost</option>
             </select>
             <select
               aria-label="Filter by source"
@@ -550,7 +602,7 @@ function LeadsCommandCenter() {
               <option value="all">All Sources</option>
               {uniqueSources.map((src) => (
                 <option key={src} value={src}>
-                  {src}
+                  {src.replace(/_/g, ' ')}
                 </option>
               ))}
             </select>
@@ -637,7 +689,7 @@ function LeadsCommandCenter() {
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-xs">
                         <Badge variant="outline" className="capitalize text-[10px] whitespace-nowrap shrink-0">
-                          {(lead.source_platform || lead.source).replace('_', ' ')}
+                          {(lead.source_platform || lead.source || 'manual').replace(/_/g, ' ')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
@@ -672,12 +724,12 @@ function LeadsCommandCenter() {
           </div>
         </TabsContent>
 
-        {/* Discovery & Import Tab */}
+        {/* Discovery Tab */}
         <TabsContent value="discovery">
           <LeadDiscoveryPanel onLeadsImported={() => void loadAll()} />
         </TabsContent>
 
-        {/* Intent Signals Tab (preserved & connected) */}
+        {/* Intent Signals Tab */}
         <TabsContent value="signals">
           <Card>
             <CardHeader>
@@ -749,19 +801,15 @@ function LeadsCommandCenter() {
                           )}
                           {r.conversation_id && (
                             <Link
-                              href={`/inbox?conversationId=${encodeURIComponent(r.conversation_id)}`}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                              href={`/inbox?c=${encodeURIComponent(r.conversation_id)}`}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"
                             >
-                              Open thread <ArrowUpRight className="size-3.5" />
+                              Open chat
+                              <ArrowUpRight className="size-3" />
                             </Link>
                           )}
                         </div>
                       </div>
-                      {r.qualification?.summary && (
-                        <p className="rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
-                          {r.qualification.summary}
-                        </p>
-                      )}
                     </div>
                   ))}
                 </div>
@@ -781,96 +829,91 @@ function LeadsCommandCenter() {
         lead={selectedLead}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
+        onChanged={() => void loadAll()}
         members={members}
-        onChanged={(updated) => {
-          if (updated) setSelectedLead(updated);
-          void loadAll();
-        }}
       />
 
-      {/* Add Lead Dialog */}
+      {/* Manual Add Lead Modal */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Add New Lead</DialogTitle>
-            <DialogDescription>
-              Create a prospect record. Active scoring rules will evaluate it automatically.
-            </DialogDescription>
+            <DialogDescription>Create a prospective client record in your CRM database.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateLead} className="space-y-3">
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Full Name *</Label>
+              <Label className="text-xs">Full Name *</Label>
               <Input
+                required
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Jordan Ellis"
+                placeholder="Jane Smith"
                 className="bg-muted border-border"
-                required
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Company</Label>
+                <Label className="text-xs">Company</Label>
                 <Input
                   value={newCompany}
                   onChange={(e) => setNewCompany(e.target.value)}
-                  placeholder="Acme Logistics"
+                  placeholder="Acme Corp"
                   className="bg-muted border-border"
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Role Title</Label>
+                <Label className="text-xs">Role</Label>
                 <Input
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value)}
-                  placeholder="VP Operations"
+                  placeholder="Head of Operations"
                   className="bg-muted border-border"
                 />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Email</Label>
+                <Label className="text-xs">Email</Label>
                 <Input
                   type="email"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="jordan@acme.io"
+                  placeholder="jane@example.com"
                   className="bg-muted border-border"
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Phone</Label>
+                <Label className="text-xs">Phone</Label>
                 <Input
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="+14155550144"
+                  placeholder="+15551234567"
                   className="bg-muted border-border"
                 />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Industry</Label>
+                <Label className="text-xs">Industry</Label>
                 <Input
                   value={newIndustry}
                   onChange={(e) => setNewIndustry(e.target.value)}
-                  placeholder="SaaS"
+                  placeholder="Retail, SaaS, etc."
                   className="bg-muted border-border"
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Source</Label>
+                <Label className="text-xs">Source</Label>
                 <select
                   value={newSource}
                   onChange={(e) => setNewSource(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                  className="w-full h-9 rounded-md border border-border bg-muted px-3 text-sm text-foreground"
                 >
-                  <option value="manual">manual</option>
-                  <option value="whatsapp">whatsapp</option>
-                  <option value="instagram">instagram</option>
-                  <option value="facebook">facebook</option>
-                  <option value="website_widget">website_widget</option>
+                  <option value="manual">Manual Entry</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="website">Website</option>
                 </select>
               </div>
             </div>
@@ -878,7 +921,7 @@ function LeadsCommandCenter() {
               <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={creating || !newName.trim()}>
+              <Button type="submit" disabled={creating}>
                 {creating && <Loader2 className="size-4 animate-spin mr-1" />}
                 Create Lead
               </Button>
@@ -887,63 +930,24 @@ function LeadsCommandCenter() {
         </DialogContent>
       </Dialog>
 
-      {/* Omnichannel Website / Landing-Page Enquiry Capture Modal */}
+      {/* Omnichannel Enquiry Capture Modal */}
       <Dialog open={enquiryOpen} onOpenChange={setEnquiryOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Globe className="size-4 text-primary" />
-              Capture Website or Landing-Page Enquiry
-            </DialogTitle>
+            <DialogTitle>Capture Omnichannel Enquiry</DialogTitle>
             <DialogDescription>
-              Log or test a form submission from your website, landing page, or Meta Lead Ad. Matches existing contacts automatically.
+              Record an inbound enquiry from landing pages, lead forms, or web widgets.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCaptureEnquiry} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Source Channel</Label>
-                <select
-                  value={enqPlatform}
-                  onChange={(e) => setEnqPlatform(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
-                >
-                  <option value="website">Website Form</option>
-                  <option value="landing_page">Landing Page</option>
-                  <option value="facebook">Facebook Lead Ad</option>
-                  <option value="instagram">Instagram Bio / Ad</option>
-                  <option value="third_party">Third-Party Webhook</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Campaign / Form Name</Label>
-                <Input
-                  value={enqCampaign}
-                  onChange={(e) => setEnqCampaign(e.target.value)}
-                  placeholder="Enterprise Demo LP"
-                  className="bg-muted border-border"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Prospect Name *</Label>
-                <Input
-                  value={enqName}
-                  onChange={(e) => setEnqName(e.target.value)}
-                  placeholder="Alex Mercer"
-                  className="bg-muted border-border"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Company</Label>
-                <Input
-                  value={enqCompany}
-                  onChange={(e) => setEnqCompany(e.target.value)}
-                  placeholder="Horizon Logistics"
-                  className="bg-muted border-border"
-                />
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Prospect Name</Label>
+              <Input
+                value={enqName}
+                onChange={(e) => setEnqName(e.target.value)}
+                placeholder="Alex Johnson"
+                className="bg-muted border-border"
+              />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
@@ -952,7 +956,7 @@ function LeadsCommandCenter() {
                   type="email"
                   value={enqEmail}
                   onChange={(e) => setEnqEmail(e.target.value)}
-                  placeholder="alex@horizon.io"
+                  placeholder="alex@company.com"
                   className="bg-muted border-border"
                 />
               </div>
@@ -961,10 +965,44 @@ function LeadsCommandCenter() {
                 <Input
                   value={enqPhone}
                   onChange={(e) => setEnqPhone(e.target.value)}
-                  placeholder="+14155550192"
+                  placeholder="+15559876543"
                   className="bg-muted border-border"
                 />
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Company</Label>
+                <Input
+                  value={enqCompany}
+                  onChange={(e) => setEnqCompany(e.target.value)}
+                  placeholder="Global Logistics"
+                  className="bg-muted border-border"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Platform</Label>
+                <select
+                  value={enqPlatform}
+                  onChange={(e) => setEnqPlatform(e.target.value)}
+                  className="w-full h-9 rounded-md border border-border bg-muted px-3 text-sm text-foreground"
+                >
+                  <option value="website">Website</option>
+                  <option value="landing_page">Landing Page</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="whatsapp">WhatsApp</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Campaign Tag</Label>
+              <Input
+                value={enqCampaign}
+                onChange={(e) => setEnqCampaign(e.target.value)}
+                placeholder="Black Friday 2026"
+                className="bg-muted border-border"
+              />
             </div>
             <div className="space-y-1">
               <Label className="text-xs text-muted-foreground">Landing Page URL</Label>

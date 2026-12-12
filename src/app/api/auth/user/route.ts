@@ -12,6 +12,7 @@ import {
 import {
   getMysqlSession,
   hashPassword,
+  invalidateMysqlSessionCache,
 } from '@/lib/auth/session';
 import { normalizeUsername } from '@/lib/auth/credentials';
 import { verifySameOriginMutation } from '@/lib/security/origin';
@@ -118,6 +119,7 @@ export async function PATCH(request: Request) {
         );
     }
 
+    invalidateMysqlSessionCache(session.userId);
     return NextResponse.json({
       user: { id: session.userId, email: session.email },
     });
@@ -154,6 +156,7 @@ export async function PATCH(request: Request) {
     );
   }
 
+  invalidateMysqlSessionCache(session.userId);
   return NextResponse.json({
     user: { id: session.userId, email: session.email },
   });

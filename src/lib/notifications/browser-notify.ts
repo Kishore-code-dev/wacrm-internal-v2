@@ -21,6 +21,9 @@ export const BROWSER_NOTIFY_STORAGE_KEY = "wacrm:browser-notifications";
  */
 export const BROWSER_NOTIFY_CHANGE_EVENT = "wacrm:browser-notifications-change";
 
+/** Window event carrying `{ unreadNotifications?: number }` for live header badge sync. */
+export const INBOX_UNREAD_REFRESH_EVENT = "wacrm:unread-refresh";
+
 /** A duplicate INSERT for the same message id inside this window is ignored. */
 export const DEDUPE_WINDOW_MS = 30_000;
 
@@ -156,18 +159,28 @@ export function buildNotificationContent(
   return { title, body: truncateBody(body) };
 }
 
+export function channelDisplayLabel(channel?: string | null): string {
+  if (channel === "instagram") return "Instagram DM";
+  if (channel === "facebook") return "Facebook Messenger";
+  return "WhatsApp";
+}
+
 /**
  * Display name for the notification title, in the order the inbox uses:
- * saved name, then WhatsApp username, then phone. Null when none exist.
+ * saved name, then channel username/profile, then phone. Null when none exist.
  */
 export function pickContactDisplayName(contact: {
   name?: string | null;
   wa_username?: string | null;
+  ig_username?: string | null;
+  fb_profile_name?: string | null;
   phone?: string | null;
 } | null | undefined): string | null {
   if (!contact) return null;
   if (contact.name?.trim()) return contact.name.trim();
-  if (contact.wa_username?.trim()) return `@${contact.wa_username.trim()}`;
+  if (contact.wa_username?.trim()) return `@${contact.wa_username.trim().replace(/^@/, "")}`;
+  if (contact.ig_username?.trim()) return `@${contact.ig_username.trim().replace(/^@/, "")}`;
+  if (contact.fb_profile_name?.trim()) return contact.fb_profile_name.trim();
   if (contact.phone?.trim()) return contact.phone.trim();
   return null;
 }

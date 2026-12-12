@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { analyzeConversationAndStoreLeadSignal } from '@/lib/leads/store';
+import { captureLeadFromSocialComment } from '@/lib/leads/comment-lead';
 import { isSupportedChannel } from '@/lib/channels/registry';
+import { channelDisplayLabel } from '@/lib/notifications/browser-notify';
 
 export async function POST(request: Request) {
   try {
@@ -39,15 +41,18 @@ export async function POST(request: Request) {
           : socialChannel === 'instagram'
             ? '@sandbox.prospect'
             : 'Sandbox Page Visitor';
+      const extPostId = `sim_post_${Date.now()}`;
+      const extCommentId = `sim_cmt_${Date.now()}`;
+      const authorExternalId = `sim_author_${Date.now().toString().slice(-5)}`;
 
       const { data: comment, error } = await db
         .from('social_comments')
         .insert({
           account_id: ctx.account.id,
           channel: socialChannel,
-          external_post_id: `sim_post_${Date.now()}`,
-          external_comment_id: `sim_cmt_${Date.now()}`,
-          author_external_id: `sim_author_${Date.now().toString().slice(-5)}`,
+          external_post_id: extPostId,
+          external_comment_id: extCommentId,
+          author_external_id: authorExternalId,
           author_name: authorName,
           comment_text: text,
           status: 'open',
@@ -58,7 +63,42 @@ export async function POST(request: Request) {
         .single();
 
       if (error) throw error;
-      return NextResponse.json({ ok: true, kind: 'comment', channel: socialChannel, comment });
+
+      const leadResult = await captureLeadFromSocialComment({
+        accountId: ctx.account.id,
+        userId: ctx.userId,
+        channel: socialChannel,
+        socialCommentId: comment?.id ? String(comment.id) : null,
+        externalCommentId: extCommentId,
+        externalPostId: extPostId,
+        authorExternalId,
+        authorName,
+        commentText: text,
+      }).catch(() => null);
+
+      if (!leadResult?.captured) {
+        try {
+          await db.from('notifications').insert({
+            account_id: ctx.account.id,
+            user_id: ctx.userId,
+            type: 'conversation_assigned',
+            title: `New ${socialChannel === 'instagram' ? 'Instagram' : 'Facebook'} post comment`,
+            body: `${authorName}: ${text.slice(0, 90)}`,
+            read: false,
+          });
+        } catch {
+          // Non-blocking notification insert.
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        kind: 'comment',
+        channel: socialChannel,
+        comment,
+        lead: leadResult?.lead ?? null,
+        leadCaptured: Boolean(leadResult?.captured),
+      });
     }
 
     if (kind === 'leadgen') {
@@ -116,6 +156,21 @@ export async function POST(request: Request) {
         .single();
 
       if (error) throw error;
+
+      try {
+        await db.from('notifications').insert({
+          account_id: ctx.account.id,
+          user_id: ctx.userId,
+          contact_id: contact?.id ?? null,
+          type: 'conversation_assigned',
+          title: 'New Facebook Lead Ad captured',
+          body: `${senderName} submitted a Facebook Lead Ad form`,
+          read: false,
+        });
+      } catch {
+        // Non-blocking notification insert.
+      }
+
       return NextResponse.json({ ok: true, kind: 'leadgen', channel: 'facebook', lead, contactId: contact?.id });
     }
 
@@ -126,7 +181,7 @@ export async function POST(request: Request) {
     if (existingConversationId) {
       const { data: existingConv, error: existingErr } = await db
         .from('conversations')
-        .select('id, contact_id, channel, unread_count, status, contact:contacts(id, name)')
+        .select('id, contact_id, channel, channel_metadata, unread_count, status, contact:contacts(id, name)')
         .eq('id', existingConversationId)
         .eq('account_id', ctx.account.id)
         .maybeSingle();
@@ -153,6 +208,11 @@ export async function POST(request: Request) {
           unread_count: Number(existingConv.unread_count ?? 0) + 1,
           status: 'open',
           closed_at: null,
+          channel_metadata: {
+            ...((existingConv.channel_metadata as Record<string, unknown>) || {}),
+            simulated: true,
+            source: `${channel}_simulation`,
+          },
           updated_at: nowIso,
         })
         .eq('id', conversationId);
@@ -218,7 +278,9 @@ export async function POST(request: Request) {
     const { data: inboundMsg, error: msgErr } = await db
       .from('messages')
       .insert({
+        account_id: ctx.account.id,
         conversation_id: conversationId,
+        contact_id: contactId,
         channel,
         sender_type: 'customer',
         content_type: 'text',
@@ -231,6 +293,21 @@ export async function POST(request: Request) {
       .select('*')
       .single();
     if (msgErr) throw msgErr;
+
+    try {
+      await db.from('notifications').insert({
+        account_id: ctx.account.id,
+        user_id: ctx.userId,
+        contact_id: contactId,
+        conversation_id: conversationId,
+        type: 'conversation_assigned',
+        title: `New ${channelDisplayLabel(channel)} message`,
+        body: `${contactName || 'Customer'}: ${text.slice(0, 90)}`,
+        read: false,
+      });
+    } catch {
+      // Non-blocking notification insert.
+    }
 
     const { analysis } = await analyzeConversationAndStoreLeadSignal({
       accountId: ctx.account.id,

@@ -4,6 +4,7 @@ export interface SaasPlan {
   id: PlanId;
   name: string;
   tagline: string;
+  monthlyPriceInr: number;
   monthlyPriceUsd: number;
   seatLimit: number;
   monthlyBroadcastLimit: number;
@@ -18,6 +19,7 @@ export const SAAS_PLANS: readonly SaasPlan[] = [
     id: 'starter',
     name: 'Starter',
     tagline: 'Launch WhatsApp & Omnichannel CRM for small teams.',
+    monthlyPriceInr: 2499,
     monthlyPriceUsd: 29,
     seatLimit: 3,
     monthlyBroadcastLimit: 1_000,
@@ -35,6 +37,7 @@ export const SAAS_PLANS: readonly SaasPlan[] = [
     id: 'growth',
     name: 'Growth',
     tagline: 'Scale outbound marketing, AI agents & revenue automation.',
+    monthlyPriceInr: 6499,
     monthlyPriceUsd: 79,
     seatLimit: 15,
     monthlyBroadcastLimit: 10_000,
@@ -53,6 +56,7 @@ export const SAAS_PLANS: readonly SaasPlan[] = [
     id: 'enterprise',
     name: 'Enterprise',
     tagline: 'High-volume multi-team operations with full governance.',
+    monthlyPriceInr: 16999,
     monthlyPriceUsd: 199,
     seatLimit: 50,
     monthlyBroadcastLimit: 100_000,

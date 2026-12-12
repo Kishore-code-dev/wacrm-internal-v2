@@ -131,7 +131,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     if (!session) {
       throw new UnauthorizedError();
     }
-    const supabase = await createClient();
+    const supabase = await createClient(session);
     return {
       supabase,
       userId: session.userId,

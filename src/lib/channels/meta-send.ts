@@ -13,17 +13,37 @@ export async function sendMetaChannelMessage(args: {
   mediaUrl?: string | null;
 }) {
   const db = supabaseAdmin();
-  const { data: conn, error } = await db
+  const { data: connRows, error } = await db
     .from('channel_connections')
-    .select('id, access_token_encrypted, status')
+    .select('id, external_id, external_account_id, access_token_encrypted, status, updated_at')
     .eq('account_id', args.accountId)
     .eq('channel', args.channel)
-    .limit(1)
-    .maybeSingle();
+    .order('updated_at', { ascending: false })
+    .limit(20);
 
   if (error) {
     throw new Error(`Failed to verify ${args.channel} connection: ${error.message}`);
   }
+
+  const rows = (connRows ?? []) as Array<{
+    id: string;
+    external_id?: string | null;
+    external_account_id?: string | null;
+    access_token_encrypted?: string | null;
+    status?: string | null;
+  }>;
+
+  const conn =
+    rows.find(
+      (r) =>
+        r.status === 'connected' &&
+        Boolean(r.access_token_encrypted) &&
+        /^\d+$/.test((r.external_id ?? '').trim()),
+    ) ??
+    rows.find((r) => r.status === 'connected' && Boolean(r.access_token_encrypted)) ??
+    rows[0] ??
+    null;
+
   if (conn && conn.status !== 'connected') {
     throw new Error(`${args.channel} account is ${conn.status}. Reconnect it in Channels before replying.`);
   }
@@ -35,13 +55,25 @@ export async function sendMetaChannelMessage(args: {
     };
   }
 
+  const cleanRecipient = String(args.recipientId ?? '').trim();
+  if (!/^\d+$/.test(cleanRecipient)) {
+    throw new Error(
+      `Recipient ID "${cleanRecipient || 'empty'}" is not a numeric Meta user ID. Real ${args.channel} DMs can only be sent to numeric sender IDs received from a live webhook.`,
+    );
+  }
+
   if (!conn?.access_token_encrypted) {
     throw new Error(`${args.channel} connection not configured`);
   }
 
   const accessToken = decrypt(conn.access_token_encrypted);
   const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
-  const url = `https://graph.facebook.com/${version}/me/messages`;
+  const cleanExternal = (conn.external_id ?? '').trim();
+  const targetNode = /^\d+$/.test(cleanExternal) ? encodeURIComponent(cleanExternal) : 'me';
+  const isInstagramLoginToken = args.channel === 'instagram' && accessToken.startsWith('IGA');
+  const url = isInstagramLoginToken
+    ? `https://graph.instagram.com/${version}/me/messages`
+    : `https://graph.facebook.com/${version}/${targetNode}/messages`;
 
   const attachmentType = args.type === 'document' ? 'file' : args.type;
   const message =
@@ -52,7 +84,11 @@ export async function sendMetaChannelMessage(args: {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ messaging_type: 'RESPONSE', recipient: { id: args.recipientId }, message }),
+    body: JSON.stringify({
+      messaging_type: 'RESPONSE',
+      recipient: { id: cleanRecipient },
+      message,
+    }),
   });
   const json = (await res.json().catch(() => ({}))) as {
     message_id?: string;

@@ -9,6 +9,7 @@ import { ensureMysqlSchema, getMysqlPool } from '@/lib/mysql/pool';
 import {
   buildSessionCookieHeader,
   hashPassword,
+  invalidateMysqlSessionCache,
   signSessionToken,
 } from '@/lib/auth/session';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
       .set({ used_at: now })
       .where(eq(authPasswordResets.token_hash, tokenHash));
 
+    invalidateMysqlSessionCache(rec.user_id);
     const sessionJwt = signSessionToken(rec.user_id, rec.email, nextVersion);
     const res = NextResponse.json({ ok: true });
     res.headers.set('Set-Cookie', buildSessionCookieHeader(sessionJwt, request));
@@ -126,6 +128,7 @@ export async function POST(request: Request) {
     [nowDt, tokenHash],
   );
 
+  invalidateMysqlSessionCache(String(rec.user_id));
   const sessionJwt = signSessionToken(String(rec.user_id), String(rec.email), nextVersion);
   const res = NextResponse.json({ ok: true });
   res.headers.set('Set-Cookie', buildSessionCookieHeader(sessionJwt, request));

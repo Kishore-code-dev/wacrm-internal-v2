@@ -46,7 +46,7 @@ export async function POST(request: Request) {
         .eq('account_id', ctx.account.id)
         .maybeSingle();
       if (!deal) return NextResponse.json({ error: 'Deal not found' }, { status: 404 });
-      contextBlock = `Deal: ${deal.title}\nValue: ${deal.value} ${deal.currency || 'USD'}\nStatus: ${deal.status}\nStage: ${(deal.stage as { name?: string } | null)?.name || 'Unknown'}\nNotes: ${deal.notes || 'None'}`;
+      contextBlock = `Deal: ${deal.title}\nValue: ${deal.value} ${deal.currency || 'INR'}\nStatus: ${deal.status}\nStage: ${(deal.stage as { name?: string } | null)?.name || 'Unknown'}\nNotes: ${deal.notes || 'None'}`;
     } else if (kind === 'lead') {
       const { data: lead } = await db
         .from('leads')

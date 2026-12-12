@@ -275,7 +275,7 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
-    const { phone_number_id, waba_id, access_token, verify_token, pin } = body
+    const { phone_number_id, waba_id, access_token, verify_token, pin, app_secret } = body
 
     if (!access_token || !phone_number_id) {
       return NextResponse.json(
@@ -551,6 +551,58 @@ export async function POST(request: Request) {
         })
         .eq('account_id', accountId)
         .eq('channel', 'whatsapp')
+    } else {
+      try {
+        const cleanAppSecret =
+          typeof app_secret === 'string' && app_secret.trim().length > 0
+            ? app_secret.trim()
+            : null
+        const admin = supabaseAdmin()
+        const { data: existingConn } = await admin
+          .from('channel_connections')
+          .select('id, app_secret_encrypted')
+          .eq('account_id', accountId)
+          .eq('channel', 'whatsapp')
+          .limit(1)
+          .maybeSingle()
+
+        const connPayload: Record<string, unknown> = {
+          account_id: accountId,
+          user_id: userId,
+          channel: 'whatsapp',
+          status: registrationError ? 'disconnected' : 'connected',
+          display_name:
+            phoneInfo?.display_phone_number ||
+            phoneInfo?.verified_name ||
+            'WhatsApp',
+          external_id: phone_number_id,
+          external_account_id: waba_id || null,
+          access_token_encrypted: encryptedAccessToken,
+          ...(encryptedVerifyToken
+            ? { verify_token_encrypted: encryptedVerifyToken }
+            : {}),
+          ...(cleanAppSecret
+            ? { app_secret_encrypted: encrypt(cleanAppSecret) }
+            : existingConn?.app_secret_encrypted
+              ? { app_secret_encrypted: existingConn.app_secret_encrypted }
+              : {}),
+          webhook_subscribed: Boolean(subscribedAppsAt),
+          last_error: registrationError,
+          connected_at: registrationError ? null : new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }
+
+        if (existingConn?.id) {
+          await admin
+            .from('channel_connections')
+            .update(connPayload)
+            .eq('id', existingConn.id)
+        } else {
+          await admin.from('channel_connections').insert(connPayload)
+        }
+      } catch (syncErr) {
+        console.warn('[whatsapp/config] channel_connections sync skipped:', syncErr)
+      }
     }
 
     if (registrationError) {
@@ -595,7 +647,9 @@ export async function POST(request: Request) {
  * Used by the "Reset Configuration" button to recover from a corrupted
  * encrypted token (mismatched ENCRYPTION_KEY across environments).
  */
-export async function DELETE(request?: Request) {
+export async function DELETE(request: Request): Promise<Response | NextResponse>
+export async function DELETE(): Promise<Response | NextResponse>
+export async function DELETE(request?: Request): Promise<Response | NextResponse> {
   try {
     const originCheck = verifySameOriginMutation(request)
     if (!originCheck.ok) {

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import glassBackdrop from "@/assets/images/wacrm_glass_backdrop_1796023478404.jpg";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
+import type { BrowserSessionPayload } from "@/lib/auth/client-session-types";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
@@ -100,12 +101,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 export function DashboardShell({
   children,
   sqlMode,
+  initialSession,
 }: {
   children: React.ReactNode;
   sqlMode?: boolean;
+  initialSession?: BrowserSessionPayload | null;
 }) {
   return (
-    <AuthProvider initialSqlMode={sqlMode}>
+    <AuthProvider initialSqlMode={sqlMode} initialSession={initialSession}>
       <DashboardShellInner>{children}</DashboardShellInner>
     </AuthProvider>
   );

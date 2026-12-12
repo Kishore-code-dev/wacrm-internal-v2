@@ -74,11 +74,11 @@ export async function POST(request: Request) {
               mediaUrl = pub.publicUrl;
               metadata.storage_path = path;
             } else {
-              metadata.b64_json = gen.b64_json;
+              mediaUrl = `data:image/png;base64,${gen.b64_json}`;
               metadata.upload_error = upErr.message;
             }
           } catch (e: unknown) {
-            metadata.b64_json = gen.b64_json;
+            mediaUrl = `data:image/png;base64,${gen.b64_json}`;
             metadata.upload_error = e instanceof Error ? e.message : 'upload failed';
           }
         }

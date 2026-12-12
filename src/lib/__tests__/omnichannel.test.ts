@@ -6,6 +6,10 @@ import {
 } from '../inbox/composer-policy';
 import { applyInboxFilter } from '../inbox/inbox-filters';
 import { normalizeMetaWebhookPayload } from '../channels/meta-webhook';
+import { matchChannelConnection, type ChannelConnRow } from '../channels/inbound';
+import { buildChannelConnectionPatch } from '../channels/connections';
+import { extractVerifyTokenCandidate } from '../channels/meta-auth';
+import { encrypt } from '../whatsapp/encryption';
 import {
   findDuplicatePairs,
   validateMergeSafety,
@@ -278,3 +282,157 @@ test('computePlatformReports produces deterministic omnichannel breakdown & metr
   assert.equal(webRow?.leads, 1);
   assert.ok(Object.keys(report.definitions).length >= 3);
 });
+
+test('normalizeMetaWebhookPayload parses Instagram changes[messages] objects and Unix seconds', () => {
+  const events = normalizeMetaWebhookPayload('instagram', {
+    entry: [
+      {
+        id: '17841400001234',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              sender: { id: 'ig_sender_42', username: 'alex_buyers' },
+              recipient: { id: '17841400001234' },
+              timestamp: '1700000123',
+              message: {
+                mid: 'ig_mid_42',
+                text: 'Price for 10 units?',
+              },
+            },
+          },
+          {
+            field: 'messages',
+            value: {
+              sender: { id: '17841400001234' },
+              recipient: { id: 'ig_sender_42' },
+              timestamp: 1700000125,
+              message: {
+                is_echo: true,
+                mid: 'ig_mid_echo',
+                attachments: [{ type: 'image', payload: { url: 'https://cdn.example.com/quote.png' } }],
+              },
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(events.length, 2);
+  assert.equal(events[0]?.kind, 'message');
+  assert.equal(events[0]?.senderName, '@alex_buyers');
+  assert.equal(events[0]?.text, 'Price for 10 units?');
+  assert.equal(events[0]?.timestamp, 1700000123000);
+  assert.equal(events[1]?.kind, 'echo');
+  assert.equal(events[1]?.contentType, 'image');
+  assert.equal(events[1]?.mediaUrl, 'https://cdn.example.com/quote.png');
+});
+
+test('matchChannelConnection handles numeric IDs, recipientId, handle fallback, and multi-tenant safety', () => {
+  const handleRow: ChannelConnRow = {
+    id: 'conn-1',
+    account_id: 'acc-1',
+    user_id: 'u1',
+    channel: 'instagram',
+    external_id: 'zencyrus_tech',
+    status: 'connected',
+  };
+  assert.equal(
+    matchChannelConnection([handleRow], {
+      channel: 'instagram',
+      externalId: '17841499998888',
+      recipientId: '17841499998888',
+    })?.id,
+    'conn-1',
+  );
+
+  const numericA: ChannelConnRow = {
+    id: 'conn-a',
+    account_id: 'acc-a',
+    user_id: 'ua',
+    channel: 'facebook',
+    external_id: '111222333',
+    external_account_id: 'page_alt_1',
+    status: 'connected',
+  };
+  const numericB: ChannelConnRow = {
+    id: 'conn-b',
+    account_id: 'acc-b',
+    user_id: 'ub',
+    channel: 'facebook',
+    external_id: '444555666',
+    status: 'connected',
+  };
+
+  assert.equal(
+    matchChannelConnection([numericA, numericB], {
+      channel: 'facebook',
+      externalId: 'unknown_999',
+      recipientId: 'unknown_999',
+    }),
+    null,
+  );
+  assert.equal(
+    matchChannelConnection([numericA, numericB], {
+      channel: 'facebook',
+      externalId: 'page_alt_1',
+      recipientId: undefined,
+    })?.id,
+    'conn-a',
+  );
+});
+
+test('buildChannelConnectionPatch supports manual external_id edits without wiping saved credentials', () => {
+  const res = buildChannelConnectionPatch(
+    {
+      display_name: '  ZenCyrus IG  ',
+      external_id: '  1512381731956291 ',
+      external_account_id: ' 998877665544 ',
+      status: 'connected',
+      access_token: '   ',
+      verify_token: '',
+      app_secret: '',
+    },
+    '2026-12-11T09:00:00.000Z',
+    (v) => `enc:${v}`,
+  );
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.nextExternalId, '1512381731956291');
+    assert.equal(res.patch.external_id, '1512381731956291');
+    assert.equal(res.patch.display_name, 'ZenCyrus IG');
+    assert.equal(res.patch.external_account_id, '998877665544');
+    assert.equal('access_token_encrypted' in res.patch, false);
+    assert.equal('app_secret_encrypted' in res.patch, false);
+  }
+
+  const withSecrets = buildChannelConnectionPatch(
+    {
+      external_id: '1512381731956291',
+      access_token: 'EAAG_NEW',
+      app_secret: 'secret_new',
+    },
+    '2026-12-11T09:00:00.000Z',
+    (v) => `enc:${v}`,
+  );
+  assert.equal(withSecrets.ok, true);
+  if (withSecrets.ok) {
+    assert.equal(withSecrets.patch.access_token_encrypted, 'enc:EAAG_NEW');
+    assert.equal(withSecrets.patch.app_secret_encrypted, 'enc:secret_new');
+  }
+
+  assert.equal(buildChannelConnectionPatch({}).ok, false);
+  assert.equal(buildChannelConnectionPatch({ status: 'bogus' }).ok, false);
+});
+
+test('extractVerifyTokenCandidate decrypts stored WhatsApp verify_token for IG/FB webhook fallback', () => {
+  const encrypted = encrypt('wacrm-verify-token');
+  assert.equal(extractVerifyTokenCandidate(encrypted), 'wacrm-verify-token');
+  assert.equal(extractVerifyTokenCandidate('plain-verify-token'), 'plain-verify-token');
+  assert.equal(extractVerifyTokenCandidate('bad:cipher:format'), '');
+  assert.equal(extractVerifyTokenCandidate(null), '');
+});
+
+
+

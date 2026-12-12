@@ -19,6 +19,7 @@ import {
 import { apiClient, normalizeApiError } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { hasMinRole } from "@/lib/auth/roles";
+import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -46,7 +47,7 @@ const MATCH_STYLE: Record<RecoveryMatchType, { label: string; cls: string }> = {
 };
 
 export function RecoveryClient() {
-  const { accountRole } = useAuth();
+  const { accountRole, defaultCurrency } = useAuth();
   const canEdit = hasMinRole(accountRole ?? "owner", "agent");
 
   const [opportunities, setOpportunities] = useState<RecoveryOpportunity[]>([]);
@@ -184,13 +185,13 @@ export function RecoveryClient() {
           },
           {
             label: "Recoverable Pipeline",
-            value: `$${Number(summary.recoverableValueUsd).toLocaleString()}`,
+            value: formatCurrency(Number(summary.recoverableValueUsd), defaultCurrency),
             hint: "Open recovery opportunity value",
             accent: "text-amber-300 in-data-[mode=light]:text-amber-700",
           },
           {
             label: "Recovered Revenue",
-            value: `$${Number(summary.recoveredValueUsd).toLocaleString()}`,
+            value: formatCurrency(Number(summary.recoveredValueUsd), defaultCurrency),
             hint: `${summary.converted} converted order(s)`,
             accent: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
           },
@@ -340,7 +341,7 @@ export function RecoveryClient() {
                         Original Demand: &ldquo;{opp.requirement?.title || opp.requirement_id}&rdquo; ·
                         Estimated Value:{" "}
                         <span className="font-semibold text-foreground tabular-nums">
-                          ${Number(opp.estimated_value_usd).toLocaleString()}
+                          {formatCurrency(Number(opp.estimated_value_usd), opp.product?.currency || defaultCurrency)}
                         </span>
                       </p>
                     </div>

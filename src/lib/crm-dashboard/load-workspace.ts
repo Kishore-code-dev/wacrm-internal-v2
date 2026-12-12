@@ -84,7 +84,6 @@ export async function loadWorkspaceDashboardData(
     signalsRes,
     notifRes,
     aiCfgRes,
-    accountRes,
     broadcastRes,
     leadsRes,
     tasksRes,
@@ -134,20 +133,35 @@ export async function loadWorkspaceDashboardData(
       .from("ai_configs")
       .select("model, is_active, auto_reply_enabled, api_key")
       .limit(1),
-    supabase.from("accounts").select("id, reply_target_minutes").limit(1),
     supabase
       .from("broadcasts")
       .select("id, name, status, total_recipients, delivered_count, read_count, sent_at, created_at")
       .order("created_at", { ascending: false })
       .limit(20),
-    supabase.from("leads").select("*"),
-    supabase.from("tasks").select("*, contact:contacts(id, name), lead:leads(id, name)"),
-    supabase.from("campaigns").select("id, name, status, approval_status, audience_count, created_at, updated_at"),
-    supabase.from("ai_recommendations").select("id, title, summary, status, category, created_at, updated_at"),
-    supabase.from("customer_requirements").select("id, status, updated_at, created_at"),
-    supabase.from("recovery_opportunities").select("*, contact:contacts(*), product:products(*), requirement:customer_requirements(*)"),
-    supabase.from("products").select("*"),
-    supabase.from("after_sales_records").select("*, contact:contacts(*), company:companies(*)"),
+    supabase
+      .from("leads")
+      .select("id, name, company, source, stage, score, assigned_to, created_at, updated_at"),
+    supabase
+      .from("tasks")
+      .select("id, title, status, priority, escalated, due_at, snoozed_until, assigned_to, contact_id, lead_id, created_at, updated_at, contact:contacts(id, name), lead:leads(id, name)"),
+    supabase
+      .from("campaigns")
+      .select("id, name, status, approval_status, audience_count, created_at, updated_at"),
+    supabase
+      .from("ai_recommendations")
+      .select("id, title, summary, status, category, created_at, updated_at"),
+    supabase
+      .from("customer_requirements")
+      .select("id, status, updated_at, created_at"),
+    supabase
+      .from("recovery_opportunities")
+      .select("id, status, match_type, estimated_value_usd, match_reason, assigned_to, contact_id, product_id, created_at, updated_at, contact:contacts(id, name, phone), product:products(id, name, currency)"),
+    supabase
+      .from("products")
+      .select("id, stock_qty, reserved_qty, availability_status"),
+    supabase
+      .from("after_sales_records")
+      .select("id, title, record_type, status, priority, warranty_expires_at, next_service_at, assigned_to, contact_id, company_id, created_at, updated_at, contact:contacts(id, name), company:companies(id, name)"),
   ]);
 
   const allConvRows = (convsRes.data ?? []) as Array<{
@@ -382,13 +396,10 @@ export async function loadWorkspaceDashboardData(
     aiHasKey = Boolean(aiRow.api_key && aiRow.api_key.trim().length > 0);
   }
 
-  const acctRow = (accountRes.data?.[0] ?? null) as {
-    reply_target_minutes?: number | null;
-  } | null;
   const slaSettings: WorkspaceSlaSettings = {
     ...DEFAULT_SLA_SETTINGS,
-    ...(acctRow?.reply_target_minutes
-      ? { replyTargetMinutes: Number(acctRow.reply_target_minutes) }
+    ...(overviewData?.replyTargetMinutes
+      ? { replyTargetMinutes: Number(overviewData.replyTargetMinutes) }
       : {}),
   };
 
@@ -415,10 +426,10 @@ export async function loadWorkspaceDashboardData(
       }
     : null;
 
-  const filteredLeads = ((leadsRes.data ?? []) as Lead[]).filter((l) =>
+  const filteredLeads = ((leadsRes.data ?? []) as unknown as Lead[]).filter((l) =>
     isInRange(l.updated_at || l.created_at),
   );
-  const filteredTasks = ((tasksRes.data ?? []) as CrmTask[]).filter((t) =>
+  const filteredTasks = ((tasksRes.data ?? []) as unknown as CrmTask[]).filter((t) =>
     isInRange(t.updated_at || t.created_at),
   );
   const filteredCampaigns = ((campaignsRes.data ?? []) as Array<{
@@ -429,16 +440,16 @@ export async function loadWorkspaceDashboardData(
     updated_at?: string | null;
     created_at?: string | null;
   }>).filter((r) => isInRange(r.updated_at || r.created_at));
-  const filteredOpps = ((oppsRes.data ?? []) as RecoveryOpportunity[]).filter((o) =>
+  const filteredOpps = ((oppsRes.data ?? []) as unknown as RecoveryOpportunity[]).filter((o) =>
     isInRange(o.updated_at || o.created_at),
   );
-  const filteredAfterSales = ((afterSalesRes.data ?? []) as AfterSalesRecord[]).filter((a) =>
+  const filteredAfterSales = ((afterSalesRes.data ?? []) as unknown as AfterSalesRecord[]).filter((a) =>
     isInRange(a.updated_at || a.created_at),
   );
   const filteredReqs = ((reqsRes.data ?? []) as Array<Pick<CustomerRequirement, "id" | "status" | "updated_at" | "created_at">>).filter((r) =>
     isInRange(r.updated_at || r.created_at),
   );
-  const productRows = (productsRes.data ?? []) as Product[];
+  const productRows = (productsRes.data ?? []) as unknown as Product[];
 
   const priorities = buildPriorityItems({
     conversations: convRows as never[],

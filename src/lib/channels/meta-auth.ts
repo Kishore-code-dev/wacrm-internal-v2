@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { verifyTokenMatches } from '@/lib/whatsapp/webhook-signature';
 
 function safeDecrypt(val: string | null | undefined): string {
   if (!val) return '';
@@ -11,28 +12,60 @@ function safeDecrypt(val: string | null | undefined): string {
   }
 }
 
+export function extractVerifyTokenCandidate(val: string | null | undefined): string {
+  const raw = typeof val === 'string' ? val.trim() : '';
+  if (!raw) return '';
+  const decrypted = safeDecrypt(raw);
+  if (decrypted) return decrypted.trim();
+  // Legacy plaintext tokens contain no cipher colon separators.
+  return raw.includes(':') ? '' : raw;
+}
+
 export async function verifyChannelVerifyToken(
   channel: 'instagram' | 'facebook',
   providedToken: string | null,
 ): Promise<boolean> {
   if (!providedToken) return false;
-  const envExpected =
+  const envCandidates = [
     channel === 'instagram'
       ? process.env.META_INSTAGRAM_VERIFY_TOKEN
-      : process.env.META_FACEBOOK_VERIFY_TOKEN;
-  if (envExpected && providedToken === envExpected) return true;
+      : process.env.META_FACEBOOK_VERIFY_TOKEN,
+    process.env.META_WHATSAPP_VERIFY_TOKEN,
+  ];
+  for (const expected of envCandidates) {
+    if (expected && verifyTokenMatches(expected, providedToken)) return true;
+  }
 
   try {
-    const { data } = await supabaseAdmin()
-      .from('channel_connections')
-      .select('verify_token_encrypted')
-      .eq('channel', channel)
-      .not('verify_token_encrypted', 'is', null)
-      .limit(50);
+    const db = supabaseAdmin();
+    const [{ data: connRows }, { data: waRows }] = await Promise.all([
+      db
+        .from('channel_connections')
+        .select('channel, verify_token_encrypted')
+        .not('verify_token_encrypted', 'is', null)
+        .limit(100),
+      db
+        .from('whatsapp_config')
+        .select('verify_token')
+        .not('verify_token', 'is', null)
+        .limit(50),
+    ]);
 
-    for (const row of data ?? []) {
+    const ordered = [
+      ...(connRows ?? []).filter((r) => r.channel === channel),
+      ...(connRows ?? []).filter((r) => r.channel !== channel),
+    ];
+
+    for (const row of ordered) {
       const decrypted = safeDecrypt(row.verify_token_encrypted as string | null);
-      if (decrypted && decrypted === providedToken) {
+      if (decrypted && verifyTokenMatches(decrypted, providedToken)) {
+        return true;
+      }
+    }
+
+    for (const row of waRows ?? []) {
+      const token = extractVerifyTokenCandidate(row.verify_token as string | null);
+      if (token && verifyTokenMatches(token, providedToken)) {
         return true;
       }
     }
@@ -72,14 +105,26 @@ export async function verifyChannelWebhookSignature(
   try {
     const { data } = await supabaseAdmin()
       .from('channel_connections')
-      .select('app_secret_encrypted')
-      .eq('channel', channel)
-      .eq('status', 'connected')
+      .select('channel, status, app_secret_encrypted')
       .not('app_secret_encrypted', 'is', null)
-      .limit(50);
+      .limit(100);
 
-    for (const row of data ?? []) {
-      const decrypted = safeDecrypt(row.app_secret_encrypted as string | null);
+    const rows = (data ?? []) as Array<{
+      channel?: string | null;
+      status?: string | null;
+      app_secret_encrypted?: string | null;
+    }>;
+
+    // Prioritize active secrets on the matching channel, then sibling Meta
+    // channels (e.g. an App Secret saved on WhatsApp under the same Meta App).
+    const ordered = [
+      ...rows.filter((r) => r.channel === channel && r.status === 'connected'),
+      ...rows.filter((r) => r.channel === channel && r.status !== 'connected'),
+      ...rows.filter((r) => r.channel !== channel),
+    ];
+
+    for (const row of ordered) {
+      const decrypted = safeDecrypt(row.app_secret_encrypted);
       if (decrypted && hmacMatches(rawBody, header, decrypted)) {
         return true;
       }

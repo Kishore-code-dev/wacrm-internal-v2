@@ -5,11 +5,13 @@ import { Check, CreditCard, ExternalLink, Loader2, Sparkles, Users, Radio, Cpu, 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatCurrency } from "@/lib/currency";
 
 interface PlanItem {
   id: "starter" | "growth" | "enterprise";
   name: string;
   tagline: string;
+  monthlyPriceInr?: number;
   monthlyPriceUsd: number;
   seatLimit: number;
   monthlyBroadcastLimit: number;
@@ -283,7 +285,9 @@ export default function BillingPage() {
                   </div>
                   <CardDescription>{plan.tagline}</CardDescription>
                   <div className="pt-2">
-                    <span className="text-3xl font-bold text-foreground">${plan.monthlyPriceUsd}</span>
+                    <span className="text-3xl font-bold text-foreground tabular-nums">
+                      {formatCurrency(plan.monthlyPriceInr ?? plan.monthlyPriceUsd, "INR")}
+                    </span>
                     <span className="text-sm text-muted-foreground"> / month</span>
                   </div>
                 </CardHeader>

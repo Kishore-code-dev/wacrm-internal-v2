@@ -12,6 +12,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { SAAS_PLANS } from "@/lib/saas/plans";
+import { formatCurrency } from "@/lib/currency";
 
 const CAPABILITIES = [
   {
@@ -188,7 +189,9 @@ export function SaasLanding() {
                     </div>
                     <p className="mt-1.5 text-sm text-white/70">{plan.tagline}</p>
                     <div className="mt-5 flex items-baseline gap-1">
-                      <span className="text-4xl font-bold">${plan.monthlyPriceUsd}</span>
+                      <span className="text-4xl font-bold tabular-nums">
+                        {formatCurrency(plan.monthlyPriceInr, "INR")}
+                      </span>
                       <span className="text-sm text-white/60">/ month</span>
                     </div>
 

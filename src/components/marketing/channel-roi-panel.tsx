@@ -2,6 +2,8 @@
 
 import { useMemo } from 'react';
 import type { Campaign } from '@/types';
+import { useAuth } from '@/hooks/use-auth';
+import { formatCurrency } from '@/lib/currency';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Row {
@@ -13,11 +15,12 @@ interface Row {
   revenue: number;
 }
 
-const money = (n: number) => `$${Math.round(n).toLocaleString()}`;
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
 
 /** Per-channel funnel: spend → leads → conversions → revenue, with CPL and ROI. */
 export function ChannelRoiPanel({ campaigns }: { campaigns: Campaign[] }) {
+  const { defaultCurrency } = useAuth();
+  const money = (n: number) => formatCurrency(Math.round(n), defaultCurrency);
   const rows = useMemo(() => {
     const map = new Map<string, Row>();
     for (const c of campaigns) {

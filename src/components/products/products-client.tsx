@@ -15,6 +15,7 @@ import {
 import { apiClient, normalizeApiError } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { hasMinRole } from "@/lib/auth/roles";
+import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -54,7 +55,7 @@ const STOCK_BADGE: Record<ProductAvailabilityStatus, { label: string; cls: strin
 };
 
 export function ProductsClient() {
-  const { accountRole } = useAuth();
+  const { accountRole, defaultCurrency } = useAuth();
   const canEdit = hasMinRole(accountRole ?? "owner", "agent");
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -249,7 +250,7 @@ export function ProductsClient() {
               type="number"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="Price USD"
+              placeholder={`Price (${defaultCurrency})`}
               className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground tabular-nums"
             />
             <div className="flex gap-2">
@@ -340,7 +341,7 @@ export function ProductsClient() {
                     <div>
                       <p className="text-[10px] text-muted-foreground uppercase">Price</p>
                       <p className="text-sm font-bold text-foreground">
-                        ${Number(prod.price_usd).toLocaleString()}
+                        {formatCurrency(Number(prod.price_usd), prod.currency || defaultCurrency)}
                       </p>
                     </div>
                     <div>
@@ -381,7 +382,9 @@ export function ProductsClient() {
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] text-muted-foreground uppercase">Price USD</label>
+                        <label className="text-[10px] text-muted-foreground uppercase">
+                          Price ({prod.currency || defaultCurrency})
+                        </label>
                         <Input
                           type="number"
                           min="0"

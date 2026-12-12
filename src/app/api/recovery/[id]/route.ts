@@ -155,7 +155,7 @@ export async function PATCH(
               ? body.deal_title.trim()
               : `${opp.contact?.name || 'Customer'} — ${liveProduct?.name || 'Recovered Order'}`,
           value: dealValue,
-          currency: 'USD',
+          currency: liveProduct?.currency || 'INR',
           status: 'won',
           notes: `Recovered from demand "${opp.requirement?.title || opp.requirement_id}" (${opp.match_type.replace('_', ' ')}).`,
         })

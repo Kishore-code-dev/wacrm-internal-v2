@@ -9,7 +9,7 @@ import {
   type SqlPoolLike,
   type SqlRow,
 } from '@/lib/sql/driver';
-import { provisionMysqlWorkspaceForUser } from '@/lib/auth/session';
+import { invalidateMysqlSessionCache, provisionMysqlWorkspaceForUser } from '@/lib/auth/session';
 
 export type MysqlAuthScope =
   | { kind: 'admin' }
@@ -599,6 +599,7 @@ export async function executeMysqlRpc(
           [newRole, newRole, nowDt, caller.accountId, targetUserId],
         );
         await conn.commit();
+        invalidateMysqlSessionCache(targetUserId);
         return null;
       } catch (err) {
         await conn.rollback();
@@ -645,6 +646,7 @@ export async function executeMysqlRpc(
         fullName,
         workspaceName: `${fullName}'s Workspace`,
       });
+      invalidateMysqlSessionCache(targetUserId);
       return personal.accountId;
     }
 
@@ -689,6 +691,8 @@ export async function executeMysqlRpc(
           [newOwnerId, nowDt, caller.accountId],
         );
         await conn.commit();
+        invalidateMysqlSessionCache(caller.userId);
+        invalidateMysqlSessionCache(newOwnerId);
         return null;
       } catch (err) {
         await conn.rollback();
@@ -795,6 +799,7 @@ export async function executeMysqlRpc(
         );
 
         await conn.commit();
+        invalidateMysqlSessionCache(caller.userId);
         return targetAccountId;
       } catch (err) {
         await conn.rollback();
@@ -865,11 +870,12 @@ async function computeMysqlDashboardOverview(
       [accountId],
     ),
     pool.query<SqlRow>(
-      `SELECT id, conversation_id, sender_type, sender_id, ai_generated, status,
-              error_code, error_title, created_at
-       FROM messages
-       WHERE account_id = ? AND created_at >= ?
-       ORDER BY created_at DESC
+      `SELECT m.id, m.conversation_id, m.sender_type, m.sender_id, m.ai_generated, m.status,
+              m.error_code, m.error_title, m.created_at
+       FROM messages m
+       INNER JOIN conversations c ON c.id = m.conversation_id
+       WHERE c.account_id = ? AND m.created_at >= ?
+       ORDER BY m.created_at DESC
        LIMIT 4000`,
       [accountId, prevStartDt],
     ),

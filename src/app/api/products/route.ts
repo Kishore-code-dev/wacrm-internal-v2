@@ -82,7 +82,10 @@ export async function POST(request: Request) {
         specs: body?.specs && typeof body.specs === 'object' ? body.specs : {},
         keywords: Array.isArray(body?.keywords) ? body.keywords : [],
         price_usd: priceUsd,
-        currency: 'USD',
+        currency:
+          typeof body?.currency === 'string' && body.currency.trim()
+            ? body.currency.trim()
+            : 'INR',
         stock_qty: stockQty,
         reserved_qty: reservedQty,
         available_qty: avail.availableQty,

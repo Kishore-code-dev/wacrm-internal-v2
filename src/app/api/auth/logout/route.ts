@@ -7,31 +7,35 @@ import { getSqlDialect, getSqlPool, isSqlEnabled } from '@/lib/sql/driver';
 import {
   buildClearSessionCookieHeader,
   getMysqlSession,
+  invalidateMysqlSessionCache,
 } from '@/lib/auth/session';
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { scope?: unknown } | null;
 
-  if (isSqlEnabled() && body?.scope === 'global') {
+  if (isSqlEnabled()) {
     try {
       const session = await getMysqlSession(request);
       if (session) {
-        if (getSqlDialect() === 'postgres') {
-          await db
-            .update(authUsers)
-            .set({
-              token_version: sql`${authUsers.token_version} + 1`,
-              updated_at: new Date(),
-            })
-            .where(eq(authUsers.id, session.userId))
-            .catch(() => {});
-          await adminAuth.revokeRefreshTokens(session.userId).catch(() => {});
-        } else {
-          const pool = getSqlPool();
-          await pool.query(
-            `UPDATE auth_users SET token_version = token_version + 1 WHERE id = ?`,
-            [session.userId],
-          );
+        invalidateMysqlSessionCache(session.userId);
+        if (body?.scope === 'global') {
+          if (getSqlDialect() === 'postgres') {
+            await db
+              .update(authUsers)
+              .set({
+                token_version: sql`${authUsers.token_version} + 1`,
+                updated_at: new Date(),
+              })
+              .where(eq(authUsers.id, session.userId))
+              .catch(() => {});
+            await adminAuth.revokeRefreshTokens(session.userId).catch(() => {});
+          } else {
+            const pool = getSqlPool();
+            await pool.query(
+              `UPDATE auth_users SET token_version = token_version + 1 WHERE id = ?`,
+              [session.userId],
+            );
+          }
         }
       }
     } catch {

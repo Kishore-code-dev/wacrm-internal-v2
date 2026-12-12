@@ -1,18 +1,77 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { GoogleGenAI, Type } from '@google/genai'
 import { AiError, type AiConfig, type AiUsage, type ChatMessage } from './types'
 
 export const GEMINI_FREE_MODEL = 'gemini-4-hydrogen'
+export const GEMINI_FREE_FALLBACK_MODEL = 'gemini-3.1-flash-lite'
 export const GEMINI_IMAGE_MODEL = 'gemini-3.1-flash-lite-image'
 
-export function hasGeminiEnvKey(): boolean {
-  const key = process.env.GEMINI_API_KEY?.trim()
-  if (!key) return false
-  if (/^(dummy|placeholder|your[-_]|example|changeme)/i.test(key)) return false
+function isTransientHighDemandError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase()
+  return msg.includes('503') || msg.includes('unavailable') || msg.includes('high demand') || msg.includes('overloaded')
+}
+
+function isUsableGeminiKey(raw: string | null | undefined): raw is string {
+  const key = raw?.trim()
+  if (!key || key.length < 12) return false
+  if (
+    /^(dummy|placeholder|your[-_]|example|changeme|my[-_]?gemini|insert|replace|enter|none|null|undefined|test[-_]?key)/i.test(
+      key,
+    )
+  ) {
+    return false
+  }
   return true
 }
 
+let cachedEnvLocalKey: { mtimeMs: number; value: string } | null = null
+
+function readDotEnvLocalGeminiKey(): string {
+  if (process.env.VITEST === 'true') return ''
+  try {
+    const envPath = path.join(process.cwd(), '.env.local')
+    const stat = fs.statSync(envPath)
+    if (cachedEnvLocalKey && cachedEnvLocalKey.mtimeMs === stat.mtimeMs) {
+      return cachedEnvLocalKey.value
+    }
+    const content = fs.readFileSync(envPath, 'utf8')
+    let found = ''
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (!line || line.startsWith('#')) continue
+      if (line.startsWith('GEMINI_API_KEY=')) {
+        const val = line
+          .slice('GEMINI_API_KEY='.length)
+          .trim()
+          .replace(/^(['"])(.*)\1$/, '$2')
+        if (isUsableGeminiKey(val)) {
+          found = val
+        }
+        break
+      }
+    }
+    cachedEnvLocalKey = { mtimeMs: stat.mtimeMs, value: found }
+    return found
+  } catch {
+    return ''
+  }
+}
+
+export function getServerGeminiApiKey(): string {
+  const envKey = process.env.GEMINI_API_KEY?.trim()
+  if (isUsableGeminiKey(envKey)) return envKey
+  const localKey = readDotEnvLocalGeminiKey()
+  if (isUsableGeminiKey(localKey)) return localKey
+  return ''
+}
+
+export function hasGeminiEnvKey(): boolean {
+  return Boolean(getServerGeminiApiKey())
+}
+
 export function getGeminiClient(explicitApiKey?: string | null): GoogleGenAI {
-  const apiKey = (explicitApiKey && explicitApiKey.trim()) || process.env.GEMINI_API_KEY?.trim()
+  const apiKey = (explicitApiKey && explicitApiKey.trim()) || getServerGeminiApiKey()
   if (!apiKey) {
     throw new AiError('Gemini API key is not configured on the server (GEMINI_API_KEY)', {
       code: 'ai_not_configured',
@@ -26,11 +85,12 @@ export function getGeminiClient(explicitApiKey?: string | null): GoogleGenAI {
 }
 
 export function buildServerGeminiConfig(overrides?: Partial<AiConfig>): AiConfig {
+  const serverKey = getServerGeminiApiKey()
   return {
     provider: 'gemini',
     model: GEMINI_FREE_MODEL,
     baseUrl: null,
-    apiKey: process.env.GEMINI_API_KEY?.trim() || '',
+    apiKey: serverKey,
     systemPrompt: overrides?.systemPrompt ?? null,
     isActive: true,
     autoReplyEnabled: overrides?.autoReplyEnabled ?? true,
@@ -40,7 +100,7 @@ export function buildServerGeminiConfig(overrides?: Partial<AiConfig>): AiConfig
     cheapProvider: 'gemini',
     cheapModel: GEMINI_FREE_MODEL,
     cheapBaseUrl: null,
-    cheapApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+    cheapApiKey: serverKey,
     enableResponseCache: overrides?.enableResponseCache ?? true,
     responseCacheTtlSeconds: overrides?.responseCacheTtlSeconds ?? 3600,
     monthlyTokenBudget: overrides?.monthlyTokenBudget ?? null,
@@ -73,15 +133,32 @@ export async function callGeminiText(args: {
   }))
 
   try {
-    const response = await ai.models.generateContent({
-      model,
-      contents,
-      config: {
-        systemInstruction: args.systemPrompt || undefined,
-        maxOutputTokens: args.maxOutputTokens ?? 1024,
-        ...(args.responseMimeType ? { responseMimeType: args.responseMimeType } : {}),
-      },
-    })
+    let response
+    try {
+      response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction: args.systemPrompt || undefined,
+          maxOutputTokens: args.maxOutputTokens ?? 1024,
+          ...(args.responseMimeType ? { responseMimeType: args.responseMimeType } : {}),
+        },
+      })
+    } catch (firstErr) {
+      if (model === GEMINI_FREE_MODEL && isTransientHighDemandError(firstErr)) {
+        response = await ai.models.generateContent({
+          model: GEMINI_FREE_FALLBACK_MODEL,
+          contents,
+          config: {
+            systemInstruction: args.systemPrompt || undefined,
+            maxOutputTokens: args.maxOutputTokens ?? 1024,
+            ...(args.responseMimeType ? { responseMimeType: args.responseMimeType } : {}),
+          },
+        })
+      } else {
+        throw firstErr
+      }
+    }
 
     const text = typeof response.text === 'string' ? response.text.trim() : ''
     if (!text) {
@@ -147,19 +224,9 @@ export async function generateGeminiMarketingGraphicSpec(args: {
   const layoutVariant = args.layoutVariant ?? 'landscape'
   const brand = args.brandName?.trim() || 'WACRM STUDIO'
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_FREE_MODEL,
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          {
-            text: `Create a high-converting campaign banner copy specification for this marketing brief:\n\nBrief: ${args.prompt}\nBrand badge: ${brand}`,
-          },
-        ],
-      },
-    ],
-    config: {
+  let response
+  try {
+    const specConfig = {
       systemInstruction:
         'You are a senior digital marketing creative director. Produce crisp, scannable campaign graphic text fields. Keep headline <= 42 chars, subheadline <= 78 chars, badgeText <= 20 chars uppercase, ctaText <= 24 chars, and choose a tasteful high-contrast hex accent color starting with #.',
       responseMimeType: 'application/json',
@@ -174,8 +241,61 @@ export async function generateGeminiMarketingGraphicSpec(args: {
         },
         required: ['headline', 'subheadline', 'badgeText', 'ctaText', 'accentHex'],
       },
-    },
-  })
+    }
+    const specContents = [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Create a high-converting campaign banner copy specification for this marketing brief:\n\nBrief: ${args.prompt}\nBrand badge: ${brand}`,
+          },
+        ],
+      },
+    ]
+    try {
+      response = await ai.models.generateContent({
+        model: GEMINI_FREE_MODEL,
+        contents: specContents,
+        config: specConfig,
+      })
+    } catch (firstErr) {
+      if (isTransientHighDemandError(firstErr)) {
+        response = await ai.models.generateContent({
+          model: GEMINI_FREE_FALLBACK_MODEL,
+          contents: specContents,
+          config: specConfig,
+        })
+      } else {
+        throw firstErr
+      }
+    }
+  } catch (err) {
+    if (err instanceof AiError) throw err
+    let message = err instanceof Error ? err.message : 'Gemini request failed'
+    try {
+      const parsed = JSON.parse(message) as { error?: { message?: string } }
+      if (parsed?.error?.message) message = parsed.error.message
+    } catch {
+      // keep raw string when not JSON
+    }
+    const lower = message.toLowerCase()
+    if (lower.includes('429') || lower.includes('quota') || lower.includes('rate')) {
+      throw new AiError(message, { code: 'rate_limited', status: 429 })
+    }
+    if (
+      lower.includes('api_key_invalid') ||
+      lower.includes('api key not valid') ||
+      lower.includes('api key') ||
+      lower.includes('401') ||
+      lower.includes('403')
+    ) {
+      throw new AiError(
+        'Gemini API key is not valid. Please check GEMINI_API_KEY in Settings > Secrets.',
+        { code: 'invalid_key', status: 400 },
+      )
+    }
+    throw new AiError(message, { code: 'gemini_error', status: 502 })
+  }
 
   const rawText = typeof response.text === 'string' ? response.text : '{}'
   const parsed = JSON.parse(rawText) as Partial<MarketingGraphicSpec>

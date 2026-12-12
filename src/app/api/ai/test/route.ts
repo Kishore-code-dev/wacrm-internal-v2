@@ -6,6 +6,7 @@ import { validateAiCredentials } from '@/lib/ai/validate'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
+import { getServerGeminiApiKey } from '@/lib/ai/gemini'
 import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
@@ -94,9 +95,18 @@ export async function POST(request: Request) {
     }
 
     if (provider === 'gemini') {
-      const effectiveGeminiKey = apiKeyPlain || process.env.GEMINI_API_KEY?.trim() || ''
-      if (!effectiveGeminiKey && isDummySupabaseEnv()) {
-        return NextResponse.json({ ok: true, simulated: true })
+      const effectiveGeminiKey = apiKeyPlain || getServerGeminiApiKey()
+      if (!effectiveGeminiKey) {
+        if (isDummySupabaseEnv()) {
+          return NextResponse.json({ ok: true, simulated: true })
+        }
+        return NextResponse.json(
+          {
+            error:
+              'Gemini free-tier workspace is selected, but GEMINI_API_KEY is not attached in Secrets yet (you can still Save now and connect a free AI Studio key or upgrade later).',
+          },
+          { status: 400 },
+        )
       }
       apiKeyPlain = effectiveGeminiKey
     }

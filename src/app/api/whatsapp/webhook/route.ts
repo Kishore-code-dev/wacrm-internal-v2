@@ -18,6 +18,7 @@ import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { reopenClosedConversation } from '@/lib/conversations/reopen'
 import { claimFirstInboundMessage } from '@/lib/conversations/first-inbound'
 import {
+  signatureMatches,
   verifyMetaWebhookSignature,
   verifyTokenMatches,
 } from '@/lib/whatsapp/webhook-signature'
@@ -188,6 +189,14 @@ export async function GET(request: Request) {
       )
     }
 
+    const envToken = process.env.META_WHATSAPP_VERIFY_TOKEN
+    if (envToken && verifyTokenMatches(envToken, verifyToken)) {
+      return new Response(challenge, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain' },
+      })
+    }
+
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
@@ -209,12 +218,18 @@ export async function GET(request: Request) {
     for (const config of configs) {
       if (!config.verify_token) continue
       try {
-        if (verifyTokenMatches(decrypt(config.verify_token), verifyToken)) {
+        let candidate = ''
+        try {
+          candidate = decrypt(config.verify_token)
+        } catch {
+          candidate = config.verify_token
+        }
+        if (verifyTokenMatches(candidate, verifyToken)) {
           matchedConfig = config
           break
         }
       } catch {
-        // Malformed / wrong-key token row — skip it and keep checking.
+        // Malformed token row — skip it and keep checking.
       }
     }
 
@@ -242,6 +257,31 @@ export async function GET(request: Request) {
       })
     }
 
+    // Fallback: check channel_connections for a WhatsApp verify_token_encrypted
+    try {
+      const { data: conns } = await supabaseAdmin()
+        .from('channel_connections')
+        .select('verify_token_encrypted')
+        .eq('channel', 'whatsapp')
+        .not('verify_token_encrypted', 'is', null)
+        .limit(50)
+      for (const row of conns ?? []) {
+        try {
+          const decrypted = decrypt(row.verify_token_encrypted as string)
+          if (decrypted && verifyTokenMatches(decrypted, verifyToken)) {
+            return new Response(challenge, {
+              status: 200,
+              headers: { 'Content-Type': 'text/plain' },
+            })
+          }
+        } catch {
+          // ignore malformed token row
+        }
+      }
+    } catch {
+      // ignore fallback query errors
+    }
+
     return NextResponse.json(
       { error: 'Verification token mismatch' },
       { status: 403 }
@@ -266,7 +306,31 @@ export async function POST(request: Request) {
   }
   const signature = request.headers.get('x-hub-signature-256')
 
-  if (!verifyMetaWebhookSignature(rawBody, signature)) {
+  let sigValid = verifyMetaWebhookSignature(rawBody, signature)
+  if (!sigValid && signature && signature.startsWith('sha256=')) {
+    try {
+      const { data: conns } = await supabaseAdmin()
+        .from('channel_connections')
+        .select('app_secret_encrypted')
+        .not('app_secret_encrypted', 'is', null)
+        .limit(50)
+      for (const row of conns ?? []) {
+        try {
+          const secret = decrypt(row.app_secret_encrypted as string)
+          if (secret && signatureMatches(rawBody, signature, secret)) {
+            sigValid = true
+            break
+          }
+        } catch {
+          // ignore undecryptable row
+        }
+      }
+    } catch {
+      // ignore DB lookup error
+    }
+  }
+
+  if (!sigValid) {
     // 401 (not 200) — we want Meta's delivery dashboard to show failures
     // loudly if a misconfiguration causes signatures to stop matching,
     // rather than silently eating events.
@@ -740,7 +804,9 @@ async function processMessage(
     .from('messages')
     .upsert(
       {
+        account_id: accountId,
         conversation_id: conversation.id,
+        contact_id: contactRecord.id,
         sender_type: 'customer',
         content_type: contentType,
         content_text: contentText,
@@ -823,6 +889,26 @@ async function processMessage(
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+
+  const notifyUserId = conversation.assigned_agent_id || configOwnerUserId
+  if (notifyUserId) {
+    try {
+      const preview = (contentText || `[${message.type}]`).slice(0, 90)
+      const senderLabel = contactRecord.name || contactRecord.phone || 'Customer'
+      await supabaseAdmin().from('notifications').insert({
+        account_id: accountId,
+        user_id: notifyUserId,
+        contact_id: contactRecord.id,
+        conversation_id: conversation.id,
+        type: 'conversation_assigned',
+        title: 'New WhatsApp message',
+        body: `${senderLabel}: ${preview}`,
+        read: false,
+      })
+    } catch {
+      // Non-blocking notification insert (and safe for test stubs without notifications table).
+    }
+  }
 
   // ============================================================
   // Flow runner dispatch.

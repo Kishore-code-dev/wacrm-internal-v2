@@ -2573,7 +2573,7 @@
       "otherSection": "기타",
       "humanRow": "상담원과 대화",
       "hoursAnswer": "월–금, 현지 시간 오전 9시–오후 6시에 운영합니다. 주말에는 긴급한 문제만 지원합니다.",
-      "pricingAnswer": "요금은 월 $9부터 시작합니다. 자세한 내용은 https://example.com/pricing 에서 확인하세요.",
+      "pricingAnswer": "요금은 월 ₹799부터 시작합니다. 자세한 내용은 https://example.com/pricing 에서 확인하세요.",
       "refundsAnswer": "구매 후 30일 이내에 환불이 가능합니다. 주문 번호를 답장으로 보내주시면 처리해 드리겠습니다.",
       "humanNote": "고객이 FAQ 봇에서 상담원과의 대화를 요청했습니다."
     },

@@ -25,10 +25,13 @@ export async function GET(request: Request) {
         .from('conversations')
         .select('id, contact_id, unread_count, status, assigned_agent_id, last_message_text, last_inbound_at, last_message_at, updated_at, created_at, contact:contacts(name, phone)')
         .eq('account_id', accountId),
-      db.from('leads').select('*').eq('account_id', accountId),
+      db
+        .from('leads')
+        .select('id, name, company, source, stage, score, assigned_to, created_at, updated_at')
+        .eq('account_id', accountId),
       db
         .from('tasks')
-        .select('*, contact:contacts(id, name), lead:leads(id, name)')
+        .select('id, title, status, priority, escalated, due_at, snoozed_until, assigned_to, contact_id, lead_id, created_at, updated_at, contact:contacts(id, name), lead:leads(id, name)')
         .eq('account_id', accountId),
       db
         .from('campaigns')
@@ -40,11 +43,11 @@ export async function GET(request: Request) {
         .eq('account_id', accountId),
       db
         .from('recovery_opportunities')
-        .select('*, contact:contacts(*), product:products(*), requirement:customer_requirements(*)')
+        .select('id, status, match_type, estimated_value_usd, match_reason, assigned_to, contact_id, product_id, created_at, updated_at, contact:contacts(id, name, phone), product:products(id, name, currency)')
         .eq('account_id', accountId),
       db
         .from('after_sales_records')
-        .select('*, contact:contacts(*), company:companies(*)')
+        .select('id, title, record_type, status, priority, warranty_expires_at, next_service_at, assigned_to, contact_id, company_id, created_at, updated_at, contact:contacts(id, name), company:companies(id, name)')
         .eq('account_id', accountId),
     ]);
 
@@ -54,10 +57,10 @@ export async function GET(request: Request) {
       updated_at?: string | null;
       created_at?: string | null;
     }>).filter((c) => inRange(c.last_inbound_at || c.last_message_at || c.updated_at || c.created_at));
-    const filteredLeads = ((leadsRes.data ?? []) as Lead[]).filter((l) =>
+    const filteredLeads = ((leadsRes.data ?? []) as unknown as Lead[]).filter((l) =>
       inRange(l.updated_at || l.created_at),
     );
-    const filteredTasks = ((tasksRes.data ?? []) as CrmTask[]).filter((t) =>
+    const filteredTasks = ((tasksRes.data ?? []) as unknown as CrmTask[]).filter((t) =>
       inRange(t.updated_at || t.created_at),
     );
     const filteredCampaigns = ((campaignsRes.data ?? []) as Array<{
@@ -68,10 +71,10 @@ export async function GET(request: Request) {
       updated_at?: string | null;
       created_at?: string | null;
     }>).filter((r) => inRange(r.updated_at || r.created_at));
-    const filteredOpps = ((oppsRes.data ?? []) as RecoveryOpportunity[]).filter((o) =>
+    const filteredOpps = ((oppsRes.data ?? []) as unknown as RecoveryOpportunity[]).filter((o) =>
       inRange(o.updated_at || o.created_at),
     );
-    const filteredAfterSales = ((afterSalesRes.data ?? []) as AfterSalesRecord[]).filter((a) =>
+    const filteredAfterSales = ((afterSalesRes.data ?? []) as unknown as AfterSalesRecord[]).filter((a) =>
       inRange(a.updated_at || a.created_at),
     );
 

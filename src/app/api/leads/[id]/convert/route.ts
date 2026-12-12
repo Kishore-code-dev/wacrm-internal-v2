@@ -83,7 +83,7 @@ export async function POST(
               ? body.dealTitle.trim()
               : `${lead.company || lead.name} — Opportunity`,
           value: dealValue,
-          currency: 'USD',
+          currency: lead.currency || 'INR',
           status: 'open',
           notes: lead.notes || lead.qualification_summary || null,
         })

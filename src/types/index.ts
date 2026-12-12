@@ -1067,7 +1067,7 @@ export interface SocialPost {
   title: string;
   caption: string;
   media_url?: string | null;
-  status: 'draft' | 'scheduled' | 'published' | 'failed';
+  status: 'draft' | 'pending_approval' | 'scheduled' | 'published' | 'failed';
   scheduled_at?: string | null;
   published_at?: string | null;
   external_post_id?: string | null;
@@ -1075,6 +1075,7 @@ export interface SocialPost {
   comments_count: number;
   shares_count: number;
   reach_count: number;
+  metrics?: Record<string, unknown> | null;
   created_by?: string | null;
   created_at: string;
   updated_at: string;
@@ -1095,6 +1096,8 @@ export interface SocialComment {
   replied_at?: string | null;
   replied_by?: string | null;
   contact_id?: string | null;
+  lead_id?: string | null;
+  lead_score?: number | null;
   created_at: string;
   updated_at: string;
 }

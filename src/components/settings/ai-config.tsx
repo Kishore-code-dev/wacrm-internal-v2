@@ -70,7 +70,7 @@ export interface InitialAiConfigData {
 }
 
 const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
-  gemini: 'Gemini (Free Tier / Server)',
+  gemini: 'Gemini (Free Tier · Current Account)',
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
 };
@@ -79,7 +79,7 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   openai_compatible: 'your-api-key',
-  gemini: 'Optional (uses server GEMINI_API_KEY)',
+  gemini: 'Optional — uses server GEMINI_API_KEY (or paste your free AI Studio key)',
 };
 
 export function AiConfig({
@@ -104,8 +104,8 @@ export function AiConfig({
     Boolean(initialData?.server_gemini_available),
   );
   const [configured, setConfigured] = useState(Boolean(initialData?.configured));
-  const [provider, setProvider] = useState<AiProvider>(initialData?.provider ?? 'openai');
-  const [model, setModel] = useState(initialData?.model ?? AI_PROVIDER_DEFAULT_MODEL.openai);
+  const [provider, setProvider] = useState<AiProvider>(initialData?.provider ?? 'gemini');
+  const [model, setModel] = useState(initialData?.model ?? AI_PROVIDER_DEFAULT_MODEL.gemini);
   const [baseUrl, setBaseUrl] = useState(initialData?.base_url ?? '');
   const [apiKey, setApiKey] = useState(initialData?.has_key ? MASKED_KEY : '');
   const [keyEdited, setKeyEdited] = useState(false);
@@ -272,6 +272,8 @@ export function AiConfig({
         );
       } else {
         setConfigured(false);
+        setProvider('gemini');
+        setModel(AI_PROVIDER_DEFAULT_MODEL.gemini);
       }
       onSaved?.(data as InitialAiConfigData);
     } catch {
@@ -571,8 +573,10 @@ export function AiConfig({
                   {isActive
                     ? !hasStoredKey && (localMode || serverGeminiAvailable || provider === 'gemini')
                       ? serverGeminiAvailable
-                        ? 'Active · Gemini fallback ready'
-                        : 'Active · Local mode ready'
+                        ? `Active · Gemini (${model})`
+                        : localMode
+                          ? 'Active · Local mode ready'
+                          : 'Saved · Gemini free tier ready (attach GEMINI_API_KEY)'
                       : `Active · ${model}`
                     : 'Saved · Assistant paused'}
                 </span>

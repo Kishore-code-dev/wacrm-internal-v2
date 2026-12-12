@@ -17,6 +17,7 @@ import {
 import { apiClient, normalizeApiError } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { hasMinRole } from "@/lib/auth/roles";
+import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,7 @@ import {
 import type { AfterSalesRecord, AfterSalesType, Contact } from "@/types";
 
 export function AfterSalesClient() {
-  const { accountRole } = useAuth();
+  const { accountRole, defaultCurrency } = useAuth();
   const canEdit = hasMinRole(accountRole ?? "owner", "agent");
 
   const [records, setRecords] = useState<AfterSalesRecord[]>([]);
@@ -161,7 +162,7 @@ export function AfterSalesClient() {
           },
           {
             label: "Covered Asset Value",
-            value: `$${Number(summary.totalPurchaseValueUsd).toLocaleString()}`,
+            value: formatCurrency(Number(summary.totalPurchaseValueUsd), defaultCurrency),
             hint: "Active post-purchase accounts",
             accent: "text-sky-300 in-data-[mode=light]:text-sky-700",
           },

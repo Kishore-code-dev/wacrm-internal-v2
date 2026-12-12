@@ -4,7 +4,7 @@ import {
   normalizeConversations,
 } from "@/lib/inbox/conversations";
 import { resolveDeepLinkTarget } from "@/lib/inbox/inbox-selection";
-import type { Conversation, Message, Tag } from "@/types";
+import type { Conversation, Message, MessageReaction, Tag } from "@/types";
 
 export interface InitialInboxData {
   conversations: Conversation[];
@@ -14,6 +14,7 @@ export interface InitialInboxData {
   initialContactId: string | null;
   initialPreloadConvId: string | null;
   initialMessages: Message[];
+  initialReactions?: MessageReaction[];
   defaultConvId: string | null;
   defaultMessages: Message[];
 }
@@ -49,27 +50,39 @@ export async function loadInitialInboxData(
   const preloadConvId = resolvedConvId ?? conversations[0]?.id ?? null;
 
   let initialMessages: Message[] = [];
+  let initialReactions: MessageReaction[] = [];
   if (preloadConvId) {
-    const msgsRes = await supabase
-      .from("messages")
-      .select("*, reactions:message_reactions(*)")
-      .eq("conversation_id", preloadConvId)
-      .order("created_at", { ascending: true })
-      .limit(50);
+    const [msgsRes, reactsRes] = await Promise.all([
+      supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", preloadConvId)
+        .order("created_at", { ascending: true })
+        .limit(50),
+      supabase
+        .from("message_reactions")
+        .select("*")
+        .eq("conversation_id", preloadConvId),
+    ]);
     initialMessages = (msgsRes.data ?? []) as Message[];
+    initialReactions = (reactsRes.data ?? []) as MessageReaction[];
   }
 
   let defaultConvId: string | null = null;
   let defaultMessages: Message[] = [];
   if (!initialConvId && conversations.length > 0) {
     defaultConvId = conversations[0].id;
-    const { data: defMsgs } = await supabase
-      .from("messages")
-      .select("*, reactions:message_reactions(*)")
-      .eq("conversation_id", defaultConvId)
-      .order("created_at", { ascending: true })
-      .limit(50);
-    defaultMessages = (defMsgs ?? []) as Message[];
+    if (defaultConvId === preloadConvId) {
+      defaultMessages = initialMessages;
+    } else {
+      const { data: defMsgs } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", defaultConvId)
+        .order("created_at", { ascending: true })
+        .limit(50);
+      defaultMessages = (defMsgs ?? []) as Message[];
+    }
   }
 
   return {
@@ -80,6 +93,7 @@ export async function loadInitialInboxData(
     initialContactId,
     initialPreloadConvId: preloadConvId,
     initialMessages,
+    initialReactions,
     defaultConvId,
     defaultMessages,
   };

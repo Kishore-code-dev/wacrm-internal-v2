@@ -14,8 +14,10 @@ describe("formatCurrency", () => {
     expect(out).not.toContain(".00");
   });
 
-  it("defaults to USD when no currency is given", () => {
+  it("defaults to INR when no currency is given", () => {
+    expect(DEFAULT_CURRENCY).toBe("INR");
     expect(formatCurrency(10)).toBe(formatCurrency(10, DEFAULT_CURRENCY));
+    expect(formatCurrency(123456)).toBe("₹1,23,456");
   });
 
   it("treats an empty-string currency as the default", () => {
@@ -23,7 +25,7 @@ describe("formatCurrency", () => {
   });
 
   it("coerces non-finite values to 0", () => {
-    expect(formatCurrency(Number.NaN, "USD")).toContain("0");
+    expect(formatCurrency(Number.NaN, "INR")).toContain("0");
   });
 
   it("renders a well-formed but unknown ISO code without throwing", () => {
@@ -48,13 +50,14 @@ describe("formatCurrency", () => {
 });
 
 describe("formatCurrencyShort", () => {
-  it("abbreviates millions and thousands with the currency symbol", () => {
-    expect(formatCurrencyShort(2_500_000, "USD")).toBe("$2.5M");
-    expect(formatCurrencyShort(3_400, "USD")).toBe("$3.4k");
-    expect(formatCurrencyShort(900, "USD")).toBe("$900");
+  it("abbreviates millions and thousands with INR symbol by default", () => {
+    expect(formatCurrencyShort(2_500_000)).toBe("₹2.5M");
+    expect(formatCurrencyShort(3_400)).toBe("₹3.4k");
+    expect(formatCurrencyShort(900)).toBe("₹900");
   });
 
-  it("uses the matching symbol for non-USD currencies", () => {
+  it("uses the matching symbol for other currencies", () => {
+    expect(formatCurrencyShort(2_500_000, "USD")).toBe("$2.5M");
     expect(formatCurrencyShort(1_000, "EUR")).toBe("€1.0k");
     expect(formatCurrencyShort(1_000, "INR")).toBe("₹1.0k");
   });

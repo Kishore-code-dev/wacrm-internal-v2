@@ -1,28 +1,63 @@
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { analyzeConversationAndStoreLeadSignal } from '@/lib/leads/store';
+import { captureLeadFromSocialComment } from '@/lib/leads/comment-lead';
 import { runAutomationsForTrigger } from '@/lib/automations/engine';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 import type { NormalizedMetaInbound } from './meta-webhook';
 
-interface ChannelConnRow {
+export interface ChannelConnRow {
   id: string;
   account_id: string;
   user_id: string;
   channel: string;
   external_id: string | null;
+  external_account_id?: string | null;
+  metadata?: Record<string, unknown> | null;
   status: string;
+}
+
+export function matchChannelConnection(
+  rows: ChannelConnRow[],
+  event: Pick<NormalizedMetaInbound, 'channel' | 'externalId' | 'recipientId'>,
+): ChannelConnRow | null {
+  const connected = rows.filter(
+    (r) => r.channel === event.channel && r.status === 'connected',
+  );
+  if (connected.length === 0) return null;
+
+  const candidates = [event.externalId, event.recipientId]
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter(Boolean);
+
+  for (const id of candidates) {
+    const exact = connected.find(
+      (r) => r.external_id === id || r.external_account_id === id,
+    );
+    if (exact) return exact;
+  }
+
+  // If only one workspace has this channel connected and the operator saved
+  // a handle/username (like "zencyrus_tech") instead of the numeric Meta ID,
+  // route to that unique connection rather than silently dropping real DMs.
+  if (connected.length === 1) {
+    const only = connected[0];
+    const savedExt = (only.external_id ?? '').trim();
+    if (!savedExt || !/^\d+$/.test(savedExt)) {
+      return only;
+    }
+  }
+
+  return null;
 }
 
 async function findConnection(event: NormalizedMetaInbound): Promise<ChannelConnRow | null> {
   const db = supabaseAdmin();
   const { data } = await db
     .from('channel_connections')
-    .select('id, account_id, user_id, channel, external_id, status')
+    .select('id, account_id, user_id, channel, external_id, external_account_id, metadata, status')
     .eq('channel', event.channel)
-    .eq('status', 'connected')
-    .eq('external_id', event.externalId ?? '')
-    .maybeSingle();
-  return (data as ChannelConnRow | null) ?? null;
+    .eq('status', 'connected');
+  return matchChannelConnection((data as ChannelConnRow[] | null) ?? [], event);
 }
 
 async function checkAndRecordReceipt(
@@ -187,6 +222,8 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
 
   if (event.kind === 'comment' && event.commentMeta) {
     const { contact } = await ensureContact(db, conn, event);
+    const authorName = event.senderName || contact?.name || `${event.channel} user`;
+    const commentText = event.text ?? '';
     const { data: commentRow } = await db
       .from('social_comments')
       .insert({
@@ -195,15 +232,34 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
         external_post_id: event.commentMeta.postId ?? null,
         external_comment_id: event.commentMeta.commentId,
         author_external_id: event.senderId,
-        author_name: event.senderName || contact?.name || `${event.channel} user`,
-        comment_text: event.text ?? '',
+        author_name: authorName,
+        comment_text: commentText,
         status: 'open',
         contact_id: contact?.id ?? null,
       })
       .select('id')
       .single();
 
-    return { ok: true as const, kind: 'comment', commentId: commentRow?.id };
+    let leadId: string | undefined;
+    try {
+      const leadRes = await captureLeadFromSocialComment({
+        accountId: conn.account_id,
+        userId: conn.user_id,
+        channel: event.channel === 'facebook' ? 'facebook' : 'instagram',
+        socialCommentId: commentRow?.id ? String(commentRow.id) : null,
+        externalCommentId: event.commentMeta.commentId,
+        externalPostId: event.commentMeta.postId ?? null,
+        authorExternalId: event.senderId,
+        authorName,
+        commentText,
+        contactId: contact?.id ?? null,
+      });
+      if (leadRes.lead?.id) leadId = String(leadRes.lead.id);
+    } catch (err) {
+      console.error(`[${event.channel}] comment lead capture failed:`, err);
+    }
+
+    return { ok: true as const, kind: 'comment', commentId: commentRow?.id, leadId };
   }
 
   if (event.kind === 'leadgen' && event.leadgenMeta) {
@@ -292,7 +348,9 @@ export async function processNormalizedMetaInbound(event: NormalizedMetaInbound)
   const { data: insertedMsg } = await db
     .from('messages')
     .insert({
+      account_id: conn.account_id,
       conversation_id: conversationId,
+      contact_id: contact.id,
       channel: event.channel,
       channel_external_id: event.mid ?? null,
       sender_type: senderType,

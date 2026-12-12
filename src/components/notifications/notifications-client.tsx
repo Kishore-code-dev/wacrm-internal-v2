@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
+import { INBOX_UNREAD_REFRESH_EVENT } from "@/lib/notifications/browser-notify";
 import type { Notification } from "@/types";
-import { Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, Loader2, MessageCircle, MessageSquare, UserPlus } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,16 @@ import { notificationText } from "@/lib/notifications/notification-text";
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
 };
+
+function iconForNotification(n: Pick<Notification, "type" | "title" | "actor_user_id">) {
+  const lower = (n.title ?? "").toLowerCase();
+  if (lower.includes("comment")) return MessageSquare;
+  if (lower.includes("message") || lower.includes("dm") || lower.includes("messenger") || lower.includes("whatsapp")) {
+    return MessageCircle;
+  }
+  if (n.actor_user_id || /\bassigned\b/i.test(lower)) return UserPlus;
+  return TYPE_ICON[n.type] ?? Bell;
+}
 
 export interface NotificationsClientProps {
   initialNotifications?: Notification[];
@@ -142,7 +153,13 @@ export function NotificationsClient({
       )
       .subscribe();
 
+    const onUnreadRefresh = () => {
+      void load();
+    };
+    window.addEventListener(INBOX_UNREAD_REFRESH_EVENT, onUnreadRefresh);
+
     return () => {
+      window.removeEventListener(INBOX_UNREAD_REFRESH_EVENT, onUnreadRefresh);
       supabase.removeChannel(channel);
     };
   }, [accountId, load]);
@@ -165,6 +182,8 @@ export function NotificationsClient({
       if (updateErr) {
         toast.error(t("markReadFailed"));
         void load();
+      } else {
+        window.dispatchEvent(new Event(INBOX_UNREAD_REFRESH_EVENT));
       }
     },
     [load, t],
@@ -177,6 +196,8 @@ export function NotificationsClient({
         router.push(`/inbox?c=${encodeURIComponent(n.conversation_id)}`);
       } else if (n.contact_id) {
         router.push(`/inbox?contactId=${encodeURIComponent(n.contact_id)}`);
+      } else if (/lead|comment/i.test(n.title ?? "")) {
+        router.push("/leads?tab=database");
       }
     },
     [markRead, router],
@@ -202,6 +223,9 @@ export function NotificationsClient({
       toast.error(t("markAllFailed"));
       void load();
     } else {
+      window.dispatchEvent(
+        new CustomEvent(INBOX_UNREAD_REFRESH_EVENT, { detail: { unreadNotifications: 0 } }),
+      );
       toast.success(t("markAllRead"));
     }
   }, [unreadIds.length, accountId, load, t]);
@@ -264,7 +288,7 @@ export function NotificationsClient({
       ) : (
         <ul className="space-y-2">
           {notifications.map((n) => {
-            const Icon = TYPE_ICON[n.type] ?? Bell;
+            const Icon = iconForNotification(n);
             const isUnread = !n.read_at;
             const copy = notificationText(
               n,

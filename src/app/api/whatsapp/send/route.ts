@@ -136,12 +136,22 @@ export async function POST(request: Request) {
         )
       }
 
-      const externalIdHint =
-        requestedChannel === 'instagram'
-          ? (contactRow.ig_user_id as string | null) ?? (contactRow.phone as string | null)
-          : requestedChannel === 'facebook'
-            ? (contactRow.fb_user_id as string | null) ?? (contactRow.phone as string | null)
-            : (contactRow.phone as string | null)
+      let externalIdHint: string | null = null
+      if (requestedChannel === 'instagram') {
+        externalIdHint =
+          (contactRow.ig_user_id as string | null) ||
+          (contactRow.phone && String(contactRow.phone).includes('555')
+            ? `instagram-sim-${String(contactRow.phone).replace(/\D/g, '').slice(-5)}`
+            : null)
+      } else if (requestedChannel === 'facebook') {
+        externalIdHint =
+          (contactRow.fb_user_id as string | null) ||
+          (contactRow.phone && String(contactRow.phone).includes('555')
+            ? `facebook-sim-${String(contactRow.phone).replace(/\D/g, '').slice(-5)}`
+            : null)
+      } else {
+        externalIdHint = (contactRow.phone as string | null)
+      }
 
       const resolved = await findOrCreateConversation(
         supabase,

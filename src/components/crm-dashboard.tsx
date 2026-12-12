@@ -58,6 +58,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
+import { isSqlBrowserMode } from "@/lib/supabase/dummy-fetch";
 import { formatCurrencyShort } from "@/lib/currency";
 import {
   OVERVIEW_RANGES,
@@ -286,11 +287,12 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
     async (selectedRange: OverviewRange) => {
       const reqSeq = ++workspaceReqSeqRef.current;
       try {
-        const data = await loadWorkspaceDashboardData(
-          supabase,
-          selectedRange,
-          browserTimeZone()
-        );
+        const tz = browserTimeZone();
+        const data: WorkspaceDashboardData = isSqlBrowserMode()
+          ? await apiClient.get<WorkspaceDashboardData>(
+              `/api/dashboard/workspace?days=${selectedRange}&tz=${encodeURIComponent(tz)}`
+            )
+          : await loadWorkspaceDashboardData(supabase, selectedRange, tz);
         if (reqSeq !== workspaceReqSeqRef.current) return;
         if (data.overview) setOverview(data.overview);
         setActivities(data.activities);

@@ -15,6 +15,7 @@ import {
 } from '@/lib/whatsapp/phone-utils'
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
+import { sendMetaChannelMessage } from '@/lib/channels/meta-send'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 
@@ -96,7 +97,7 @@ export async function engineSendText(
 
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select('id, phone, wa_user_id, ig_user_id, fb_user_id')
     .eq('id', args.contactId)
     .eq('account_id', args.accountId)
     .maybeSingle()
@@ -107,6 +108,66 @@ export async function engineSendText(
   // Same for the conversation the message lands in — see
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, args.conversationId, args.accountId)
+
+  const { data: convMeta } = await db
+    .from('conversations')
+    .select('channel, channel_external_id')
+    .eq('id', args.conversationId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+
+  const channel = convMeta?.channel === 'instagram' || convMeta?.channel === 'facebook'
+    ? convMeta.channel
+    : 'whatsapp'
+
+  if (channel !== 'whatsapp') {
+    const recipientId =
+      convMeta?.channel_external_id ||
+      (channel === 'instagram' ? contact.ig_user_id : contact.fb_user_id)
+    if (!recipientId) {
+      throw new Error(`Missing ${channel} recipient ID on contact or conversation`)
+    }
+
+    const metaRes = await sendMetaChannelMessage({
+      accountId: args.accountId,
+      channel,
+      recipientId,
+      type: 'text',
+      text: args.text,
+    })
+
+    const externalId = metaRes.externalMessageId || `${channel}.bot.${Date.now()}`
+    const { error: msgErr } = await db.from('messages').insert({
+      account_id: args.accountId,
+      conversation_id: args.conversationId,
+      contact_id: contact.id,
+      channel,
+      channel_external_id: externalId,
+      sender_type: 'bot',
+      content_type: 'text',
+      content_text: args.text,
+      message_id: externalId,
+      status: 'sent',
+      ai_generated: args.aiGenerated ?? false,
+    })
+    if (msgErr) {
+      throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
+    }
+
+    const nowIso = new Date().toISOString()
+    await db
+      .from('conversations')
+      .update({
+        last_message_text: args.text,
+        last_message_at: nowIso,
+        last_reply_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', args.conversationId)
+      .eq('account_id', args.accountId)
+
+    return { whatsapp_message_id: externalId }
+  }
 
   // Phone number, or the business-scoped user ID when Meta has never
   // given us a number for this customer (issue #519).
@@ -156,7 +217,9 @@ export async function engineSendText(
   }
 
   const { error: msgErr } = await db.from('messages').insert({
+    account_id: args.accountId,
     conversation_id: args.conversationId,
+    contact_id: contact.id,
     sender_type: 'bot',
     content_type: 'text',
     content_text: args.text,
@@ -278,7 +341,9 @@ export async function engineSendMedia(
   // list preview shows something meaningful when the user glances at it.
   const preview = args.caption?.trim() || `[${args.kind}]`
   const { error: msgErr } = await db.from('messages').insert({
+    account_id: args.accountId,
     conversation_id: args.conversationId,
+    contact_id: contact.id,
     sender_type: 'bot',
     content_type: args.kind,
     content_text: args.caption ?? null,
@@ -474,7 +539,9 @@ async function sendInteractiveViaMeta(
         }
 
   const { error: msgErr } = await db.from('messages').insert({
+    account_id: input.accountId,
     conversation_id: input.conversationId,
+    contact_id: contact.id,
     sender_type: 'bot',
     content_type: 'interactive',
     content_text: input.bodyText,

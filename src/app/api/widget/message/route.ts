@@ -254,7 +254,9 @@ export async function POST(request: Request) {
     const { data: inboundRow } = await db
       .from('messages')
       .insert({
+        account_id: accountId,
         conversation_id: conversationId,
+        contact_id: contactId,
         channel: 'whatsapp',
         sender_type: 'customer',
         content_type: 'text',
@@ -379,7 +381,9 @@ export async function POST(request: Request) {
     const { data: replyRow } = await db
       .from('messages')
       .insert({
+        account_id: accountId,
         conversation_id: conversationId,
+        contact_id: contactId,
         channel: 'whatsapp',
         sender_type: 'bot',
         sender_id: userId,

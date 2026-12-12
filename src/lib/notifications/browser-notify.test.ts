@@ -6,6 +6,7 @@ import {
   DEDUPE_WINDOW_MS,
   DEFAULT_NOTIFICATION_LABELS,
   buildNotificationContent,
+  channelDisplayLabel,
   conversationHref,
   getNotificationPermission,
   pickContactDisplayName,
@@ -250,9 +251,27 @@ describe("pickContactDisplayName", () => {
     );
   });
 
+  it("falls back to ig_username and fb_profile_name before phone", () => {
+    expect(pickContactDisplayName({ name: null, ig_username: "@zencyrus_buyer", phone: "" })).toBe(
+      "@zencyrus_buyer",
+    );
+    expect(pickContactDisplayName({ name: "", fb_profile_name: "Priya Nair", phone: "" })).toBe(
+      "Priya Nair",
+    );
+  });
+
   it("returns null when nothing is usable", () => {
     expect(pickContactDisplayName(null)).toBeNull();
     expect(pickContactDisplayName({ name: " ", wa_username: "", phone: "" })).toBeNull();
+  });
+});
+
+describe("channelDisplayLabel", () => {
+  it("formats WhatsApp, Instagram, and Facebook labels", () => {
+    expect(channelDisplayLabel("instagram")).toBe("Instagram DM");
+    expect(channelDisplayLabel("facebook")).toBe("Facebook Messenger");
+    expect(channelDisplayLabel("whatsapp")).toBe("WhatsApp");
+    expect(channelDisplayLabel(undefined)).toBe("WhatsApp");
   });
 });
 

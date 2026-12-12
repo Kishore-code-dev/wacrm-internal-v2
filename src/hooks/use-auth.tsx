@@ -14,6 +14,12 @@ import type { User } from "@supabase/supabase-js";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
 import { isCloudSqlBrowserMode, isSqlBrowserMode } from "@/lib/supabase/dummy-fetch";
 import {
+  fetchBrowserSessionPayload,
+  invalidateBrowserSessionCache,
+  seedBrowserSessionCache,
+} from "@/lib/supabase/client";
+import type { BrowserSessionPayload } from "@/lib/auth/client-session-types";
+import {
   canEditSettings as canEditSettingsFor,
   canManageMembers as canManageMembersFor,
   canSendMessages as canSendMessagesFor,
@@ -145,58 +151,70 @@ function getServerDemoRole(): AccountRole {
   return 'owner';
 }
 
-function MysqlAuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [account, setAccount] = useState<AccountSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [profileLoading, setProfileLoading] = useState(true);
-  const [accountStatus, setAccountStatus] = useState<AccountStatus>("loading");
-  const [accountStatusDetail, setAccountStatusDetail] = useState<string | null>(null);
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+function deriveStateFromPayload(data: BrowserSessionPayload | null | undefined) {
+  if (!data || !data.authenticated || !data.user) {
+    return {
+      user: null as User | null,
+      profile: null as Profile | null,
+      account: null as AccountSummary | null,
+      isSuperAdmin: false,
+      accountStatus: "unlinked" as AccountStatus,
+      accountStatusDetail: null as string | null,
+    };
+  }
+  const hasWorkspace = Boolean(data.profile?.account_id && data.account?.id);
+  return {
+    user: data.user as unknown as User,
+    profile: (data.profile ?? null) as Profile | null,
+    account: (data.account ?? null) as AccountSummary | null,
+    isSuperAdmin: Boolean(data.isSuperAdmin),
+    accountStatus: (hasWorkspace ? "ready" : "unlinked") as AccountStatus,
+    accountStatusDetail: hasWorkspace ? null : "Profile is not linked to a workspace account",
+  };
+}
 
-  const applySessionPayload = useCallback(async () => {
+function MysqlAuthProvider({
+  children,
+  initialSession,
+}: {
+  children: ReactNode;
+  initialSession?: BrowserSessionPayload | null;
+}) {
+  const hasInitialSession = initialSession !== undefined;
+  const [initialDerived] = useState(() => {
+    if (typeof window !== 'undefined' && hasInitialSession) {
+      seedBrowserSessionCache(initialSession);
+    }
+    return hasInitialSession ? deriveStateFromPayload(initialSession) : null;
+  });
+
+  const [user, setUser] = useState<User | null>(initialDerived?.user ?? null);
+  const [profile, setProfile] = useState<Profile | null>(initialDerived?.profile ?? null);
+  const [account, setAccount] = useState<AccountSummary | null>(initialDerived?.account ?? null);
+  const [loading, setLoading] = useState(!hasInitialSession);
+  const [profileLoading, setProfileLoading] = useState(!hasInitialSession);
+  const [accountStatus, setAccountStatus] = useState<AccountStatus>(
+    initialDerived?.accountStatus ?? "loading",
+  );
+  const [accountStatusDetail, setAccountStatusDetail] = useState<string | null>(
+    initialDerived?.accountStatusDetail ?? null,
+  );
+  const [isSuperAdmin, setIsSuperAdmin] = useState(initialDerived?.isSuperAdmin ?? false);
+
+  const commitSessionData = useCallback((data: BrowserSessionPayload) => {
+    const next = deriveStateFromPayload(data);
+    setUser(next.user);
+    setProfile(next.profile);
+    setAccount(next.account);
+    setIsSuperAdmin(next.isSuperAdmin);
+    setAccountStatus(next.accountStatus);
+    setAccountStatusDetail(next.accountStatusDetail);
+  }, []);
+
+  const applySessionPayload = useCallback(async (forceRefresh = true) => {
     try {
-      const res = await fetch('/api/auth/session', {
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      if (!res.ok) {
-        setUser(null);
-        setProfile(null);
-        setAccount(null);
-        setIsSuperAdmin(false);
-        setAccountStatus("error");
-        setAccountStatusDetail("Unable to load workspace session");
-        return;
-      }
-      const data = (await res.json()) as {
-        authenticated?: boolean;
-        isSuperAdmin?: boolean;
-        user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
-        profile?: Profile | null;
-        account?: AccountSummary | null;
-      };
-      if (!data.authenticated || !data.user) {
-        setUser(null);
-        setProfile(null);
-        setAccount(null);
-        setIsSuperAdmin(false);
-        setAccountStatus("unlinked");
-        setAccountStatusDetail(null);
-        return;
-      }
-      setUser(data.user as unknown as User);
-      setProfile(data.profile ?? null);
-      setAccount(data.account ?? null);
-      setIsSuperAdmin(Boolean(data.isSuperAdmin));
-      if (data.profile?.account_id && data.account?.id) {
-        setAccountStatus("ready");
-        setAccountStatusDetail(null);
-      } else {
-        setAccountStatus("unlinked");
-        setAccountStatusDetail("Profile is not linked to a workspace account");
-      }
+      const data = await fetchBrowserSessionPayload({ forceRefresh });
+      commitSessionData(data);
     } catch (err) {
       setIsSuperAdmin(false);
       setAccountStatus("error");
@@ -205,53 +223,18 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       setProfileLoading(false);
     }
-  }, []);
+  }, [commitSessionData]);
 
   useEffect(() => {
+    if (hasInitialSession) {
+      seedBrowserSessionCache(initialSession);
+      return;
+    }
     let cancelled = false;
-    fetch('/api/auth/session', {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-      .then(async (res) => {
+    fetchBrowserSessionPayload()
+      .then((data) => {
         if (cancelled) return;
-        if (!res.ok) {
-          setUser(null);
-          setProfile(null);
-          setAccount(null);
-          setIsSuperAdmin(false);
-          setAccountStatus("error");
-          setAccountStatusDetail("Unable to load workspace session");
-          return;
-        }
-        const data = (await res.json()) as {
-          authenticated?: boolean;
-          isSuperAdmin?: boolean;
-          user?: { id: string; email: string; user_metadata?: Record<string, unknown> } | null;
-          profile?: Profile | null;
-          account?: AccountSummary | null;
-        };
-        if (cancelled) return;
-        if (!data.authenticated || !data.user) {
-          setUser(null);
-          setProfile(null);
-          setAccount(null);
-          setIsSuperAdmin(false);
-          setAccountStatus("unlinked");
-          setAccountStatusDetail(null);
-          return;
-        }
-        setUser(data.user as unknown as User);
-        setProfile(data.profile ?? null);
-        setAccount(data.account ?? null);
-        setIsSuperAdmin(Boolean(data.isSuperAdmin));
-        if (data.profile?.account_id && data.account?.id) {
-          setAccountStatus("ready");
-          setAccountStatusDetail(null);
-        } else {
-          setAccountStatus("unlinked");
-          setAccountStatusDetail("Profile is not linked to a workspace account");
-        }
+        commitSessionData(data);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -267,7 +250,7 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hasInitialSession, initialSession, commitSessionData]);
 
   const signOut = useCallback(async () => {
     if (isCloudSqlBrowserMode()) {
@@ -281,13 +264,14 @@ function MysqlAuthProvider({ children }: { children: ReactNode }) {
         // Proceed with server session clear
       }
     }
+    invalidateBrowserSessionCache();
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     window.location.href = '/login';
   }, []);
 
   const refreshProfile = useCallback(async () => {
     setProfileLoading(true);
-    await applySessionPayload();
+    await applySessionPayload(true);
   }, [applySessionPayload]);
 
   const accountRole = profile?.account_role ?? null;
@@ -340,9 +324,11 @@ const getServerSqlMode = () => false;
 export function AuthProvider({
   children,
   initialSqlMode,
+  initialSession,
 }: {
   children: ReactNode;
   initialSqlMode?: boolean;
+  initialSession?: BrowserSessionPayload | null;
 }) {
   const detectedSqlMode = useSyncExternalStore(
     subscribeNoop,
@@ -369,7 +355,7 @@ export function AuthProvider({
   );
 
   if (sqlMode) {
-    return <MysqlAuthProvider>{children}</MysqlAuthProvider>;
+    return <MysqlAuthProvider initialSession={initialSession}>{children}</MysqlAuthProvider>;
   }
 
   return <AuthContext.Provider value={demoValue}>{children}</AuthContext.Provider>;

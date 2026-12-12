@@ -3,6 +3,7 @@ import { db } from '@/db/index';
 import { authUsers } from '@/db/schema';
 import { getSqlDialect } from '@/lib/sql/config';
 import { ensureSqlSchema, getSqlPool } from '@/lib/sql/driver';
+import { withSqlRetry } from '@/lib/sql/retry';
 
 export type AuthUiMode = 'cloudsql' | 'mysql' | 'standard';
 
@@ -16,7 +17,9 @@ export async function countAuthUsers(): Promise<number> {
   const dialect = getSqlDialect();
   if (!dialect) return 0;
   if (dialect === 'postgres') {
-    const [{ value }] = await db.select({ value: count() }).from(authUsers);
+    const [{ value }] = await withSqlRetry(() =>
+      db.select({ value: count() }).from(authUsers),
+    );
     return Number(value ?? 0);
   }
   await ensureSqlSchema();

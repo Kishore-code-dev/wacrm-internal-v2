@@ -37,6 +37,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import {
+  downloadAssetToLocal,
+  getExportDimensions,
+  isSvgMediaUrl,
+  type DownloadFormat,
+} from "@/lib/content/download-image";
+import { Eye } from "lucide-react";
 
 export type AssetType = "caption" | "description" | "image" | "thumbnail" | "campaign_pack";
 export type AssetStatus = "draft" | "approved" | "archived" | "failed";
@@ -123,11 +130,15 @@ export function ContentStudioClient({
 
   const [prompt, setPrompt] = useState("");
   const [title, setTitle] = useState("");
-  const [type, setType] = useState<AssetType>("caption");
+  const [type, setType] = useState<AssetType>("image");
   const [loadingList, setLoadingList] = useState(!initialLoaded);
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [previewAsset, setPreviewAsset] = useState<ContentAssetRow | null>(
+    () => initialAssets.find((item) => Boolean(item.media_url)) ?? null,
+  );
 
   const loadAll = useCallback(async () => {
     setError(null);
@@ -145,7 +156,15 @@ export function ContentStudioClient({
       if (!aRes.ok) {
         throw new Error(aJson.error || "Failed to load Content Studio assets");
       }
-      setRows((aJson.data as ContentAssetRow[]) ?? []);
+      const nextRows = (aJson.data as ContentAssetRow[]) ?? [];
+      setRows(nextRows);
+      setPreviewAsset((prev) => {
+        if (prev) {
+          const refreshed = nextRows.find((r) => r.id === prev.id && Boolean(r.media_url));
+          if (refreshed) return refreshed;
+        }
+        return nextRows.find((r) => Boolean(r.media_url)) ?? null;
+      });
       if (cRes.ok && cJson.data) setCost(cJson.data as CostSummaryData);
       if (sRes.ok && sJson.data) {
         setSettings((prev) => ({
@@ -189,7 +208,16 @@ export function ContentStudioClient({
         toast.error(json.error || "Asset generation failed");
         return;
       }
-      toast.success("Marketing asset created");
+      const created = json.data as ContentAssetRow | undefined;
+      if (created) {
+        setRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+        if (created.media_url) {
+          setPreviewAsset(created);
+        }
+      }
+      toast.success(
+        created?.media_url ? "Visual asset ready — preview & download below" : "Marketing asset created",
+      );
       setPrompt("");
       setTitle("");
       await loadAll();
@@ -267,6 +295,28 @@ export function ContentStudioClient({
     }
   }
 
+  async function handleDownloadAsset(asset: ContentAssetRow, format: DownloadFormat = "png") {
+    if (!asset.media_url) return;
+    const key = `${asset.id}:${format}`;
+    setDownloadingKey(key);
+    try {
+      const savedName = await downloadAssetToLocal(
+        {
+          id: asset.id,
+          type: asset.type,
+          title: asset.title,
+          media_url: asset.media_url,
+        },
+        format,
+      );
+      toast.success(`Downloaded ${savedName}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setDownloadingKey(null);
+    }
+  }
+
   const cacheHitRate =
     cost && cost.totals.requests > 0
       ? Math.round((cost.totals.cache_hits / cost.totals.requests) * 100)
@@ -317,7 +367,7 @@ export function ContentStudioClient({
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">Estimated Spend (30d)</p>
             <p className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
-              ${Number(cost?.totals.estimated_cost_usd ?? 0).toFixed(4)}
+              ₹{(Number(cost?.totals.estimated_cost_usd ?? 0) * 84).toFixed(2)}
             </p>
           </CardContent>
         </Card>
@@ -396,7 +446,7 @@ export function ContentStudioClient({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Zap className="size-3.5 text-primary" />
-                  Routes automatically through Gemini / Nemotron-3-Ultra or offline studio composer
+                  Uses free-tier Gemini / built-in studio composer with local PNG &amp; SVG download
                 </span>
                 <Button type="submit" disabled={generating || !prompt.trim()}>
                   {generating ? (
@@ -536,6 +586,65 @@ export function ContentStudioClient({
         </Card>
       </div>
 
+      {/* Live Image Preview & Local Download */}
+      {previewAsset?.media_url && (
+        <Card data-testid="content-studio-preview-card">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                  <ImageIcon className="size-4 text-primary" />
+                  Visual Preview &amp; Local Export
+                </CardTitle>
+                <CardDescription>
+                  {previewAsset.title || ASSET_TYPE_LABEL[previewAsset.type]} ·{" "}
+                  {getExportDimensions(previewAsset.type).width}×
+                  {getExportDimensions(previewAsset.type).height} px ·{" "}
+                  <span className="font-mono">{previewAsset.model || previewAsset.provider || "studio"}</span>
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleDownloadAsset(previewAsset, "png")}
+                  disabled={downloadingKey === `${previewAsset.id}:png`}
+                >
+                  {downloadingKey === `${previewAsset.id}:png` ? (
+                    <Loader2 className="mr-1.5 size-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-1.5 size-4" />
+                  )}
+                  Download PNG
+                </Button>
+                {isSvgMediaUrl(previewAsset.media_url) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleDownloadAsset(previewAsset, "svg")}
+                    disabled={downloadingKey === `${previewAsset.id}:svg`}
+                  >
+                    <Download className="mr-1.5 size-3.5" />
+                    SVG
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-center overflow-hidden rounded-xl border border-border bg-slate-950/60 p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewAsset.media_url}
+                alt={previewAsset.title || "Generated visual preview"}
+                className="max-h-[420px] w-full rounded-lg object-contain"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Assets Library */}
       <Card>
         <CardHeader className="pb-3">
@@ -577,8 +686,8 @@ export function ContentStudioClient({
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {asset.type.replace("_", " ")} ·{" "}
-                          <span className="font-mono">{asset.model || "studio"}</span> · $
-                          {Number(asset.estimated_cost_usd ?? 0).toFixed(4)}
+                          <span className="font-mono">{asset.model || "studio"}</span> · ₹
+                          {(Number(asset.estimated_cost_usd ?? 0) * 84).toFixed(2)}
                         </p>
                       </div>
                       <span
@@ -623,23 +732,45 @@ export function ContentStudioClient({
                         </Button>
                       )}
                       {asset.media_url && (
-                        <a
-                          href={asset.media_url}
-                          download={`wacrm-asset-${asset.id}.${
-                            asset.media_url.startsWith("data:image/png") ||
-                            asset.media_url.toLowerCase().endsWith(".png")
-                              ? "png"
-                              : asset.media_url.startsWith("data:image/jpeg") ||
-                                  asset.media_url.toLowerCase().endsWith(".jpg") ||
-                                  asset.media_url.toLowerCase().endsWith(".jpeg")
-                                ? "jpg"
-                                : "svg"
-                          }`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"
-                        >
-                          <Download className="size-3.5" />
-                          Download
-                        </a>
+                        <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setPreviewAsset(asset)}
+                          >
+                            <Eye className="mr-1 size-3.5" />
+                            Preview
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => void handleDownloadAsset(asset, "png")}
+                            disabled={downloadingKey === `${asset.id}:png`}
+                          >
+                            {downloadingKey === `${asset.id}:png` ? (
+                              <Loader2 className="mr-1 size-3.5 animate-spin" />
+                            ) : (
+                              <Download className="mr-1 size-3.5" />
+                            )}
+                            Download PNG
+                          </Button>
+                          {isSvgMediaUrl(asset.media_url) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs text-muted-foreground"
+                              onClick={() => void handleDownloadAsset(asset, "svg")}
+                              disabled={downloadingKey === `${asset.id}:svg`}
+                            >
+                              SVG
+                            </Button>
+                          )}
+                        </>
                       )}
                     </div>
 

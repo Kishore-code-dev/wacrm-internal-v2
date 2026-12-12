@@ -1,5 +1,5 @@
 import type { AiConfig, AiProvider } from './types'
-import { GEMINI_FREE_MODEL, hasGeminiEnvKey } from './gemini'
+import { GEMINI_FREE_MODEL, getServerGeminiApiKey, hasGeminiEnvKey } from './gemini'
 
 export interface AgentCandidate {
   label: 'primary' | 'backup' | 'cheap' | 'server_gemini'
@@ -109,7 +109,7 @@ export function buildFailoverCandidates(
       provider: 'gemini',
       model: GEMINI_FREE_MODEL,
       baseUrl: null,
-      apiKey: process.env.GEMINI_API_KEY?.trim() || '',
+      apiKey: getServerGeminiApiKey(),
       maxOutputTokens: config.maxOutputTokens,
     })
   }

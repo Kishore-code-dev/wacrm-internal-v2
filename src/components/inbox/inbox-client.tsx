@@ -238,16 +238,16 @@ function InboxClientInner({ initialData }: InboxClientProps) {
 
   // Load omnichannel connection health, lead contact linkage, and teammate names for inbox badges
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
         const supabase = createClient();
         const [connRes, leadsRes, profilesRes] = await Promise.all([
-          fetch("/api/channels/connections").then((r) => (r.ok ? r.json() : null)),
-          fetch("/api/leads").then((r) => (r.ok ? r.json() : null)),
+          fetch("/api/channels/connections", { signal: controller.signal }).then((r) => (r.ok ? r.json() : null)),
+          fetch("/api/leads", { signal: controller.signal }).then((r) => (r.ok ? r.json() : null)),
           supabase.from("profiles").select("user_id, full_name"),
         ]);
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (connRes?.data && Array.isArray(connRes.data)) {
           setChannelConnections(connRes.data as ChannelConnection[]);
         }
@@ -270,7 +270,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [resyncToken]);
 
@@ -836,6 +836,16 @@ function InboxClientInner({ initialData }: InboxClientProps) {
             contactPanelOpen={contactPanelOpen}
             onToggleContactPanel={handleToggleContactPanel}
             externalDraft={externalDraft}
+            initialPreloadConvId={
+              initialDefaultConv && initialData?.initialPreloadConvId === initialDefaultConv.id
+                ? initialData.initialPreloadConvId
+                : null
+            }
+            initialReactions={
+              initialDefaultConv && initialData?.initialPreloadConvId === initialDefaultConv.id
+                ? initialData.initialReactions
+                : undefined
+            }
           />
         </div>
 
@@ -844,6 +854,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
             <ContactSidebar
               contact={activeContact}
               conversationId={activeConversation?.id ?? null}
+              initialTags={initialData?.tags}
               onUseRecoveryDraft={(text) =>
                 setExternalDraft({ text, key: Date.now() })
               }
