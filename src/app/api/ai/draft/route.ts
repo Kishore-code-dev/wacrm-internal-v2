@@ -10,7 +10,6 @@ import { latestUserMessage } from '@/lib/ai/query'
 import { logAiUsage, getMonthlyAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { AiError, type AiProvider } from '@/lib/ai/types'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 import {
   analyzeAndModerateText,
@@ -18,6 +17,10 @@ import {
   sanitizeOutboundReply,
 } from '@/lib/ai/moderation'
 import { loadSaasConversationContext } from '@/lib/ai/saas-context'
+import {
+  formatTemplatesForPrompt,
+  loadWorkspaceReplyContext,
+} from '@/lib/ai/templates-matcher'
 
 const t = getT('Api')
 
@@ -26,9 +29,6 @@ const t = getT('Api')
  *
  * Body: { conversation_id }
  * Returns: { draft } — a suggested reply for the agent to edit + send.
- *
- * Uses the account's configured provider/key (BYO). Read-only: it never
- * sends or stores anything, just hands text back to the composer.
  */
 export async function POST(request: Request) {
   try {
@@ -36,7 +36,6 @@ export async function POST(request: Request) {
 
     const userLimit = checkRateLimit(`ai-draft:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)
-    // Also cap the whole team's draws on the shared BYO provider key.
     const accountLimit = checkRateLimit(
       `ai-draft-acct:${accountId}`,
       RATE_LIMITS.aiDraftAccount,
@@ -53,8 +52,6 @@ export async function POST(request: Request) {
       )
     }
 
-    // RLS scopes the SSR client to the caller's account, so a missing
-    // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await supabase
       .from('conversations')
       .select('id, last_message_text')
@@ -69,7 +66,6 @@ export async function POST(request: Request) {
     }
 
     const config = await loadEffectiveAiConfig(supabase, accountId).catch((err) => {
-      // Decrypt failure — surface distinctly from "not configured".
       console.error('[ai/draft] loadAiConfig error:', err)
       throw new AiError(t('ai.storedKeyUndecryptable'), {
         code: 'key_decrypt_failed',
@@ -77,10 +73,6 @@ export async function POST(request: Request) {
       })
     })
     if (!config) {
-      if (isDummySupabaseEnv()) {
-        const draftText = `Thanks for reaching out! We've reviewed your inquiry${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and can help right away. Would you like me to share pricing or book a quick walkthrough?`
-        return NextResponse.json({ draft: draftText, cacheHit: false, estimatedCostUsd: 0 })
-      }
       return NextResponse.json(
         {
           error: t('ai.notConfigured'),
@@ -101,8 +93,6 @@ export async function POST(request: Request) {
     }
 
     const messages = await buildConversationContext(supabase, conversationId)
-    // Nothing to draft from — a brand-new thread with no customer text
-    // would otherwise produce a nonsensical reply-to-nothing.
     if (messages.length === 0) {
       return NextResponse.json(
         {
@@ -115,26 +105,26 @@ export async function POST(request: Request) {
 
     const adminDb = supabaseAdmin()
     const latestMsg = latestUserMessage(messages)
-    const saas = await loadSaasConversationContext({
-      db: adminDb,
-      accountId,
-      conversationId,
-      companyProfile: config.companyProfile,
-    }).catch(() => null)
+    const [saas, knowledge, replyCtx] = await Promise.all([
+      loadSaasConversationContext({
+        db: adminDb,
+        accountId,
+        conversationId,
+        companyProfile: config.companyProfile,
+      }).catch(() => null),
+      retrieveKnowledge(supabase, accountId, config, latestMsg),
+      loadWorkspaceReplyContext(supabase, accountId),
+    ])
 
     const mod = analyzeAndModerateText({
       text: latestMsg,
       customBlockedTerms: config.blockedTerms,
     })
 
-    // Ground the draft in the account's knowledge base (best-effort —
-    // returns [] when there's no KB or retrieval fails).
-    const knowledge = await retrieveKnowledge(
-      supabase,
-      accountId,
-      config,
-      latestMsg,
-    )
+    const templatesContext = formatTemplatesForPrompt(replyCtx, {
+      contactName: saas?.contactName,
+      query: latestMsg,
+    })
 
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
@@ -142,6 +132,7 @@ export async function POST(request: Request) {
       knowledge,
       saasContext: saas?.saasContext,
       blockedTerms: config.blockedTerms,
+      templatesContext,
     })
 
     let text = ''
@@ -156,33 +147,22 @@ export async function POST(request: Request) {
     if (!mod.safeToAutoReply) {
       text = buildPoliteEscalationReply(saas?.contactName)
     } else {
-      try {
-        const gen = await generateReply({
-          config,
-          systemPrompt,
-          messages,
-          taskType: 'draft',
-          accountId,
-          db: adminDb,
-        })
-        text = gen.text
-        usage = gen.usage
-        estimatedCostUsd = gen.estimatedCostUsd ?? 0
-        cacheHit = gen.cacheHit ?? false
-        providerUsed = gen.providerUsed
-        modelUsed = gen.modelUsed
-        failoverUsed = Boolean(gen.failoverUsed)
-        failoverFrom = gen.failoverFrom
-      } catch (aiErr) {
-        if (isDummySupabaseEnv() || (aiErr instanceof AiError && aiErr.code === 'invalid_key' && isDummySupabaseEnv())) {
-          const clientGreeting = saas?.contactName ? `Hi ${saas.contactName}, ` : 'Hello! '
-          const companyTag = saas?.companyName ? ` from ${saas.companyName}` : ''
-          text = `${clientGreeting}thanks for reaching out to us${companyTag}. We've reviewed your note${conversation.last_message_text ? ` regarding "${String(conversation.last_message_text).slice(0, 60)}"` : ''} and would be glad to help right away. Would you like tailored pricing details or a quick walkthrough?`
-          failoverUsed = true
-        } else {
-          throw aiErr
-        }
-      }
+      const gen = await generateReply({
+        config,
+        systemPrompt,
+        messages,
+        taskType: 'draft',
+        accountId,
+        db: adminDb,
+      })
+      text = gen.text
+      usage = gen.usage
+      estimatedCostUsd = gen.estimatedCostUsd ?? 0
+      cacheHit = gen.cacheHit ?? false
+      providerUsed = gen.providerUsed
+      modelUsed = gen.modelUsed
+      failoverUsed = Boolean(gen.failoverUsed)
+      failoverFrom = gen.failoverFrom
     }
 
     const sanitized = sanitizeOutboundReply({
@@ -193,13 +173,6 @@ export async function POST(request: Request) {
     })
     text = sanitized.text
 
-    // Record spend on the account's BYO key. Best-effort + via the
-    // service role (the log has no `authenticated` INSERT policy). This
-    // must not fail or delay the draft the agent is waiting on, so:
-    //  - the whole thing is wrapped (constructing the admin client throws
-    //    if the service-role key is unset — that must not 500 the draft);
-    //  - it's fire-and-forget (`void`), not awaited, so the response
-    //    isn't held for a DB round-trip.
     try {
       void logAiUsage(adminDb, {
         accountId,

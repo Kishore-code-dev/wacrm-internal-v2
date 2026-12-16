@@ -352,14 +352,6 @@ export function WhatsAppConfig() {
 
       if (tokenEdited && accessToken !== MASKED_TOKEN && accessToken.trim()) {
         payload.access_token = accessToken.trim();
-      } else if (config) {
-        // Existing config — reuse stored encrypted token by decrypting on the
-        // server. But our POST handler requires an access_token to verify
-        // with Meta. If the user didn't change the token, we need to signal
-        // that. Simplest: require token re-entry if they're updating.
-        toast.error(t('reenterAccessToken'));
-        setSaving(false);
-        return;
       }
 
       const res = await fetch('/api/whatsapp/config', {
@@ -954,18 +946,22 @@ export function WhatsAppConfig() {
               <CardTitle className="text-foreground">Meta App &amp; Callback Preview</CardTitle>
               <span
                 className={
-                  metaPreviewStatus === 'pending_backend'
-                    ? 'rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300'
-                    : 'rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
+                  connectionStatus === 'connected'
+                    ? 'rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400'
+                    : metaPreviewStatus === 'pending_backend'
+                      ? 'rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300'
+                      : 'rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
                 }
               >
-                {metaPreviewStatus === 'pending_backend'
-                  ? 'Pending External Meta Backend Integration'
-                  : 'Missing Configuration'}
+                {connectionStatus === 'connected'
+                  ? 'WhatsApp Connected'
+                  : metaPreviewStatus === 'pending_backend'
+                    ? 'Preview Saved'
+                    : 'Optional Preview'}
               </span>
             </div>
             <CardDescription className="text-muted-foreground">
-              Preview your Meta App ID and callback URL locally. Live OAuth and webhook handshakes require backend Meta credentials.
+              Optional local preview for your Meta App ID and webhook callback URL. WhatsApp messaging works directly using the API Credentials above.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

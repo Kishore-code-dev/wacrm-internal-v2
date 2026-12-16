@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { dummySupabaseFetch, isDummySupabaseEnv } from './dummy-fetch'
+import { ensureDummyDiskPersistence } from './dummy-disk'
 import { DUMMY_USER_ID } from './dummy-store'
 import { isSqlEnabled } from '@/lib/sql/config'
 import { getMysqlSession, type MysqlSessionContext } from '@/lib/auth/session'
@@ -55,6 +56,7 @@ export async function createClient(preloadedSession?: MysqlSessionContext | null
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'dummy-anon-key-for-local-testing'
 
   if (isDummySupabaseEnv()) {
+    ensureDummyDiskPersistence()
     const client = createSupabaseClient('https://dummy.supabase.co', 'dummy-anon-key-for-local-testing', {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: dummySupabaseFetch as typeof fetch },

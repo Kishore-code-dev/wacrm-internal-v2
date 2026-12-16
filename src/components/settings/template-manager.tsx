@@ -276,7 +276,7 @@ export function TemplateManager() {
     setDialogOpen(true);
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(submitToMeta = false) {
     // AUTHENTICATION is blocked by the persistent banner + disabled
     // submit button; this is a defensive second line of defense.
     if (form.category === 'Authentication') return;
@@ -308,7 +308,7 @@ export function TemplateManager() {
           footer_text: payload.footer_text ?? null,
           buttons: payload.buttons ?? null,
           sample_values: payload.sample_values ?? null,
-          status: existing?.status ?? 'APPROVED',
+          status: 'APPROVED',
           meta_template_id: existing?.meta_template_id ?? `local-${targetId}`,
           quality_score: existing?.quality_score ?? 'GREEN',
           rejection_reason: null,
@@ -318,20 +318,26 @@ export function TemplateManager() {
           updated_at: now,
         });
         if (accountId) await fetchTemplates(accountId);
-        toast.success(isEdit ? t('toastSaveEditDry') : t('toastSaveNewDry'));
+        toast.success(isEdit ? 'Template updated and ready for WhatsApp' : 'Template saved and ready for WhatsApp (no Meta approval needed)');
         setDialogOpen(false);
         setForm(emptyForm);
         setEditingId(null);
         return;
       }
 
-      const url = isEdit
+      const existing = templates.find((item) => item.id === editingId);
+      const usePatch = isEdit && Boolean(existing?.meta_template_id);
+      const url = usePatch
         ? `/api/whatsapp/templates/${editingId}`
         : '/api/whatsapp/templates/submit';
+      const bodyPayload = usePatch
+        ? buildSubmitPayload()
+        : { ...buildSubmitPayload(), local_only: !submitToMeta };
+
       const res = await fetch(url, {
-        method: isEdit ? 'PATCH' : 'POST',
+        method: usePatch ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildSubmitPayload()),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -343,13 +349,15 @@ export function TemplateManager() {
       // immediately should not show a stale list.
       if (accountId) await fetchTemplates(accountId);
       toast.success(
-        data.dry_run
-          ? isEdit
-            ? t('toastSaveEditDry')
-            : t('toastSaveNewDry')
-          : isEdit
-            ? t('toastSubmitEditSuccess')
-            : t('toastSubmitNewSuccess'),
+        data.local_only
+          ? 'Template saved and ready to send on WhatsApp (no Meta approval needed)'
+          : data.dry_run
+            ? isEdit
+              ? t('toastSaveEditDry')
+              : t('toastSaveNewDry')
+            : isEdit
+              ? t('toastSubmitEditSuccess')
+              : t('toastSubmitNewSuccess'),
       );
       setDialogOpen(false);
       setForm(emptyForm);
@@ -634,6 +642,11 @@ export function TemplateManager() {
                       <Badge className={`text-xs border ${status.classes}`}>
                         {status.label}
                       </Badge>
+                      {template.meta_template_id?.startsWith('local-') && (
+                        <Badge className="text-[10px] border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                          Local Ready
+                        </Badge>
+                      )}
                       {template.language && (
                         <span className="text-xs text-muted-foreground uppercase">
                           {template.language}
@@ -672,7 +685,10 @@ export function TemplateManager() {
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0 ml-2">
-                    {statusKey === 'APPROVED' && (
+                    {(statusKey === 'APPROVED' ||
+                      statusKey === 'DRAFT' ||
+                      statusKey === 'PENDING' ||
+                      template.meta_template_id?.startsWith('local-')) && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1178,7 +1194,7 @@ export function TemplateManager() {
             </div>
           </div>
 
-          <DialogFooter className="bg-popover border-border">
+          <DialogFooter className="bg-popover border-border gap-2">
             <Button
               variant="outline"
               onClick={() => setDialogOpen(false)}
@@ -1186,20 +1202,30 @@ export function TemplateManager() {
             >
               {t('cancel')}
             </Button>
+            {(!editingId || !editingTemplate?.meta_template_id) && (
+              <Button
+                variant="outline"
+                onClick={() => void handleSubmit(true)}
+                disabled={submitting || form.category === 'Authentication'}
+                className="border-border text-foreground hover:bg-muted"
+              >
+                {t('submitApproval')}
+              </Button>
+            )}
             <Button
-              onClick={handleSubmit}
+              onClick={() => void handleSubmit(false)}
               disabled={submitting || form.category === 'Authentication'}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {submitting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  {editingId ? t('saving') : t('submitting')}
+                  {t('saving')}
                 </>
               ) : editingId ? (
-                t('saveResubmit')
+                'Save Template'
               ) : (
-                t('submitApproval')
+                'Save Ready Template (No Meta)'
               )}
             </Button>
           </DialogFooter>

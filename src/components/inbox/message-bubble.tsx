@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import type {
+  ChannelType,
   Message,
   MessageReaction,
   MessageTemplate,
@@ -43,6 +44,10 @@ import { useTranslations } from "next-intl";
 
 interface MessageBubbleProps {
   message: Message;
+  channel?: ChannelType;
+  isGroupStart?: boolean;
+  isGroupEnd?: boolean;
+  isLastOutbound?: boolean;
   template?: MessageTemplate | null;
   /** Pre-computed quote info for messages that reply to another. */
   reply?: { authorLabel: string; preview: string } | null;
@@ -251,14 +256,14 @@ function MessageContent({
         <div>
           <span
             className={cn(
-              "mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium",
+              "mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide",
               isAgent
-                ? "bg-primary-foreground/20 text-primary-foreground"
-                : "bg-primary/20 text-primary",
+                ? "text-white/80"
+                : "text-primary",
             )}
           >
-            <LayoutTemplate className="h-3 w-3" />
-            {t("template")}
+            <LayoutTemplate className="h-3 w-3 shrink-0" />
+            <span>{message.template_name ? `${t("template")} · ${message.template_name}` : t("template")}</span>
           </span>
           {view.header && (
             <TemplateHeader header={view.header} message={message} t={t} />
@@ -373,8 +378,27 @@ function MessageContent({
   }
 }
 
+function igStatusText(status: Message["status"]): string | null {
+  switch (status) {
+    case "sending":
+      return "Sending…";
+    case "sent":
+      return "Sent";
+    case "delivered":
+      return "Delivered";
+    case "read":
+      return "Seen";
+    default:
+      return null;
+  }
+}
+
 export function MessageBubble({
   message,
+  channel,
+  isGroupStart = true,
+  isGroupEnd = true,
+  isLastOutbound = false,
   template = null,
   reply,
   reactions,
@@ -385,8 +409,49 @@ export function MessageBubble({
 
   const isInternal = Boolean(message.is_internal);
   const isAgent = message.sender_type === "agent" || message.sender_type === "bot";
+  const isInstagram = channel === "instagram";
   const time = format(new Date(message.created_at), "HH:mm");
   const failure = isAgent && !isInternal ? failureReason(message) : null;
+  const igReceipt = isInstagram && isAgent && !isInternal && isLastOutbound ? igStatusText(message.status) : null;
+
+  const bubbleShapeClass = isInstagram && !isInternal
+    ? cn(
+        "rounded-[22px] px-3.5 py-2",
+        isAgent
+          ? cn(
+              !isGroupStart && "rounded-tr-[6px]",
+              !isGroupEnd && "rounded-br-[6px]",
+            )
+          : cn(
+              !isGroupStart && "rounded-tl-[6px]",
+              !isGroupEnd && "rounded-bl-[6px]",
+            ),
+      )
+    : cn(
+        "rounded-2xl px-3 py-2",
+        isInternal
+          ? "rounded-br-md"
+          : isAgent
+            ? "rounded-br-md"
+            : "rounded-bl-md",
+      );
+
+  const bubbleColorClass = isInternal
+    ? "border border-amber-500/35 bg-amber-500/15 text-amber-100 in-data-[mode=light]:bg-amber-50 in-data-[mode=light]:text-amber-950"
+    : isInstagram
+      ? isAgent
+        ? "bg-gradient-to-br from-[#5b51d8] via-[#833ab4] to-[#e1306c] text-white shadow-sm"
+        : "bg-[#262626] text-zinc-100 in-data-[mode=light]:bg-[#efefef] in-data-[mode=light]:text-zinc-900"
+      : isAgent
+        ? "bg-primary text-primary-foreground"
+        : "bg-muted text-foreground";
+
+  const showFooterRow =
+    !isInstagram ||
+    isInternal ||
+    Boolean(message.ai_generated) ||
+    message.content_type === "template" ||
+    isGroupEnd;
 
   return (
     <div
@@ -395,18 +460,9 @@ export function MessageBubble({
         isAgent ? "items-end" : "items-start",
       )}
     >
-      <div
-        className={cn(
-          "relative rounded-2xl px-3 py-2",
-          isInternal
-            ? "rounded-br-md border border-amber-500/35 bg-amber-500/15 text-amber-100 in-data-[mode=light]:bg-amber-50 in-data-[mode=light]:text-amber-950"
-            : isAgent
-              ? "rounded-br-md bg-primary text-primary-foreground"
-              : "rounded-bl-md bg-muted text-foreground",
-        )}
-      >
+      <div className={cn("relative", bubbleShapeClass, bubbleColorClass)}>
         {isInternal && (
-          <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300 in-data-[mode=light]:text-amber-800">
+          <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-300 in-data-[mode=light]:text-amber-800">
             <Lock className="h-2.5 w-2.5" />
             Internal Note · Team only
           </div>
@@ -425,39 +481,55 @@ export function MessageBubble({
           isAgent={isAgent && !isInternal}
           onOpenMedia={onOpenMedia}
         />
-        <div
-          className={cn(
-            "mt-1 flex items-center gap-1",
-            isAgent ? "justify-end" : "justify-start",
-          )}
-        >
-          {message.ai_generated && (
-            <span
-              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-primary-foreground"
-              title={t("aiBadgeTitle")}
-            >
-              <Sparkles className="h-2.5 w-2.5" />
-              {t("aiBadge")}
-            </span>
-          )}
-          <span
+        {showFooterRow && (
+          <div
             className={cn(
-              "text-[10px]",
-              isInternal
-                ? "text-amber-200/75 in-data-[mode=light]:text-amber-900/80"
-                : isAgent
-                  ? "text-primary-foreground/70"
-                  : "text-muted-foreground",
+              "mt-1 flex items-center gap-1.5",
+              isAgent ? "justify-end" : "justify-start",
             )}
           >
-            {time}
-          </span>
-          {isAgent && !isInternal && <StatusIcon status={message.status} title={failure} />}
-        </div>
+            {message.ai_generated && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-0.5 text-[9px] font-semibold uppercase leading-none tracking-wide",
+                  isAgent ? "text-white/85" : "text-primary",
+                )}
+                title={t("aiBadgeTitle")}
+              >
+                <Sparkles className="h-2.5 w-2.5" />
+                {t("aiBadge")}
+              </span>
+            )}
+            <span
+              className={cn(
+                "text-[10px] tabular-nums",
+                isInternal
+                  ? "text-amber-200/75 in-data-[mode=light]:text-amber-900/80"
+                  : isAgent
+                    ? isInstagram
+                      ? "text-white/75"
+                      : "text-primary-foreground/70"
+                    : isInstagram
+                      ? "text-zinc-400 in-data-[mode=light]:text-zinc-500"
+                      : "text-muted-foreground",
+              )}
+            >
+              {time}
+            </span>
+            {isAgent && !isInternal && !isInstagram && (
+              <StatusIcon status={message.status} title={failure} />
+            )}
+          </div>
+        )}
       </div>
+      {igReceipt && !failure && (
+        <span className="mt-0.5 px-1.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+          {igReceipt}
+        </span>
+      )}
       {failure && (
         <p
-          className="mt-0.5 px-1 text-[10px] leading-tight text-muted-foreground"
+          className="mt-0.5 px-1 text-[10px] leading-tight text-red-400 in-data-[mode=light]:text-red-600"
           title={failure}
         >
           {t("notDelivered")}: {failure}

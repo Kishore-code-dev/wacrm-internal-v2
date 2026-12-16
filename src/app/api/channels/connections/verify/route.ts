@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { verifySameOriginMutation } from '@/lib/security/origin';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { isDummyTokenValue } from '@/lib/whatsapp/config-mode';
 
 export async function POST(request: Request) {
   try {
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       }
       channel = conn.channel;
       externalId = externalId || String(conn.external_id ?? '');
-      if (!accessToken && conn.access_token_encrypted && !isDummySupabaseEnv()) {
+      if (!accessToken && conn.access_token_encrypted && !isDummyTokenValue(conn.access_token_encrypted)) {
         try {
           accessToken = decrypt(conn.access_token_encrypted);
         } catch {
@@ -42,7 +42,17 @@ export async function POST(request: Request) {
       }
     }
 
-    if (isDummySupabaseEnv() || accessToken.startsWith('dummy')) {
+    if (channel === 'instagram' || channel === 'facebook') {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} is disabled. Use WhatsApp.`,
+        },
+        { status: 403 },
+      );
+    }
+
+    if (isDummyTokenValue(accessToken)) {
       const nowIso = new Date().toISOString();
       if (id) {
         await db
@@ -76,7 +86,8 @@ export async function POST(request: Request) {
     }
 
     const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
-    const isInstagramLoginToken = channel === 'instagram' && accessToken.startsWith('IGA');
+    const isInstagramLoginToken =
+      channel === 'instagram' && /^IG[A-Z0-9]/i.test(accessToken.trim());
     const buildGraphUrl = (fields: string) =>
       isInstagramLoginToken
         ? `https://graph.instagram.com/${version}/me?fields=${fields}`

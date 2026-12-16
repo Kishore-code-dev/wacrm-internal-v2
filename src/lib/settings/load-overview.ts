@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { canManageMembers, type AccountRole } from '@/lib/auth/roles';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 
 export interface OverviewCounts {
   members: number | null;
@@ -89,7 +88,7 @@ export async function loadSettingsOverview(args: {
 
   const waData = waRes.status === 'fulfilled' ? waRes.value.data : null;
   const configured = Boolean(waData?.phone_number_id);
-  const connected = configured && (isDummySupabaseEnv() || waData?.status === 'connected');
+  const connected = configured && waData?.status === 'connected';
 
   return {
     counts,

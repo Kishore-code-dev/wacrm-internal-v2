@@ -93,7 +93,7 @@ function MarketingClientInner() {
   // Strategy generator
   const [stratObjective, setStratObjective] = useState('');
   const [stratAudience, setStratAudience] = useState('');
-  const [stratChannels, setStratChannels] = useState<string[]>(['whatsapp', 'instagram']);
+  const [stratChannels, setStratChannels] = useState<string[]>(['whatsapp']);
   const [stratManualSummary, setStratManualSummary] = useState('');
   const [generatingStrat, setGeneratingStrat] = useState(false);
   const [stratError, setStratError] = useState<string | null>(null);
@@ -594,23 +594,25 @@ function MarketingClientInner() {
                       </CardTitle>
                       <Badge
                         variant="outline"
-                        className={cn(
-                          'text-[10px] capitalize whitespace-nowrap shrink-0',
-                          acc.status === 'connected'
-                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400 in-data-[mode=light]:text-emerald-700'
-                            : 'border-amber-500/40 bg-amber-500/10 text-amber-300 in-data-[mode=light]:text-amber-700',
-                        )}
+                        className="text-[10px] capitalize whitespace-nowrap shrink-0 border-zinc-500/40 bg-zinc-500/10 text-zinc-400 in-data-[mode=light]:text-zinc-600"
                       >
-                        {acc.status}
+                        Disabled
                       </Badge>
                     </div>
                     <CardDescription className="text-xs">
-                      {acc.webhookSubscribed ? 'Webhooks subscribed' : 'Webhook pending'}
-                      {acc.daysUntilExpiry !== null ? ` · Token expires in ${acc.daysUntilExpiry}d` : ''}
+                      {acc.channel === 'instagram' || acc.channel === 'facebook'
+                        ? 'Disabled in this workspace — only WhatsApp is active'
+                        : acc.webhookSubscribed
+                          ? 'Webhooks subscribed'
+                          : 'Webhook pending'}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="text-xs space-y-1.5">
-                    {acc.missingPermissions.length > 0 ? (
+                    {acc.channel === 'instagram' || acc.channel === 'facebook' ? (
+                      <p className="text-muted-foreground">
+                        Channel publishing and comments are paused while WhatsApp is active.
+                      </p>
+                    ) : acc.missingPermissions.length > 0 ? (
                       <p className="text-amber-300 in-data-[mode=light]:text-amber-700 flex items-center gap-1.5">
                         <ShieldAlert className="size-3.5 shrink-0" />
                         Missing permissions: {acc.missingPermissions.join(', ')}
@@ -628,12 +630,17 @@ function MarketingClientInner() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Post Publisher / Scheduler */}
-            <Card className="lg:col-span-5">
+            {/* Post Publisher / Scheduler (Disabled for IG/FB) */}
+            <Card className="lg:col-span-5 opacity-70">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Schedule or Publish Social Post</CardTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-base">Schedule or Publish Social Post</CardTitle>
+                  <Badge variant="outline" className="text-[10px] border-zinc-500/40 text-zinc-400">
+                    Disabled
+                  </Badge>
+                </div>
                 <CardDescription>
-                  Create drafts, schedule launches, or publish directly to connected Instagram/Facebook pages.
+                  Instagram &amp; Facebook publishing is disabled in this workspace. Only WhatsApp broadcasts and campaigns are active.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -642,17 +649,19 @@ function MarketingClientInner() {
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Platform</Label>
                       <select
+                        disabled
                         value={postChannel}
                         onChange={(e) => setPostChannel(e.target.value as 'instagram' | 'facebook')}
-                        className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                        className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-muted-foreground"
                       >
-                        <option value="instagram">Instagram</option>
-                        <option value="facebook">Facebook Page</option>
+                        <option value="instagram">Instagram (Disabled)</option>
+                        <option value="facebook">Facebook Page (Disabled)</option>
                       </select>
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Schedule (optional)</Label>
                       <Input
+                        disabled
                         type="datetime-local"
                         value={postScheduleAt}
                         onChange={(e) => setPostScheduleAt(e.target.value)}
@@ -663,9 +672,10 @@ function MarketingClientInner() {
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Post Title *</Label>
                     <Input
+                      disabled
                       value={postTitle}
                       onChange={(e) => setPostTitle(e.target.value)}
-                      placeholder="Q4 Product Walkthrough Reel"
+                      placeholder="Disabled — IG & FB inactive"
                       className="bg-muted border-border"
                       required
                     />
@@ -673,10 +683,11 @@ function MarketingClientInner() {
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Caption *</Label>
                     <Textarea
+                      disabled
                       value={postCaption}
                       onChange={(e) => setPostCaption(e.target.value)}
                       rows={3}
-                      placeholder="Write social caption and CTA..."
+                      placeholder="Social publishing disabled while WhatsApp is active."
                       className="bg-muted border-border text-sm"
                       required
                     />
@@ -686,6 +697,7 @@ function MarketingClientInner() {
                       Media URL {postChannel === 'instagram' ? '(required to publish on IG)' : '(optional)'}
                     </Label>
                     <Input
+                      disabled
                       value={postMediaUrl}
                       onChange={(e) => setPostMediaUrl(e.target.value)}
                       placeholder="https://cdn.example.com/creative.jpg"
@@ -698,7 +710,7 @@ function MarketingClientInner() {
                         <input
                           type="checkbox"
                           checked={postPendingApproval}
-                          disabled={postAsDraft}
+                          disabled
                           onChange={(e) => setPostPendingApproval(e.target.checked)}
                           className="rounded border-border"
                         />
@@ -708,21 +720,16 @@ function MarketingClientInner() {
                         <input
                           type="checkbox"
                           checked={postAsDraft}
+                          disabled
                           onChange={(e) => setPostAsDraft(e.target.checked)}
                           className="rounded border-border"
                         />
                         Save as draft
                       </label>
                     </div>
-                    <Button type="submit" size="sm" disabled={!canSendMessages || savingPost}>
+                    <Button type="submit" size="sm" disabled>
                       {savingPost && <Loader2 className="size-3.5 animate-spin mr-1" />}
-                      {postAsDraft
-                        ? 'Save Draft'
-                        : postPendingApproval
-                          ? 'Queue for Approval'
-                          : postScheduleAt
-                            ? 'Schedule Post'
-                            : 'Publish Now'}
+                      Publishing Disabled
                     </Button>
                   </div>
                 </form>
@@ -1030,18 +1037,22 @@ function MarketingClientInner() {
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">Channels</Label>
                 <div className="flex flex-wrap gap-1.5">
-                  {(['whatsapp', 'instagram', 'facebook'] as const).map((ch) => (
-                    <Button
-                      key={ch}
-                      type="button"
-                      size="sm"
-                      variant={stratChannels.includes(ch) ? 'default' : 'outline'}
-                      onClick={() => toggleChannel(ch)}
-                      className="h-7 text-xs capitalize"
-                    >
-                      {ch}
-                    </Button>
-                  ))}
+                  {(['whatsapp', 'instagram', 'facebook'] as const).map((ch) => {
+                    const isMuted = ch === 'instagram' || ch === 'facebook';
+                    return (
+                      <Button
+                        key={ch}
+                        type="button"
+                        size="sm"
+                        disabled={isMuted}
+                        variant={stratChannels.includes(ch) && !isMuted ? 'default' : 'outline'}
+                        onClick={() => !isMuted && toggleChannel(ch)}
+                        className={cn('h-7 text-xs capitalize', isMuted && 'opacity-50')}
+                      >
+                        {isMuted ? `${ch} (Disabled)` : ch}
+                      </Button>
+                    );
+                  })}
                 </div>
               </div>
               <div className="space-y-1">
@@ -1331,8 +1342,8 @@ function MarketingClientInner() {
                   className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
                 >
                   <option value="whatsapp">WhatsApp</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="facebook">Facebook</option>
+                  <option value="instagram" disabled>Instagram (Disabled)</option>
+                  <option value="facebook" disabled>Facebook (Disabled)</option>
                 </select>
               </div>
               <div className="space-y-1">

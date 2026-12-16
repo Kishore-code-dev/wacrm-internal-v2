@@ -6,8 +6,10 @@ import {
   QuotaExceededError,
 } from '@/lib/saas/quotas'
 import { verifySameOriginMutation } from '@/lib/security/origin'
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  deliverWhatsAppTemplateOrFallback,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import {
@@ -21,7 +23,6 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -142,10 +143,15 @@ export async function POST(request: Request) {
       )
     }
 
-    const isLocalSimulated =
-      isDummySupabaseEnv() || config.access_token === 'dummy-encrypted-token'
-
-    const accessToken = isLocalSimulated ? '' : decrypt(config.access_token)
+    const creds = resolveWhatsAppCredentials(config)
+    if (creds.corrupted) {
+      return NextResponse.json(
+        { error: t('whatsappConfig.tokenUndecryptable') },
+        { status: 400 },
+      )
+    }
+    const isLocalSimulated = creds.simulated
+    const accessToken = creds.accessToken
 
     // Load the template row once so sendTemplateMessage can build
     // header + button components on each iteration. Loading inside
@@ -204,13 +210,13 @@ export async function POST(request: Request) {
 
       for (const variant of variants) {
         try {
-          const result = await sendTemplateMessage({
+          const result = await deliverWhatsAppTemplateOrFallback({
             phoneNumberId: config.phone_number_id,
             accessToken,
             to: variant,
             templateName: template_name,
             language: resolvedTemplate.language,
-            template: templateRow ?? undefined,
+            template: templateRow,
             messageParams: recipient.messageParams,
             params: recipient.params ?? [],
           })

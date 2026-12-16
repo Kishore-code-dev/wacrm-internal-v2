@@ -45,11 +45,6 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
   closed: "bg-muted-foreground",
 };
 
-const PRIORITY_TONE: Record<string, string> = {
-  urgent: "border-red-500/35 bg-red-500/15 text-red-300",
-  high: "border-amber-500/35 bg-amber-500/15 text-amber-300",
-};
-
 export function ConversationList({
   activeConversationId,
   onSelect,
@@ -290,8 +285,8 @@ export function ConversationList({
                   : selectedChannel === "whatsapp"
                     ? "WhatsApp"
                     : selectedChannel === "instagram"
-                      ? "Instagram"
-                      : "Facebook"}
+                      ? "Instagram (Disabled)"
+                      : "Facebook (Disabled)"}
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
@@ -301,7 +296,11 @@ export function ConversationList({
                   onClick={() => setSelectedChannel(ch)}
                   className={cn(
                     "text-sm",
-                    selectedChannel === ch ? "text-primary" : "text-popover-foreground",
+                    selectedChannel === ch
+                      ? "text-primary"
+                      : ch === "instagram" || ch === "facebook"
+                        ? "text-muted-foreground"
+                        : "text-popover-foreground",
                   )}
                 >
                   {ch === "all"
@@ -311,8 +310,8 @@ export function ConversationList({
                       : ch === "whatsapp"
                         ? "WhatsApp"
                         : ch === "instagram"
-                          ? "Instagram DM"
-                          : "Facebook Messenger"}
+                          ? "Instagram DM (Disabled)"
+                          : "Facebook Messenger (Disabled)"}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -529,13 +528,21 @@ function ConversationItem({
     : "";
 
   const priority = conversation.priority ?? "normal";
+  const isInstagram = conversation.channel === "instagram" && !isWidget;
+  const isDisabledChannel =
+    (conversation.channel === "instagram" || conversation.channel === "facebook") && !isWidget;
+  const igSubtitle =
+    isInstagram && contact?.ig_username
+      ? `@${contact.ig_username.replace(/^@/, "")}`
+      : null;
 
   return (
     <button
       onClick={handleClick}
       className={cn(
         "flex w-full items-start gap-3 border-b border-border/60 px-3 py-3 text-left transition-colors hover:bg-muted/50",
-        isActive && "border-l-2 border-l-primary bg-muted/70",
+        isDisabledChannel && "opacity-65",
+        isActive && "bg-muted/80 ring-1 ring-inset ring-border opacity-100",
       )}
     >
       {/* Avatar */}
@@ -545,6 +552,7 @@ function ConversationItem({
           <img
             src={contact.avatar_url}
             alt={displayName}
+            referrerPolicy="no-referrer"
             className="h-10 w-10 rounded-full object-cover"
           />
         ) : (
@@ -579,30 +587,50 @@ function ConversationItem({
           </div>
         </div>
 
-        {/* Concise metadata row: priority, assignee, lead linkage */}
-        {(priority === "urgent" || priority === "high" || assigneeName || hasLead) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {(priority === "urgent" || priority === "high") && (
-              <span
-                className={cn(
-                  "inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
-                  PRIORITY_TONE[priority],
-                )}
-              >
-                {priority}
+        {/* Clean unboxed metadata row */}
+        {(igSubtitle || priority === "urgent" || priority === "high" || assigneeName || hasLead) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+            {igSubtitle && (
+              <span className="truncate text-zinc-400 in-data-[mode=light]:text-zinc-600">
+                {igSubtitle}
               </span>
+            )}
+            {(priority === "urgent" || priority === "high") && (
+              <>
+                {igSubtitle && <span aria-hidden="true">·</span>}
+                <span
+                  className={cn(
+                    "font-semibold capitalize",
+                    priority === "urgent"
+                      ? "text-red-400 in-data-[mode=light]:text-red-600"
+                      : "text-amber-400 in-data-[mode=light]:text-amber-700",
+                  )}
+                >
+                  {priority}
+                </span>
+              </>
             )}
             {assigneeName && (
-              <span className="inline-flex max-w-24 items-center gap-0.5 truncate rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                <UserCheck className="h-2.5 w-2.5 shrink-0 text-primary" />
-                <span className="truncate">{assigneeName}</span>
-              </span>
+              <>
+                {(igSubtitle || priority === "urgent" || priority === "high") && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <span className="inline-flex max-w-28 items-center gap-1 truncate">
+                  <UserCheck className="h-2.5 w-2.5 shrink-0 text-primary" />
+                  <span className="truncate">{assigneeName}</span>
+                </span>
+              </>
             )}
             {hasLead && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 in-data-[mode=light]:text-emerald-700">
-                <Target className="h-2.5 w-2.5" />
-                Lead
-              </span>
+              <>
+                {(igSubtitle || priority === "urgent" || priority === "high" || assigneeName) && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-emerald-400 in-data-[mode=light]:text-emerald-700">
+                  <Target className="h-2.5 w-2.5" />
+                  Lead
+                </span>
+              </>
             )}
           </div>
         )}

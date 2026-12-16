@@ -5,11 +5,10 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import { resolveWhatsAppCredentials } from '@/lib/whatsapp/config-mode'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -169,7 +168,8 @@ export async function POST() {
       )
     }
 
-    if (isDummySupabaseEnv()) {
+    const creds = resolveWhatsAppCredentials(config)
+    if (creds.simulated) {
       const { count } = await supabase
         .from('message_templates')
         .select('id', { count: 'exact', head: true })
@@ -184,8 +184,14 @@ export async function POST() {
         truncated: false,
       })
     }
+    if (creds.corrupted) {
+      return NextResponse.json(
+        { error: t('whatsappConfig.tokenUndecryptable') },
+        { status: 400 },
+      )
+    }
 
-    const accessToken = decrypt(config.access_token)
+    const accessToken = creds.accessToken
 
     const metaTemplates: MetaTemplate[] = []
     let nextUrl:

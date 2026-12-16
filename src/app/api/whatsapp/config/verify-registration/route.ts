@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import { resolveWhatsAppCredentials } from '@/lib/whatsapp/config-mode'
 import {
   getSubscribedApps,
   verifyPhoneNumber,
@@ -77,7 +76,9 @@ export async function GET() {
     })
   }
 
-  if (isDummySupabaseEnv()) {
+  const creds = resolveWhatsAppCredentials(config)
+
+  if (creds.simulated) {
     return NextResponse.json({
       live: true,
       checks: {
@@ -94,10 +95,7 @@ export async function GET() {
     })
   }
 
-  let accessToken: string
-  try {
-    accessToken = decrypt(config.access_token)
-  } catch {
+  if (creds.corrupted) {
     return NextResponse.json({
       live: false,
       checks: {
@@ -108,6 +106,8 @@ export async function GET() {
         t('whatsappConfig.tokenUndecryptable'),
     })
   }
+
+  const accessToken = creds.accessToken
 
   const checks: {
     config_exists: boolean

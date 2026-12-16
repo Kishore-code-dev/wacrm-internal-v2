@@ -558,7 +558,62 @@ describe('isSimulatedChannelThread and omnichannel IG/FB routing', () => {
     ).toBe(false);
   });
 
-  it('persists simulated Instagram replies locally without hitting Meta Graph API', async () => {
+  it('blocks external Instagram and Facebook sends with 403 channel_disabled without hitting Meta API', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const makeChannelDb = (channel: 'instagram' | 'facebook', externalId: string) =>
+      ({
+        from(table: string) {
+          const builder: Record<string, unknown> = {
+            select: () => builder,
+            eq: () => builder,
+            single: async () => {
+              if (table === 'conversations') {
+                return {
+                  data: {
+                    id: `cv-${channel}`,
+                    channel,
+                    channel_external_id: externalId,
+                    channel_metadata: { simulated: true },
+                    contact: { id: 'ct-1', ig_user_id: externalId },
+                  },
+                  error: null,
+                };
+              }
+              return { data: null, error: null };
+            },
+          };
+          return builder;
+        },
+      }) as unknown as SupabaseClient;
+
+    await expect(
+      sendMessageToConversation(makeChannelDb('instagram', 'instagram-sim-38785'), 'acct-1', {
+        conversationId: 'cv-instagram',
+        messageType: 'text',
+        contentText: 'HIII',
+      }),
+    ).rejects.toMatchObject({
+      code: 'channel_disabled',
+      status: 403,
+    });
+
+    await expect(
+      sendMessageToConversation(makeChannelDb('facebook', 'fb-psid-123'), 'acct-1', {
+        conversationId: 'cv-facebook',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['FB-1', 'Today'],
+      }),
+    ).rejects.toMatchObject({
+      code: 'channel_disabled',
+      status: 403,
+    });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('persists simulated WhatsApp template messages with resolved body locally', async () => {
     const captured: CapturedWrites = {};
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const simDb = {
@@ -578,75 +633,46 @@ describe('isSimulatedChannelThread and omnichannel IG/FB routing', () => {
             if (table === 'conversations') {
               return {
                 data: {
-                  id: 'cv-ig-sim',
-                  channel: 'instagram',
-                  channel_external_id: 'instagram-sim-38785',
+                  id: 'cv-wa-sim-tpl',
+                  channel: 'whatsapp',
+                  channel_external_id: 'whatsapp-sim-38785',
                   channel_metadata: { simulated: true },
-                  contact: { id: 'ct-sim', ig_user_id: 'instagram-sim-38785' },
+                  contact: { id: 'ct-sim', phone: '+15552438785' },
                 },
                 error: null,
               };
             }
             if (table === 'messages') {
-              return { data: { id: 'msg-sim-1' }, error: null };
+              return { data: { id: 'msg-sim-tpl-1' }, error: null };
             }
             return { data: null, error: null };
           },
+          then: (resolve: (r: { data: unknown[]; error: null }) => unknown) =>
+            resolve({
+              data: table === 'message_templates' ? [TEMPLATE_ROW] : [],
+              error: null,
+            }),
         };
         return builder;
       },
     } as unknown as SupabaseClient;
 
     const result = await sendMessageToConversation(simDb, 'acct-1', {
-      conversationId: 'cv-ig-sim',
-      messageType: 'text',
-      contentText: 'HIII',
+      conversationId: 'cv-wa-sim-tpl',
+      messageType: 'template',
+      templateName: 'order_update',
+      templateParams: ['WA-42', 'Tomorrow'],
     });
 
-    expect(result.whatsappMessageId).toMatch(/^sim\.instagram\.agent\./);
-    expect(captured.message?.channel).toBe('instagram');
-    expect(captured.message?.content_text).toBe('HIII');
-    expect(captured.conversation?.last_message_text).toBe('HIII');
+    expect(result.whatsappMessageId).toMatch(/^wamid\.sim\./);
+    expect(captured.message?.channel).toBe('whatsapp');
+    expect(captured.message?.content_type).toBe('template');
+    expect(captured.message?.template_name).toBe('order_update');
+    expect(captured.message?.content_text).toBe('Your order WA-42 ships on Tomorrow');
+    expect(captured.conversation?.last_message_text).toBe('Your order WA-42 ships on Tomorrow');
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
-
-  it('rejects non-simulated Instagram threads whose recipient ID is not numeric', async () => {
-    const nonNumericDb = {
-      from(table: string) {
-        const builder: Record<string, unknown> = {
-          select: () => builder,
-          eq: () => builder,
-          single: async () => {
-            if (table === 'conversations') {
-              return {
-                data: {
-                  id: 'cv-ig-bad',
-                  channel: 'instagram',
-                  channel_external_id: '@kiso0re_',
-                  channel_metadata: {},
-                  contact: { id: 'ct-bad', ig_user_id: '@kiso0re_' },
-                },
-                error: null,
-              };
-            }
-            return { data: null, error: null };
-          },
-        };
-        return builder;
-      },
-    } as unknown as SupabaseClient;
-
-    await expect(
-      sendMessageToConversation(nonNumericDb, 'acct-1', {
-        conversationId: 'cv-ig-bad',
-        messageType: 'text',
-        contentText: 'HIII',
-      })
-    ).rejects.toMatchObject({
-      code: 'invalid_recipient',
-      status: 400,
-    });
-  });
 });
+
 

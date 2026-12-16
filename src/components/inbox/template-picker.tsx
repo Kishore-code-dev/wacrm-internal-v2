@@ -37,6 +37,7 @@ interface TemplatePickerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (template: MessageTemplate, values: TemplateSendValues) => void;
+  contactName?: string | null;
 }
 
 function renderBodyPreview(body: string, params: string[]): string {
@@ -84,6 +85,7 @@ export function TemplatePicker({
   open,
   onOpenChange,
   onSelect,
+  contactName,
 }: TemplatePickerProps) {
   const t = useTranslations("Inbox.templatePicker");
 
@@ -120,7 +122,6 @@ export function TemplatePicker({
       const { data, error } = await supabase
         .from("message_templates")
         .select("*")
-        .eq("status", "APPROVED")
         .order("created_at", { ascending: false });
 
       if (cancelled) return;
@@ -161,8 +162,28 @@ export function TemplatePicker({
       handleOpenChange(false);
       return;
     }
+    const sampleBody = Array.isArray(template.sample_values?.body)
+      ? template.sample_values.body
+      : [];
+    const firstName =
+      typeof contactName === "string" && contactName.trim()
+        ? contactName.trim().split(/\s+/)[0]
+        : "";
+    const prefilled = slots.bodyVars.map((v, idx) => {
+      const lower = v.toLowerCase();
+      if (
+        firstName &&
+        (lower === "1" ||
+          lower.includes("name") ||
+          lower.includes("customer") ||
+          lower.includes("client"))
+      ) {
+        return firstName;
+      }
+      return typeof sampleBody[idx] === "string" ? sampleBody[idx] : "";
+    });
     setSelected(template);
-    setParams(new Array(slots.bodyVars.length).fill(""));
+    setParams(prefilled);
     setHeaderText("");
     setButtonParams({});
   }

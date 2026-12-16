@@ -1,4 +1,3 @@
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
@@ -15,6 +14,10 @@ import {
   subscribeWabaToApp,
   verifyPhoneNumber,
 } from '@/lib/whatsapp/meta-api'
+import {
+  isDummyTokenValue,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode'
 import {
   explainMetaError,
   metaErrorPayload,
@@ -146,12 +149,14 @@ export async function GET() {
       )
     }
 
-    if (isDummySupabaseEnv()) {
+    const creds = resolveWhatsAppCredentials(config)
+
+    if (creds.simulated) {
       return NextResponse.json({
         connected: true,
         phone_info: {
           id: config.phone_number_id || '1092837465001',
-          verified_name: 'WACRM Omnichannel Studio',
+          verified_name: 'WACRM Local Sandbox',
           display_phone_number: '+1 555-019-2834',
           quality_rating: 'GREEN',
         },
@@ -163,13 +168,8 @@ export async function GET() {
       })
     }
 
-    // Try to decrypt the stored token with the current ENCRYPTION_KEY.
-    // If this fails, the key changed (or was never consistent across envs).
-    let accessToken: string
-    try {
-      accessToken = decrypt(config.access_token)
-    } catch (err) {
-      console.error('[whatsapp/config GET] Token decryption failed:', err)
+    if (creds.corrupted) {
+      console.error('[whatsapp/config GET] Token decryption failed')
       return NextResponse.json(
         {
           connected: false,
@@ -181,6 +181,8 @@ export async function GET() {
         { status: 200 }
       )
     }
+
+    const accessToken = creds.accessToken
 
     // Validate credentials against Meta
     let phoneInfo
@@ -275,7 +277,28 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
-    const { phone_number_id, waba_id, access_token, verify_token, pin, app_secret } = body
+    const { phone_number_id, waba_id, verify_token, pin, app_secret } = body
+    let access_token: string =
+      typeof body?.access_token === 'string' ? body.access_token.trim() : ''
+
+    // Look up any pre-existing row up front so admins updating PIN / WABA /
+    // Verify Token / App Secret don't have to re-paste an already-stored real token.
+    const { data: existing } = await supabase
+      .from('whatsapp_config')
+      .select('id, registered_at, phone_number_id, verify_token, access_token')
+      .eq('account_id', accountId)
+      .maybeSingle()
+
+    if (!access_token && existing?.access_token && !isDummyTokenValue(existing.access_token)) {
+      try {
+        const storedDecrypted = decrypt(existing.access_token)
+        if (storedDecrypted && !isDummyTokenValue(storedDecrypted)) {
+          access_token = storedDecrypted
+        }
+      } catch {
+        // Require caller to re-enter token below if stored ciphertext can't decrypt.
+      }
+    }
 
     if (!access_token || !phone_number_id) {
       return NextResponse.json(
@@ -351,9 +374,11 @@ export async function POST(request: Request) {
       )
     }
 
-    // Verify credentials with Meta BEFORE saving (skip external calls in local dummy mode)
+    const isSimulatedToken = isDummyTokenValue(access_token)
+
+    // Verify credentials with Meta BEFORE saving whenever a real token is provided
     let phoneInfo
-    if (isDummySupabaseEnv()) {
+    if (isSimulatedToken) {
       phoneInfo = {
         id: phone_number_id,
         verified_name: 'WACRM Local Business',
@@ -404,23 +429,11 @@ export async function POST(request: Request) {
       }
     }
 
-    // Look up any pre-existing row for this account. Two reasons: we need
-    // to know whether this number is already registered with Meta (so we
-    // can skip /register when the user didn't provide a PIN this time
-    // around), and we need the stored verify_token — the settings form
-    // never shows it, so a save that leaves the field blank must keep it
-    // rather than null it out.
-    const { data: existing } = await supabase
-      .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id, verify_token')
-      .eq('account_id', accountId)
-      .maybeSingle()
-
     // Encrypt sensitive tokens before storing
     let encryptedAccessToken: string
     let encryptedVerifyToken: string | null
     try {
-      encryptedAccessToken = encrypt(access_token)
+      encryptedAccessToken = isSimulatedToken ? 'dummy-encrypted-token' : encrypt(access_token)
       encryptedVerifyToken = resolveVerifyTokenForSave(
         verify_token,
         existing?.verify_token ?? null
@@ -457,7 +470,7 @@ export async function POST(request: Request) {
     let registrationSkipped = false
 
     const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
-    if (isDummySupabaseEnv()) {
+    if (isSimulatedToken) {
       registeredAt = registeredAt ?? new Date().toISOString()
     } else if (needsRegistration) {
       if (!pin) {
@@ -479,8 +492,8 @@ export async function POST(request: Request) {
       }
     }
 
-    let subscribedAppsAt: string | null = isDummySupabaseEnv() ? new Date().toISOString() : null
-    if (waba_id && !isDummySupabaseEnv()) {
+    let subscribedAppsAt: string | null = isSimulatedToken ? new Date().toISOString() : null
+    if (waba_id && !isSimulatedToken) {
       try {
         await subscribeWabaToApp({
           wabaId: waba_id,
@@ -539,70 +552,56 @@ export async function POST(request: Request) {
       }
     }
 
-    if (isDummySupabaseEnv()) {
-      await supabase
+    try {
+      const cleanAppSecret =
+        typeof app_secret === 'string' && app_secret.trim().length > 0
+          ? app_secret.trim()
+          : null
+      const admin = supabaseAdmin()
+      const { data: existingConn } = await admin
         .from('channel_connections')
-        .update({
-          external_id: phone_number_id,
-          external_account_id: waba_id || null,
-          status: 'connected',
-          last_error: null,
-          updated_at: new Date().toISOString(),
-        })
+        .select('id, app_secret_encrypted')
         .eq('account_id', accountId)
         .eq('channel', 'whatsapp')
-    } else {
-      try {
-        const cleanAppSecret =
-          typeof app_secret === 'string' && app_secret.trim().length > 0
-            ? app_secret.trim()
-            : null
-        const admin = supabaseAdmin()
-        const { data: existingConn } = await admin
-          .from('channel_connections')
-          .select('id, app_secret_encrypted')
-          .eq('account_id', accountId)
-          .eq('channel', 'whatsapp')
-          .limit(1)
-          .maybeSingle()
+        .limit(1)
+        .maybeSingle()
 
-        const connPayload: Record<string, unknown> = {
-          account_id: accountId,
-          user_id: userId,
-          channel: 'whatsapp',
-          status: registrationError ? 'disconnected' : 'connected',
-          display_name:
-            phoneInfo?.display_phone_number ||
-            phoneInfo?.verified_name ||
-            'WhatsApp',
-          external_id: phone_number_id,
-          external_account_id: waba_id || null,
-          access_token_encrypted: encryptedAccessToken,
-          ...(encryptedVerifyToken
-            ? { verify_token_encrypted: encryptedVerifyToken }
+      const connPayload: Record<string, unknown> = {
+        account_id: accountId,
+        user_id: userId,
+        channel: 'whatsapp',
+        status: registrationError ? 'disconnected' : 'connected',
+        display_name:
+          phoneInfo?.display_phone_number ||
+          phoneInfo?.verified_name ||
+          'WhatsApp',
+        external_id: phone_number_id,
+        external_account_id: waba_id || null,
+        access_token_encrypted: encryptedAccessToken,
+        ...(encryptedVerifyToken
+          ? { verify_token_encrypted: encryptedVerifyToken }
+          : {}),
+        ...(cleanAppSecret
+          ? { app_secret_encrypted: encrypt(cleanAppSecret) }
+          : existingConn?.app_secret_encrypted
+            ? { app_secret_encrypted: existingConn.app_secret_encrypted }
             : {}),
-          ...(cleanAppSecret
-            ? { app_secret_encrypted: encrypt(cleanAppSecret) }
-            : existingConn?.app_secret_encrypted
-              ? { app_secret_encrypted: existingConn.app_secret_encrypted }
-              : {}),
-          webhook_subscribed: Boolean(subscribedAppsAt),
-          last_error: registrationError,
-          connected_at: registrationError ? null : new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }
-
-        if (existingConn?.id) {
-          await admin
-            .from('channel_connections')
-            .update(connPayload)
-            .eq('id', existingConn.id)
-        } else {
-          await admin.from('channel_connections').insert(connPayload)
-        }
-      } catch (syncErr) {
-        console.warn('[whatsapp/config] channel_connections sync skipped:', syncErr)
+        webhook_subscribed: Boolean(subscribedAppsAt),
+        last_error: registrationError,
+        connected_at: registrationError ? null : new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       }
+
+      if (existingConn?.id) {
+        await admin
+          .from('channel_connections')
+          .update(connPayload)
+          .eq('id', existingConn.id)
+      } else {
+        await admin.from('channel_connections').insert(connPayload)
+      }
+    } catch (syncErr) {
+      console.warn('[whatsapp/config] channel_connections sync skipped:', syncErr)
     }
 
     if (registrationError) {

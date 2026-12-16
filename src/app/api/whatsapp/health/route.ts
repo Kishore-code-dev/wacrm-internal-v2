@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import { resolveWhatsAppCredentials } from '@/lib/whatsapp/config-mode'
 import { getPhoneNumberHealth } from '@/lib/whatsapp/meta-api'
 import {
   parseMessagingLimit,
@@ -39,7 +38,8 @@ export async function GET() {
       return reply({ state: 'disconnected', ...EMPTY })
     }
 
-    if (isDummySupabaseEnv()) {
+    const creds = resolveWhatsAppCredentials(config)
+    if (creds.simulated) {
       return reply({
         state: 'connected',
         displayPhoneNumber: '+1 555-019-2834',
@@ -47,11 +47,14 @@ export async function GET() {
         limit: parseMessagingLimit('TIER_1K'),
       })
     }
+    if (creds.corrupted) {
+      return reply({ state: 'unavailable', ...EMPTY })
+    }
 
     try {
       const info = await getPhoneNumberHealth({
         phoneNumberId: config.phone_number_id,
-        accessToken: decrypt(config.access_token),
+        accessToken: creds.accessToken,
       })
       return reply({
         state: 'connected',

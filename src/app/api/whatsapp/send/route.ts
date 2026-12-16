@@ -70,6 +70,13 @@ export async function POST(request: Request) {
         ? requestedChannelRaw
         : 'whatsapp'
 
+    if (requestedChannel !== 'whatsapp' && !is_internal) {
+      return NextResponse.json(
+        { error: 'Instagram DM and Facebook Messenger are disabled. Only WhatsApp is active.' },
+        { status: 403 }
+      )
+    }
+
     if ((!conversationIdInput && !contact_id) || !message_type) {
       return NextResponse.json(
         {
@@ -203,6 +210,7 @@ export async function POST(request: Request) {
         conversation_id: conversationId,
         message_id: result.messageId,
         whatsapp_message_id: result.whatsappMessageId,
+        delivery_mode: result.deliveryMode ?? 'live',
       })
     } catch (err) {
       if (err instanceof SendMessageError) {

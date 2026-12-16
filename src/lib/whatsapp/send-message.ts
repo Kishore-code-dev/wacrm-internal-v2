@@ -23,18 +23,21 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
   sendTextMessage,
-  sendTemplateMessage,
   sendMediaMessage,
   sendInteractiveButtons,
   sendInteractiveList,
   type MediaKind,
 } from '@/lib/whatsapp/meta-api';
 import {
+  deliverWhatsAppTemplateOrFallback,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode';
+import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
   type InteractiveMessagePayload,
 } from '@/lib/whatsapp/interactive';
-import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
+import { encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   phoneVariants,
@@ -42,7 +45,6 @@ import {
 } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import type { MessageTemplate } from '@/types';
 import {
   resolveTemplateRow,
@@ -99,6 +101,8 @@ export interface SendMessageResult {
   messageId: string;
   /** Meta's `wamid` for the delivered message. */
   whatsappMessageId: string;
+  /** Whether the message hit Meta's live API or stayed in the local sandbox. */
+  deliveryMode?: 'live' | 'simulated';
 }
 
 /**
@@ -221,7 +225,13 @@ export function isSimulatedChannelThread(
     if (typeof raw !== 'string') return false;
     const val = raw.trim();
     if (!val) return false;
-    return /^@?(whatsapp|instagram|facebook)-sim-/i.test(val) || /^sim_/i.test(val);
+    return (
+      /^@?(whatsapp|instagram|facebook)-sim-/i.test(val) ||
+      /^sim_/i.test(val) ||
+      /^ig_sender_/i.test(val) ||
+      /^ig_elena_/i.test(val) ||
+      /^fb_psid_/i.test(val)
+    );
   });
   if (hasSimPrefix) return true;
 
@@ -395,149 +405,15 @@ export async function sendMessageToConversation(
         updated_at: nowIso,
       })
       .eq('id', conversationId);
-    return { messageId: messageRecord.id, whatsappMessageId: widgetMsgId };
+    return { messageId: messageRecord.id, whatsappMessageId: widgetMsgId, deliveryMode: 'simulated' };
   }
 
   if (channel !== 'whatsapp') {
-    const allowedByChannel: Record<string, ReadonlyArray<string>> = {
-      instagram: ['text', 'image', 'video'],
-      facebook: ['text', 'image', 'video', 'document', 'audio'],
-    };
-    const allowed = allowedByChannel[channel] ?? ['text', 'image'];
-    if (!allowed.includes(messageType)) {
-      throw new SendMessageError(
-        'unsupported_channel_message',
-        `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} supports ${allowed.join(', ')} replies.`,
-        400,
-      );
-    }
-    // For Instagram and Facebook, an external ID cannot be a phone number.
-    // Prefer channel-scoped IDs if available.
-    let recipientId =
-      channel === 'instagram'
-        ? (contact?.ig_user_id || convRecord.channel_external_id)
-        : channel === 'facebook'
-          ? (contact?.fb_user_id || convRecord.channel_external_id)
-          : (convRecord.channel_external_id || contact?.phone_normalized || contact?.phone);
-
-    if ((channel === 'instagram' || channel === 'facebook') && recipientId) {
-      const isPhoneLike = /^\+?\d{10,15}$/.test(String(recipientId).trim());
-      if (isPhoneLike) {
-        const preferred = channel === 'instagram' ? contact?.ig_user_id : contact?.fb_user_id;
-        if (preferred && !/^\+?\d{10,15}$/.test(String(preferred).trim())) {
-          recipientId = preferred;
-        }
-      }
-    }
-
-    if (!recipientId) {
-      throw new SendMessageError('bad_request', `Missing ${channel} recipient id`, 400);
-    }
-
-    const cleanTarget = String(recipientId).trim();
-    const isSimulatedThread = isSimulatedChannelThread(convRecord, cleanTarget, contact);
-    let metaResult: { externalMessageId: string; raw: unknown };
-    if (isSimulatedThread) {
-      metaResult = {
-        externalMessageId: `sim.${channel}.agent.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`,
-        raw: { simulated: true, channel, recipientId: cleanTarget },
-      };
-    } else if (!/^\d+$/.test(cleanTarget)) {
-      throw new SendMessageError(
-        'invalid_recipient',
-        `Cannot send via Meta API: "${recipientId}" is not a numeric ${channel === 'instagram' ? 'Instagram' : 'Facebook'} user ID. Reply to a live inbound DM thread after a customer messages your connected account.`,
-        400,
-      );
-    } else {
-      const { sendMetaChannelMessage } = await import('@/lib/channels/meta-send');
-        try {
-          metaResult = await sendMetaChannelMessage({
-            accountId,
-            channel: channel as 'instagram' | 'facebook',
-            recipientId: cleanTarget,
-            type: messageType as 'text' | 'image' | 'video' | 'document' | 'audio',
-            text: contentText,
-            mediaUrl: mediaUrl,
-          });
-        } catch (err) {
-          const errMsg = err instanceof Error ? err.message : `Failed to send ${channel} reply`;
-          // If Meta returns error #100 ("Param recipient[id] must be a valid ID string"):
-          if (
-            errMsg.includes('Param recipient[id]') ||
-            errMsg.includes('valid ID string') ||
-            errMsg.includes('#100')
-          ) {
-            // Check if thread or contact is a simulated/demo prospect:
-            const isTestLike =
-              isSimulatedChannelThread(convRecord, cleanTarget, contact) ||
-              String(contact?.name ?? '').toLowerCase().includes('sim') ||
-              String(contact?.phone ?? '').includes('555') ||
-              String(convRecord.channel_external_id ?? '').includes('555') ||
-              cleanTarget.startsWith('1555');
-
-            if (isTestLike) {
-              metaResult = {
-                externalMessageId: `sim.${channel}.fallback.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`,
-                raw: { simulated: true, channel, recipientId: cleanTarget, note: 'Saved locally as simulated reply' },
-              };
-              await db
-                .from('conversations')
-                .update({
-                  channel_metadata: { ...(convRecord.channel_metadata || {}), simulated: true },
-                })
-                .eq('id', conversationId);
-            } else {
-              throw new SendMessageError(
-                'meta_error',
-                `Cannot send ${channel === 'instagram' ? 'Instagram DM' : 'Facebook message'}: Recipient ID "${cleanTarget}" is not recognized as a valid Meta user. In Meta's API, you can only reply to an Instagram user after they send an inbound message to your connected account (@zencyrustech) first.`,
-                400,
-              );
-            }
-          } else {
-            throw new SendMessageError('meta_error', errMsg, 502);
-          }
-        }
-      }
-
-    const nowIso = new Date().toISOString();
-    const persistedText = contentText ?? (mediaUrl ? `[${messageType}]` : null);
-    const { data: messageRecord, error: msgError } = await db
-      .from('messages')
-      .insert({
-        account_id: accountId,
-        conversation_id: conversationId,
-        contact_id: contact?.id ?? null,
-        channel,
-        sender_type: 'agent',
-        sender_id: senderId ?? null,
-        content_type: messageType,
-        content_text: persistedText,
-        media_url: mediaUrl ?? null,
-        message_id: metaResult.externalMessageId || null,
-        status: 'sent',
-        is_internal: false,
-        reply_to_message_id: replyToMessageId || null,
-      })
-      .select()
-      .single();
-    if (msgError || !messageRecord) {
-      throw new SendMessageError(
-        'db_error',
-        `Message sent to ${channel} but failed to save: ${msgError?.message ?? 'unknown'}`,
-        500,
-      );
-    }
-    await db
-      .from('conversations')
-      .update({
-        last_message_text: persistedText ?? `[${messageType}]`,
-        last_message_at: nowIso,
-        last_reply_at: nowIso,
-        unread_count: 0,
-        updated_at: nowIso,
-      })
-      .eq('id', conversationId);
-    return { messageId: messageRecord.id, whatsappMessageId: metaResult.externalMessageId };
+    throw new SendMessageError(
+      'channel_disabled',
+      `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} is disabled. Use WhatsApp to send messages.`,
+      403,
+    );
   }
 
   // A contact is addressable by phone number OR by business-scoped user
@@ -577,12 +453,18 @@ export async function sendMessageToConversation(
     );
   }
 
-  const isLocalSimulated =
-    isSimWa ||
-    isDummySupabaseEnv() ||
-    config?.access_token === 'dummy-encrypted-token';
-
-  const accessToken = isLocalSimulated || !config ? '' : decrypt(config.access_token);
+  const resolvedCreds = resolveWhatsAppCredentials(config, {
+    isSimulatedThread: isSimWa,
+  });
+  if (resolvedCreds.corrupted) {
+    throw new SendMessageError(
+      'token_corrupted',
+      'Saved WhatsApp access token could not be decrypted. Re-save your WhatsApp credentials in Settings.',
+      400,
+    );
+  }
+  const isLocalSimulated = resolvedCreds.simulated;
+  const accessToken = resolvedCreds.accessToken;
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
   if (!isLocalSimulated && config && isLegacyFormat(config.access_token)) {
@@ -654,15 +536,16 @@ export async function sendMessageToConversation(
 
   const attempt = async (phone: string): Promise<string> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
+      const result = await deliverWhatsAppTemplateOrFallback({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         templateName: templateName!,
         language: sendLanguage,
-        template: templateRow ?? undefined,
+        template: templateRow,
         messageParams: templateMessageParams ?? undefined,
         params: templateParams || [],
+        fallbackContentText: contentText,
         contextMessageId,
       });
       return result.messageId;
@@ -868,5 +751,9 @@ export async function sendMessageToConversation(
     }
   }
 
-  return { messageId: messageRecord.id, whatsappMessageId: waMessageId };
+  return {
+    messageId: messageRecord.id,
+    whatsappMessageId: waMessageId,
+    deliveryMode: isLocalSimulated ? 'simulated' : 'live',
+  };
 }

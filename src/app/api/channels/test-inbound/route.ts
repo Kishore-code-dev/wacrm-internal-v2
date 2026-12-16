@@ -5,6 +5,8 @@ import { analyzeConversationAndStoreLeadSignal } from '@/lib/leads/store';
 import { captureLeadFromSocialComment } from '@/lib/leads/comment-lead';
 import { isSupportedChannel } from '@/lib/channels/registry';
 import { channelDisplayLabel } from '@/lib/notifications/browser-notify';
+import { runAutomationsForTrigger } from '@/lib/automations/engine';
+import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
 
 export async function POST(request: Request) {
   try {
@@ -18,8 +20,20 @@ export async function POST(request: Request) {
         ? body.conversation_id.trim()
         : null;
 
-    const rawChannel = typeof body?.channel === 'string' ? body.channel : 'instagram';
-    let channel = isSupportedChannel(rawChannel) ? rawChannel : 'instagram';
+    const rawChannel = typeof body?.channel === 'string' ? body.channel : 'whatsapp';
+    let channel = isSupportedChannel(rawChannel) ? rawChannel : 'whatsapp';
+    if (!existingConversationId && (channel === 'instagram' || channel === 'facebook')) {
+      return NextResponse.json(
+        { error: 'Instagram DM and Facebook Messenger are disabled. Only WhatsApp simulation is active.' },
+        { status: 403 },
+      );
+    }
+    if (kind === 'comment' || kind === 'leadgen') {
+      return NextResponse.json(
+        { error: 'Instagram and Facebook simulations are disabled. Only WhatsApp is active.' },
+        { status: 403 },
+      );
+    }
     const rawText =
       typeof body?.message === 'string' && body.message.trim()
         ? body.message.trim()
@@ -196,6 +210,12 @@ export async function POST(request: Request) {
         typeof existingConv.channel === 'string' && isSupportedChannel(existingConv.channel)
           ? existingConv.channel
           : channel;
+      if (channel === 'instagram' || channel === 'facebook') {
+        return NextResponse.json(
+          { error: 'Instagram DM and Facebook Messenger are disabled. Only WhatsApp is active.' },
+          { status: 403 },
+        );
+      }
       const contactObj = existingConv.contact as { id?: string; name?: string | null } | null;
       contactName = contactObj?.name ?? null;
 
@@ -320,6 +340,47 @@ export async function POST(request: Request) {
       createdBy: ctx.userId,
     });
 
+    const autoReplyStartIso = nowIso;
+    const triggers: Array<
+      'first_inbound_message' | 'new_message_received' | 'keyword_match'
+    > = ['new_message_received', 'keyword_match'];
+    if (!existingConversationId) {
+      triggers.unshift('first_inbound_message');
+    }
+    for (const triggerType of triggers) {
+      await runAutomationsForTrigger({
+        accountId: ctx.account.id,
+        triggerType,
+        contactId,
+        context: {
+          message_text: text,
+          conversation_id: conversationId,
+          vars: { channel },
+        },
+      }).catch((err) => console.error(`[test-inbound] automation failed:`, err));
+    }
+
+    await dispatchInboundToAiReply({
+      accountId: ctx.account.id,
+      conversationId,
+      contactId,
+      configOwnerUserId: ctx.userId,
+      inboundMessageId: inboundMsg?.message_id ? String(inboundMsg.message_id) : undefined,
+    }).catch((err) => console.error(`[test-inbound] auto-reply failed:`, err));
+
+    const { data: autoReplyRows } = await db
+      .from('messages')
+      .select('*')
+      .eq('conversation_id', conversationId)
+      .in('sender_type', ['bot', 'agent'])
+      .gte('created_at', autoReplyStartIso)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    const autoReply = Array.isArray(autoReplyRows) && autoReplyRows.length > 0
+      ? autoReplyRows[0]
+      : null;
+
     return NextResponse.json({
       ok: true,
       kind: 'message',
@@ -327,6 +388,7 @@ export async function POST(request: Request) {
       contactId,
       conversationId,
       message: inboundMsg,
+      autoReply,
       lead: analysis,
     });
   } catch (err) {

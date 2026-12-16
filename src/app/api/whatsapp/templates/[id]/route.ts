@@ -5,7 +5,10 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  isLocalTemplateRow,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode'
 import {
   deleteMessageTemplate,
   editMessageTemplate,
@@ -61,7 +64,6 @@ function isValidTemplateId(id: string): boolean {
 
 function isDryRun(): boolean {
   return (
-    isDummySupabaseEnv() ||
     process.env.WHATSAPP_TEMPLATES_DRY_RUN === 'true' ||
     process.env.WHATSAPP_TEMPLATES_DRY_RUN === '1'
   )
@@ -143,63 +145,80 @@ export async function PATCH(
       )
     }
 
+    const isLocalTemplate = isLocalTemplateRow({
+      meta_template_id: existing.meta_template_id,
+    } as never)
+
     const categoryChanged = payload.category !== existing.category
-    if (categoryChanged && !canEditTemplateCategory(existing.status)) {
+    if (categoryChanged && !isLocalTemplate && !canEditTemplateCategory(existing.status)) {
       return NextResponse.json(
         { error: t('templates.categoryLockedApproved') },
         { status: 400 },
       )
     }
 
-    if (!isDryRun()) {
+    let nextStatus = isLocalTemplate ? 'APPROVED' : 'PENDING'
+
+    if (!isDryRun() && !isLocalTemplate) {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)
         .single()
-      if (configError || !config) {
-        return NextResponse.json(
-          { error: t('common.whatsappNotConfiguredDot') },
-          { status: 400 },
-        )
-      }
-      const accessToken = decrypt(config.access_token)
+      const creds = resolveWhatsAppCredentials(config)
 
-      // Media headers (image/video/document) need a fresh Resumable-Upload
-      // handle on every edit (Meta replaces components wholesale). Derive
-      // from header_media_url.
-      try {
-        await ensureMediaHeaderHandle(payload, accessToken)
-      } catch (e) {
-        return NextResponse.json(
-          { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },
-          { status: 400 },
-        )
-      }
+      if (!configError && config && creds.simulated) {
+        nextStatus = 'APPROVED'
+      } else {
+        if (configError || !config) {
+          return NextResponse.json(
+            { error: t('common.whatsappNotConfiguredDot') },
+            { status: 400 },
+          )
+        }
+        if (creds.corrupted) {
+          return NextResponse.json(
+            { error: t('whatsappConfig.tokenUndecryptable') },
+            { status: 400 },
+          )
+        }
+        const accessToken = creds.accessToken
 
-      const metaPayload = buildMetaTemplatePayload(payload)
-      try {
-        await editMessageTemplate({
-          metaTemplateId: existing.meta_template_id,
-          accessToken,
-          components: metaPayload.components,
-          category: categoryChanged ? metaPayload.category : undefined,
-        })
-      } catch (e) {
-        const message = e instanceof Error ? e.message : t('templates.metaEditFailed')
-        await supabase
-          .from('message_templates')
-          .update({
-            submission_error: message,
-            last_submitted_at: new Date().toISOString(),
+        // Media headers (image/video/document) need a fresh Resumable-Upload
+        // handle on every edit (Meta replaces components wholesale). Derive
+        // from header_media_url.
+        try {
+          await ensureMediaHeaderHandle(payload, accessToken)
+        } catch (e) {
+          return NextResponse.json(
+            { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },
+            { status: 400 },
+          )
+        }
+
+        const metaPayload = buildMetaTemplatePayload(payload)
+        try {
+          await editMessageTemplate({
+            metaTemplateId: existing.meta_template_id,
+            accessToken,
+            components: metaPayload.components,
+            category: categoryChanged ? metaPayload.category : undefined,
           })
-          .eq('id', id)
-          .eq('account_id', accountId)
-        return NextResponse.json({ error: message }, { status: 502 })
+        } catch (e) {
+          const message = e instanceof Error ? e.message : t('templates.metaEditFailed')
+          await supabase
+            .from('message_templates')
+            .update({
+              submission_error: message,
+              last_submitted_at: new Date().toISOString(),
+            })
+            .eq('id', id)
+            .eq('account_id', accountId)
+          return NextResponse.json({ error: message }, { status: 502 })
+        }
       }
     }
 
-    // Meta accepted the edit — status flips back to PENDING for review.
     const { data: row, error: updErr } = await supabase
       .from('message_templates')
       .update({
@@ -212,7 +231,7 @@ export async function PATCH(
         footer_text: payload.footer_text ?? null,
         buttons: payload.buttons ?? null,
         sample_values: payload.sample_values ?? null,
-        status: 'PENDING',
+        status: nextStatus,
         submission_error: null,
         rejection_reason: null,
         last_submitted_at: new Date().toISOString(),
@@ -280,29 +299,43 @@ export async function DELETE(
       return NextResponse.json({ error: t('templates.notFound') }, { status: 404 })
     }
 
-    if (existing.meta_template_id && !isDryRun()) {
+    const isLocalDelete = isLocalTemplateRow({
+      meta_template_id: existing.meta_template_id,
+    } as never)
+
+    if (existing.meta_template_id && !isDryRun() && !isLocalDelete) {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)
         .single()
-      if (configError || !config || !config.waba_id) {
-        return NextResponse.json(
-          { error: t('templates.notConfiguredDelete') },
-          { status: 400 },
-        )
-      }
-      const accessToken = decrypt(config.access_token)
-      try {
-        await deleteMessageTemplate({
-          wabaId: config.waba_id,
-          accessToken,
-          name: existing.name,
-          metaTemplateId: existing.meta_template_id,
-        })
-      } catch (e) {
-        const message = e instanceof Error ? e.message : t('templates.metaDeleteFailed')
-        return NextResponse.json({ error: message }, { status: 502 })
+      const creds = resolveWhatsAppCredentials(config)
+
+      if (!creds.simulated) {
+        if (configError || !config || !config.waba_id) {
+          return NextResponse.json(
+            { error: t('templates.notConfiguredDelete') },
+            { status: 400 },
+          )
+        }
+        if (creds.corrupted) {
+          return NextResponse.json(
+            { error: t('whatsappConfig.tokenUndecryptable') },
+            { status: 400 },
+          )
+        }
+        const accessToken = creds.accessToken
+        try {
+          await deleteMessageTemplate({
+            wabaId: config.waba_id,
+            accessToken,
+            name: existing.name,
+            metaTemplateId: existing.meta_template_id,
+          })
+        } catch (e) {
+          const message = e instanceof Error ? e.message : t('templates.metaDeleteFailed')
+          return NextResponse.json({ error: message }, { status: 502 })
+        }
       }
     }
 

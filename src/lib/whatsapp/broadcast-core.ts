@@ -18,9 +18,11 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
-import { decrypt } from '@/lib/whatsapp/encryption';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
+import {
+  deliverWhatsAppTemplateOrFallback,
+  isDummyTokenValue,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode';
 import {
   parseInternationalPhone,
   phoneVariants,
@@ -127,9 +129,8 @@ export async function createBroadcast(
       400
     );
   }
-  const isLocalDummy =
-    isDummySupabaseEnv() || config.access_token === 'dummy-encrypted-token';
-  const accessToken = isLocalDummy ? 'dummy-token' : decrypt(config.access_token);
+  const creds = resolveWhatsAppCredentials(config);
+  const accessToken = creds.simulated || creds.corrupted ? 'dummy-token' : creds.accessToken;
 
   // Template row (once) for header/button components; guard a
   // malformed local row rather than N identical opaque failures.
@@ -285,18 +286,18 @@ export async function deliverBroadcast(
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
 
-    if (isDummySupabaseEnv() || plan.accessToken === 'dummy-token') {
+    if (isDummyTokenValue(plan.accessToken)) {
       sentMessageId = `wamid.local.bcast.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
     } else {
       for (const variant of variants) {
         try {
-          const result = await sendTemplateMessage({
+          const result = await deliverWhatsAppTemplateOrFallback({
             phoneNumberId: plan.phoneNumberId,
             accessToken: plan.accessToken,
             to: variant,
             templateName: plan.templateName,
             language: plan.templateLanguage,
-            template: plan.templateRow ?? undefined,
+            template: plan.templateRow,
             params: recipient.params,
           });
           sentMessageId = result.messageId;

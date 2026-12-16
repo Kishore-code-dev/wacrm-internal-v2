@@ -10,14 +10,12 @@ import {
   CheckCircle2,
   Copy,
   Edit2,
-  Info,
   Loader2,
   MessageCircle,
   MessagesSquare,
   Plug,
   Send,
   ShieldCheck,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -101,11 +99,19 @@ const CHANNEL_META: Record<
     subtitle: "Facebook Page inbox threads, post comments & Lead Ad forms",
     webhookPath: "/api/channels/facebook/webhook",
     externalLabel: "Facebook Page ID",
-    externalPlaceholder: "e.g. 1512381731956291 (ZenCyrus Tech)",
+    externalPlaceholder: "e.g. 1512381731956291",
     icon: MessagesSquare,
     accentClass: "text-blue-500",
   },
 };
+
+interface ConnectionReadinessItem {
+  connectionId: string;
+  hasAccessToken: boolean;
+  hasVerifyToken: boolean;
+  hasAppSecret: boolean;
+  isDemoPlaceholder: boolean;
+}
 
 export interface ChannelsClientProps {
   initialConnections?: ChannelConnection[];
@@ -120,7 +126,6 @@ export function ChannelsClient({
   const [loading, setLoading] = useState(!initialLoaded);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [discovering, setDiscovering] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState<string | null>(null);
@@ -139,14 +144,15 @@ export function ChannelsClient({
     app_secret: "",
   });
 
-  const [simChannel, setSimChannel] = useState<ChannelType>("instagram");
+  const [simChannel, setSimChannel] = useState<ChannelType>("whatsapp");
   const [simKind, setSimKind] = useState<"message" | "comment" | "leadgen">("message");
-  const [simSender, setSimSender] = useState("Sofia Chen");
+  const [simSender, setSimSender] = useState("Abinaya");
   const [simMessage, setSimMessage] = useState(
-    "Hi! Saw your Instagram reel — can we get pricing and a quick demo?",
+    "Hi! I am interested in learning more about your WhatsApp CRM plans.",
   );
   const [simulating, setSimulating] = useState(false);
   const [lastSimConvId, setLastSimConvId] = useState<string | null>(null);
+  const [readinessMap, setReadinessMap] = useState<Record<string, ConnectionReadinessItem>>({});
 
   const loadConnections = useCallback(async () => {
     setError(null);
@@ -154,11 +160,18 @@ export function ChannelsClient({
       const res = await fetch("/api/channels/connections", { cache: "no-store" });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json.error || "Failed to load Meta channel connections");
+        throw new Error(json.error || "Failed to load channel connections");
       }
       setRows((json.data as ChannelConnection[]) ?? []);
+      if (Array.isArray(json.readiness)) {
+        const nextMap: Record<string, ConnectionReadinessItem> = {};
+        for (const item of json.readiness as ConnectionReadinessItem[]) {
+          nextMap[item.connectionId] = item;
+        }
+        setReadinessMap(nextMap);
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to load Meta channel connections";
+      const msg = err instanceof Error ? err.message : "Failed to load channel connections";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -167,7 +180,9 @@ export function ChannelsClient({
   }, []);
 
   useEffect(() => {
-    if (initialLoaded) return;
+    if (initialLoaded) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       void loadConnections();
     }, 0);
@@ -216,39 +231,6 @@ export function ChannelsClient({
       toast.error("Network error saving connection");
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleAutoDiscover() {
-    setDiscovering(true);
-    try {
-      const res = await fetch("/api/channels/connections/discover", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          access_token: form.access_token.trim() || undefined,
-          verify_token: form.verify_token.trim() || undefined,
-          app_secret: form.app_secret.trim() || undefined,
-          page_id: /^\d+$/.test(form.external_id.trim()) ? form.external_id.trim() : undefined,
-          auto_connect: true,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(json.error || "Meta auto-discovery failed");
-        return;
-      }
-      const count = Array.isArray(json.connected) ? json.connected.length : 0;
-      if (count > 0) {
-        toast.success(`Discovered and connected ${count} Meta asset(s) successfully!`);
-      } else {
-        toast.info("No new Meta assets found with the provided credentials.");
-      }
-      await loadConnections();
-    } catch {
-      toast.error("Network error running Meta auto-discovery");
-    } finally {
-      setDiscovering(false);
     }
   }
 
@@ -391,23 +373,11 @@ export function ChannelsClient({
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
         <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          Meta Omnichannel Hub (WhatsApp · Instagram · Facebook)
+          WhatsApp Cloud API &amp; Channel Hub
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Connect all three Meta messaging channels into one shared CRM inbox with encrypted credentials, webhook routing, and automatic lead scoring.
+          WhatsApp Business Cloud API is active across Inbox, Broadcasts, AI Auto-Reply, and Automations. Instagram and Facebook channels are disabled in this workspace.
         </p>
-      </div>
-
-      {/* Meta Portfolio Info Card */}
-      <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4 text-xs text-foreground">
-        <Info className="size-4 shrink-0 text-primary mt-0.5" />
-        <div className="space-y-1">
-          <p className="font-semibold text-foreground">Meta Business Manager ID Reference</p>
-          <p className="text-muted-foreground">
-            In your Meta Business Portfolio (<strong>ZenCyrus Tech</strong>), <strong>1512381731956291</strong> is the Primary <strong>Facebook Page ID</strong>.
-            Your Instagram business account (<strong>ZenCyrus Technologies</strong>) is linked to this Page. You can enter or edit the Facebook Page ID below, or use <strong>Auto-Connect IG &amp; FB</strong> to discover both accounts automatically.
-          </p>
-        </div>
       </div>
 
       {error && (
@@ -425,44 +395,63 @@ export function ChannelsClient({
         {(["whatsapp", "instagram", "facebook"] as ChannelType[]).map((channelKey) => {
           const meta = CHANNEL_META[channelKey];
           const Icon = meta.icon;
+          const isChannelDisabled = channelKey === "instagram" || channelKey === "facebook";
           const channelRows = rows.filter((r) => r.channel === channelKey);
-          const connectedRow = channelRows.find((r) => r.status === "connected");
+          const connectedRow = !isChannelDisabled
+            ? channelRows.find((r) => r.status === "connected")
+            : undefined;
           return (
-            <Card key={channelKey}>
+            <Card key={channelKey} className={cn(isChannelDisabled && "opacity-60")}>
               <CardHeader className="pb-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Icon className={cn("size-4", meta.accentClass)} />
+                    <Icon
+                      className={cn(
+                        "size-4",
+                        isChannelDisabled ? "text-muted-foreground" : meta.accentClass,
+                      )}
+                    />
                     <CardTitle className="text-sm font-semibold">{meta.label}</CardTitle>
                   </div>
                   <span
                     className={cn(
                       "rounded-md border px-2 py-0.5 text-[11px] font-medium",
-                      connectedRow
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                        : "border-border bg-muted/40 text-muted-foreground",
+                      isChannelDisabled
+                        ? "border-zinc-500/30 bg-zinc-500/10 text-zinc-400 in-data-[mode=light]:text-zinc-600"
+                        : connectedRow
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+                          : "border-border bg-muted/40 text-muted-foreground",
                     )}
                   >
-                    {connectedRow ? "Connected" : "Needs setup"}
+                    {isChannelDisabled ? "Disabled" : connectedRow ? "Connected" : "Needs setup"}
                   </span>
                 </div>
-                <CardDescription className="text-xs">{meta.subtitle}</CardDescription>
+                <CardDescription className="text-xs">
+                  {isChannelDisabled
+                    ? "Disabled in this workspace — only WhatsApp is active."
+                    : meta.subtitle}
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2.5 text-xs">
                 <div className="rounded-md border border-border bg-muted/30 px-2.5 py-2">
-                  <p className="text-[11px] text-muted-foreground">Active account</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {isChannelDisabled ? "Channel status" : "Active account"}
+                  </p>
                   <p className="truncate font-medium text-foreground">
-                    {connectedRow?.display_name || connectedRow?.external_id || "Not connected"}
+                    {isChannelDisabled
+                      ? "Disabled (WhatsApp active)"
+                      : connectedRow?.display_name || connectedRow?.external_id || "Not connected"}
                   </p>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {meta.webhookPath}
+                    {isChannelDisabled ? "Webhook disabled" : meta.webhookPath}
                   </span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
+                    disabled={isChannelDisabled}
                     className="h-7 shrink-0 px-2 text-xs"
                     onClick={() => void handleCopyWebhook(channelKey)}
                   >
@@ -481,45 +470,30 @@ export function ChannelsClient({
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Connect / Update Meta Channel Form */}
+        {/* Connect / Update WhatsApp Channel Form */}
         <Card className="lg:col-span-7">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Plug className="size-4 text-primary" />
                 <CardTitle className="text-base font-semibold">
-                  Add or Update Meta Channel Connection
+                  Connect or Update WhatsApp Cloud API
                 </CardTitle>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={discovering}
-                onClick={() => void handleAutoDiscover()}
-                className="h-8 text-xs text-primary border-primary/40 hover:bg-primary/10"
-              >
-                {discovering ? (
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="mr-1.5 size-3.5" />
-                )}
-                Auto-Connect IG &amp; FB
-              </Button>
             </div>
             <CardDescription>
-              Enter credentials manually or click Auto-Connect to resolve Facebook Pages &amp; Instagram Business Accounts automatically.
+              Save your live Phone Number ID and Permanent Access Token here or in Settings (automatically kept in sync). Instagram and Facebook connections are disabled.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSave} className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="channel-select">Meta app channel</Label>
+                  <Label htmlFor="channel-select">Channel</Label>
                   <Select
                     value={form.channel}
                     onValueChange={(val) => {
-                      if (!val) return;
+                      if (!val || val === "instagram" || val === "facebook") return;
                       setForm((prev) => ({ ...prev, channel: val as ChannelType }));
                     }}
                   >
@@ -528,8 +502,12 @@ export function ChannelsClient({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="whatsapp">WhatsApp Cloud API</SelectItem>
-                      <SelectItem value="instagram">Instagram Business DM</SelectItem>
-                      <SelectItem value="facebook">Facebook Messenger Page</SelectItem>
+                      <SelectItem value="instagram" disabled>
+                        Instagram Business DM (Disabled)
+                      </SelectItem>
+                      <SelectItem value="facebook" disabled>
+                        Facebook Messenger Page (Disabled)
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -571,7 +549,7 @@ export function ChannelsClient({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, display_name: e.target.value }))
                     }
-                    placeholder="e.g. ZenCyrus Tech"
+                    placeholder="e.g. @yourbrand"
                   />
                 </div>
 
@@ -598,7 +576,7 @@ export function ChannelsClient({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, access_token: e.target.value }))
                     }
-                    placeholder="EAAG..."
+                    placeholder="EAAG... or IGAA..."
                   />
                 </div>
 
@@ -616,7 +594,7 @@ export function ChannelsClient({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="channel-app-secret">Meta App Secret (optional HMAC verification)</Label>
+                <Label htmlFor="channel-app-secret">Meta App Secret (required for live incoming webhooks)</Label>
                 <Input
                   id="channel-app-secret"
                   type="password"
@@ -624,7 +602,7 @@ export function ChannelsClient({
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, app_secret: e.target.value }))
                   }
-                  placeholder="Optional X-Hub-Signature-256 secret"
+                  placeholder="Required for X-Hub-Signature-256 verification"
                 />
               </div>
 
@@ -638,14 +616,14 @@ export function ChannelsClient({
           </CardContent>
         </Card>
 
-        {/* Inbound Omnichannel Simulator */}
+        {/* Inbound WhatsApp Simulator */}
         <Card className="lg:col-span-5">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold">
-              Sandbox Inbound Event Simulator
+              WhatsApp Inbound Event Simulator
             </CardTitle>
             <CardDescription>
-              Simulate DMs, Instagram/Facebook post comments, or Lead Ads to test real-time alerts &amp; lead capture.
+              Simulate incoming WhatsApp messages to test real-time Inbox routing &amp; AI lead scoring. IG &amp; FB simulation is disabled.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -656,22 +634,20 @@ export function ChannelsClient({
                   <Select
                     value={simKind}
                     onValueChange={(val) => {
-                      if (val) setSimKind(val as "message" | "comment" | "leadgen");
+                      if (val === "message") setSimKind(val);
                     }}
                   >
                     <SelectTrigger id="sim-kind">
-                      <SelectValue>
-                        {simKind === "message"
-                          ? "Direct Message"
-                          : simKind === "comment"
-                            ? "Post Comment"
-                            : "Lead Ad Form"}
-                      </SelectValue>
+                      <SelectValue>Direct Message</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="message">Direct Message</SelectItem>
-                      <SelectItem value="comment">Post Comment</SelectItem>
-                      <SelectItem value="leadgen">Lead Ad Form</SelectItem>
+                      <SelectItem value="message">WhatsApp Message</SelectItem>
+                      <SelectItem value="comment" disabled>
+                        Post Comment (Disabled)
+                      </SelectItem>
+                      <SelectItem value="leadgen" disabled>
+                        Lead Ad Form (Disabled)
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -681,22 +657,20 @@ export function ChannelsClient({
                   <Select
                     value={simChannel}
                     onValueChange={(val) => {
-                      if (val) setSimChannel(val as ChannelType);
+                      if (val === "whatsapp") setSimChannel(val);
                     }}
                   >
                     <SelectTrigger id="sim-channel">
-                      <SelectValue>
-                        {simChannel === "whatsapp"
-                          ? "WhatsApp"
-                          : simChannel === "instagram"
-                            ? "Instagram"
-                            : "Facebook"}
-                      </SelectValue>
+                      <SelectValue>WhatsApp</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="instagram">Instagram</SelectItem>
-                      <SelectItem value="facebook">Facebook</SelectItem>
                       <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                      <SelectItem value="instagram" disabled>
+                        Instagram (Disabled)
+                      </SelectItem>
+                      <SelectItem value="facebook" disabled>
+                        Facebook (Disabled)
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -776,16 +750,25 @@ export function ChannelsClient({
                 const Icon = meta.icon;
                 const isConfirming = confirmDeleteId === row.id;
                 const isEditing = editingConn?.id === row.id;
+                const isRowDisabled = row.channel === "instagram" || row.channel === "facebook";
 
                 return (
                   <div
                     key={row.id}
-                    className="rounded-xl border border-border bg-card p-4 transition-colors"
+                    className={cn(
+                      "rounded-xl border border-border bg-card p-4 transition-colors",
+                      isRowDisabled && "opacity-65",
+                    )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">
                         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
-                          <Icon className={cn("size-4", meta.accentClass)} />
+                          <Icon
+                            className={cn(
+                              "size-4",
+                              isRowDisabled ? "text-muted-foreground" : meta.accentClass,
+                            )}
+                          />
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -795,22 +778,40 @@ export function ChannelsClient({
                             <span
                               className={cn(
                                 "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase",
-                                row.status === "connected"
-                                  ? "bg-emerald-500/10 text-emerald-500"
-                                  : row.status === "error"
-                                    ? "bg-destructive/10 text-destructive"
-                                    : "bg-muted text-muted-foreground",
+                                isRowDisabled
+                                  ? "bg-zinc-500/15 text-zinc-400 in-data-[mode=light]:text-zinc-600"
+                                  : row.status === "connected"
+                                    ? "bg-emerald-500/10 text-emerald-500"
+                                    : row.status === "error"
+                                      ? "bg-destructive/10 text-destructive"
+                                      : "bg-muted text-muted-foreground",
                               )}
                             >
-                              {row.status}
+                              {isRowDisabled ? "disabled" : row.status}
                             </span>
                           </div>
                           <p className="truncate text-xs text-muted-foreground">
                             {meta.label} · External ID:{" "}
                             <span className="font-mono font-medium text-foreground">{row.external_id || "-"}</span>
+                            {!isRowDisabled && readinessMap[row.id] && (
+                              <>
+                                {" · "}
+                                <span
+                                  className={
+                                    readinessMap[row.id].hasAccessToken
+                                      ? "text-emerald-500 font-medium"
+                                      : "text-amber-500 font-medium"
+                                  }
+                                >
+                                  {readinessMap[row.id].hasAccessToken
+                                    ? "Live Token"
+                                    : "Demo Placeholder (no live token)"}
+                                </span>
+                              </>
+                            )}
                           </p>
                           {row.last_error && (
-                            <p className="mt-1 text-xs text-destructive">{row.last_error}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{row.last_error}</p>
                           )}
                         </div>
                       </div>
@@ -820,6 +821,7 @@ export function ChannelsClient({
                           type="button"
                           variant="outline"
                           size="sm"
+                          disabled={isRowDisabled}
                           className="h-8 text-xs"
                           onClick={() => handleStartEdit(row)}
                         >
@@ -832,12 +834,12 @@ export function ChannelsClient({
                           variant="outline"
                           size="sm"
                           className="h-8 text-xs"
-                          disabled={verifyingId === row.id}
+                          disabled={isRowDisabled || verifyingId === row.id}
                           onClick={() => void handleVerify(row)}
                         >
                           {verifyingId === row.id ? (
                             <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                          ) : row.status === "connected" ? (
+                          ) : row.status === "connected" && !isRowDisabled ? (
                             <CheckCircle2 className="mr-1.5 size-3.5 text-emerald-500" />
                           ) : (
                             <ShieldCheck className="mr-1.5 size-3.5" />

@@ -312,10 +312,10 @@ export function Sidebar({ open = false, desktopOpen = true, onClose }: SidebarPr
             <div className="flex items-center justify-between gap-2 px-0.5">
               <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white in-data-[mode=light]:text-foreground">
                 <Plug className="h-3.5 w-3.5 shrink-0 text-emerald-300 in-data-[mode=light]:text-emerald-700" />
-                Channels Live
+                WhatsApp Live
               </span>
               <span className="text-[10.5px] font-semibold text-emerald-200 in-data-[mode=light]:text-emerald-800">
-                WA · IG · FB
+                IG &amp; FB Off
               </span>
             </div>
             <Link

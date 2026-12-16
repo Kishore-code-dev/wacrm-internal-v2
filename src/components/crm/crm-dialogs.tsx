@@ -217,20 +217,26 @@ function AddContactForm({
             Primary Channel
           </span>
           <div className="grid grid-cols-3 gap-2">
-            {(["whatsapp", "instagram", "facebook"] as const).map((ch) => (
-              <button
-                key={ch}
-                type="button"
-                onClick={() => setChannel(ch)}
-                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
-                  channel === ch
-                    ? "border-primary bg-primary/15 text-foreground"
-                    : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {CHANNEL_LABELS[ch]}
-              </button>
-            ))}
+            {(["whatsapp", "instagram", "facebook"] as const).map((ch) => {
+              const isMuted = ch === "instagram" || ch === "facebook";
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  disabled={isMuted}
+                  onClick={() => !isMuted && setChannel(ch)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                    isMuted
+                      ? "cursor-not-allowed border-border bg-muted/20 text-muted-foreground opacity-55"
+                      : channel === ch
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {isMuted ? `${CHANNEL_LABELS[ch]} (Off)` : CHANNEL_LABELS[ch]}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -309,9 +315,7 @@ function SendMessageForm({
   }) => Promise<void>;
 }) {
   const [contactId, setContactId] = useState(contacts[0]?.id ?? "");
-  const [channel, setChannel] = useState<WorkspaceChannel>(
-    contacts[0]?.channel ?? "whatsapp"
-  );
+  const [channel, setChannel] = useState<WorkspaceChannel>("whatsapp");
   const [text, setText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -367,7 +371,13 @@ function SendMessageForm({
               const id = e.target.value;
               setContactId(id);
               const found = contacts.find((c) => c.id === id);
-              if (found) setChannel(found.channel);
+              if (found) {
+                setChannel(
+                  found.channel === "instagram" || found.channel === "facebook"
+                    ? "whatsapp"
+                    : found.channel
+                );
+              }
             }}
             className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
           >
@@ -382,20 +392,26 @@ function SendMessageForm({
         <div className="space-y-1.5">
           <span className="text-xs font-medium text-foreground/85">Channel</span>
           <div className="grid grid-cols-3 gap-2">
-            {(["whatsapp", "instagram", "facebook"] as const).map((ch) => (
-              <button
-                key={ch}
-                type="button"
-                onClick={() => setChannel(ch)}
-                className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
-                  channel === ch
-                    ? "border-primary bg-primary/15 text-foreground"
-                    : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {CHANNEL_LABELS[ch]}
-              </button>
-            ))}
+            {(["whatsapp", "instagram", "facebook"] as const).map((ch) => {
+              const isMuted = ch === "instagram" || ch === "facebook";
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  disabled={isMuted}
+                  onClick={() => !isMuted && setChannel(ch)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                    isMuted
+                      ? "cursor-not-allowed border-border bg-muted/20 text-muted-foreground opacity-55"
+                      : channel === ch
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {isMuted ? `${CHANNEL_LABELS[ch]} (Off)` : CHANNEL_LABELS[ch]}
+                </button>
+              );
+            })}
           </div>
         </div>
 

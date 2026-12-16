@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { dummySupabaseFetch, isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
+import { ensureDummyDiskPersistence } from '@/lib/supabase/dummy-disk'
 import { isSqlEnabled } from '@/lib/sql/config'
 import { attachMysqlStorageAdapter, createMysqlServerFetch } from '@/lib/mysql/fetch'
 
@@ -7,6 +8,7 @@ let _adminClient: SupabaseClient | null = null
 let _adminMode: 'mysql' | 'dummy' | 'supabase' | null = null
 
 export function supabaseAdmin(): SupabaseClient {
+  ensureDummyDiskPersistence()
   const mode = isSqlEnabled()
     ? 'mysql'
     : isDummySupabaseEnv() || !process.env.NEXT_PUBLIC_SUPABASE_URL

@@ -56,7 +56,7 @@ import {
   blankButtonsPayload,
 } from "@/components/interactive/interactive-builder";
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
-import type { InteractiveMessagePayload, QuickReply } from "@/types";
+import type { ChannelType, InteractiveMessagePayload, QuickReply } from "@/types";
 import type { ChannelComposerCapabilities } from "@/lib/inbox/composer-policy";
 import { QuickReplyPicker } from "./quick-reply-picker";
 
@@ -116,6 +116,7 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
+  channel?: ChannelType;
   channelLabel?: string;
   capabilities?: ChannelComposerCapabilities;
   suggestedDraft?: { text: string; key: number } | null;
@@ -142,6 +143,7 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 export function MessageComposer({
   conversationId,
   sessionExpired,
+  channel,
   channelLabel,
   capabilities,
   suggestedDraft,
@@ -231,9 +233,11 @@ export function MessageComposer({
 
   const canSend = useCan("send-messages");
   const readOnly = !canSend;
-  const isChannelDisconnected = Boolean(capabilities?.isDisconnected);
-  const externalSendBlocked = readOnly || sessionExpired || isChannelDisconnected;
-  // Internal notes are allowed even if 24h window expired or channel is disconnected
+  const isChannelDisabled = Boolean(capabilities?.isDisabled);
+  const isChannelDisconnected = Boolean(capabilities?.isDisconnected) && !isChannelDisabled;
+  const externalSendBlocked =
+    readOnly || sessionExpired || isChannelDisconnected || isChannelDisabled;
+  // Internal notes are allowed even if channel is disabled or disconnected
   const textBlocked = noteMode ? readOnly : externalSendBlocked;
   const inputsDisabled = externalSendBlocked || noteMode;
 
@@ -594,11 +598,19 @@ export function MessageComposer({
 
   // ---- Render --------------------------------------------------------
 
+  const isDisabledChannel =
+    isChannelDisabled ||
+    (channel ?? capabilities?.channel) === "instagram" ||
+    (channel ?? capabilities?.channel) === "facebook";
+  const igActive = false;
+
   return (
     <div
       className={cn(
-        "border-t border-border backdrop-blur-md p-3 transition-colors",
-        noteMode ? "bg-amber-950/20 in-data-[mode=light]:bg-amber-50" : "bg-card/80",
+        "border-t backdrop-blur-md p-3 transition-colors",
+        noteMode
+          ? "border-border bg-amber-950/20 in-data-[mode=light]:bg-amber-50"
+          : "border-border bg-card/80",
       )}
     >
       {/* Channel Reply vs Internal Note selector */}
@@ -610,11 +622,15 @@ export function MessageComposer({
             className={cn(
               "rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap",
               !noteMode
-                ? "bg-primary text-primary-foreground"
+                ? isDisabledChannel
+                  ? "bg-muted text-muted-foreground"
+                  : "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            Reply ({channelLabel || "WhatsApp"})
+            {isDisabledChannel
+              ? `Reply (${channelLabel || "Channel"} · Disabled)`
+              : `Reply (${channelLabel || "WhatsApp"})`}
           </button>
           {onSendInternalNote && (
             <button
@@ -649,8 +665,15 @@ export function MessageComposer({
         </div>
       )}
 
-      {!noteMode && isChannelDisconnected && capabilities?.disconnectedReason && (
-        <div className="mb-2 flex items-center gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+      {!noteMode && (isChannelDisabled || isChannelDisconnected) && capabilities?.disconnectedReason && (
+        <div
+          className={cn(
+            "mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs",
+            isChannelDisabled
+              ? "border-border bg-muted/50 text-muted-foreground"
+              : "border-red-500/25 bg-red-500/10 text-red-300",
+          )}
+        >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           <span>{capabilities.disconnectedReason}</span>
         </div>
@@ -742,7 +765,13 @@ export function MessageComposer({
         </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex items-end gap-2">
+          <div
+            className={cn(
+              "flex items-end gap-2",
+              igActive &&
+                "rounded-[24px] border border-zinc-800 bg-zinc-950 px-3 py-1.5 in-data-[mode=light]:border-zinc-300 in-data-[mode=light]:bg-zinc-50",
+            )}
+          >
             <textarea
               ref={textareaRef}
               value={text}
@@ -754,22 +783,31 @@ export function MessageComposer({
                   ? t("readOnlyPlaceholder")
                   : noteMode
                     ? "Write an internal team note (never sent to customer)..."
-                    : isChannelDisconnected
-                      ? `${channelLabel || "Channel"} is disconnected — switch to Internal Note or reconnect`
-                      : sessionExpired
-                        ? t("sessionExpiredPlaceholder")
-                        : channelLabel && channelLabel !== "WhatsApp"
-                          ? `Reply on ${channelLabel}...`
-                          : t("typeMessagePlaceholder")
+                    : isChannelDisabled
+                      ? `${channelLabel || "Channel"} is disabled — switch to Internal Note`
+                      : isChannelDisconnected
+                        ? `${channelLabel || "Channel"} is disconnected — switch to Internal Note or reconnect`
+                        : sessionExpired
+                          ? t("sessionExpiredPlaceholder")
+                          : igActive
+                            ? "Message..."
+                            : channelLabel && channelLabel !== "WhatsApp"
+                              ? `Reply on ${channelLabel}...`
+                              : t("typeMessagePlaceholder")
               }
               disabled={textBlocked}
               rows={1}
               title={readOnly ? t("readOnlyTitle") : undefined}
               className={cn(
-                "min-h-[42px] min-w-0 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-sm leading-snug text-foreground placeholder-muted-foreground outline-none transition-colors",
-                noteMode
-                  ? "border-amber-500/40 bg-amber-500/10 focus:border-amber-400"
-                  : "border-border bg-card focus:border-primary/50",
+                "min-w-0 flex-1 resize-none text-sm leading-snug text-foreground placeholder-muted-foreground outline-none transition-colors",
+                igActive
+                  ? "min-h-[34px] bg-transparent px-1 py-1.5"
+                  : cn(
+                      "min-h-[42px] rounded-xl border px-3.5 py-2.5",
+                      noteMode
+                        ? "border-amber-500/40 bg-amber-500/10 focus:border-amber-400"
+                        : "border-border bg-card focus:border-primary/50",
+                    ),
                 textBlocked && "cursor-not-allowed opacity-50"
               )}
             />
@@ -783,11 +821,23 @@ export function MessageComposer({
               disabled={!text.trim() || textBlocked || sending}
               onClick={handleSend}
               className={cn(
-                "h-[42px] w-[42px] shrink-0 rounded-xl p-0 disabled:opacity-40",
-                noteMode ? "bg-amber-500 text-slate-950 hover:bg-amber-400" : "bg-primary hover:bg-primary/90",
+                "shrink-0 disabled:opacity-40",
+                noteMode
+                  ? "h-[42px] w-[42px] rounded-xl bg-amber-500 p-0 text-slate-950 hover:bg-amber-400"
+                  : igActive
+                    ? "h-8 rounded-full bg-gradient-to-tr from-[#5b51d8] via-[#833ab4] to-[#e1306c] px-3.5 text-xs font-semibold text-white hover:opacity-90"
+                    : "h-[42px] w-[42px] rounded-xl bg-primary p-0 hover:bg-primary/90",
               )}
             >
-              {noteMode ? <Lock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              {noteMode ? (
+                <Lock className="h-4 w-4" />
+              ) : igActive ? (
+                <span className="inline-flex items-center gap-1">
+                  Send
+                </span>
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
             </GatedButton>
           </div>
 
@@ -882,10 +932,10 @@ export function MessageComposer({
                   size="sm"
                   canAct={!readOnly}
                   gateReason={tGate("reasons.sendMessages")}
-                  disabled={noteMode || isChannelDisconnected}
+                  disabled={inputsDisabled}
                   title={readOnly ? undefined : t("sendTemplate")}
                   aria-label={readOnly ? undefined : t("sendTemplate")}
-                  className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                   onClick={onOpenTemplates}
                 >
                   <LayoutTemplate className="h-4 w-4" />
@@ -897,10 +947,10 @@ export function MessageComposer({
                 size="sm"
                 canAct={!readOnly}
                 gateReason={tGate("reasons.sendMessages")}
-                disabled={drafting || noteMode}
+                disabled={drafting || inputsDisabled}
                 title={readOnly ? undefined : t("draftWithAI")}
                 aria-label={readOnly ? undefined : t("draftWithAI")}
-                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-primary"
+                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-50"
                 onClick={handleDraft}
               >
                 {drafting ? (

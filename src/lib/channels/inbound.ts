@@ -3,6 +3,8 @@ import { analyzeConversationAndStoreLeadSignal } from '@/lib/leads/store';
 import { captureLeadFromSocialComment } from '@/lib/leads/comment-lead';
 import { runAutomationsForTrigger } from '@/lib/automations/engine';
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply';
+import { decrypt } from '@/lib/whatsapp/encryption';
+import { isInstagramLoginAccessToken } from './meta-send';
 import type { NormalizedMetaInbound } from './meta-webhook';
 
 export interface ChannelConnRow {
@@ -12,6 +14,7 @@ export interface ChannelConnRow {
   channel: string;
   external_id: string | null;
   external_account_id?: string | null;
+  access_token_encrypted?: string | null;
   metadata?: Record<string, unknown> | null;
   status: string;
 }
@@ -54,10 +57,84 @@ async function findConnection(event: NormalizedMetaInbound): Promise<ChannelConn
   const db = supabaseAdmin();
   const { data } = await db
     .from('channel_connections')
-    .select('id, account_id, user_id, channel, external_id, external_account_id, metadata, status')
+    .select('id, account_id, user_id, channel, external_id, external_account_id, access_token_encrypted, metadata, status')
     .eq('channel', event.channel)
     .eq('status', 'connected');
   return matchChannelConnection((data as ChannelConnRow[] | null) ?? [], event);
+}
+
+interface ResolvedMetaProfile {
+  name?: string | null;
+  username?: string | null;
+  avatarUrl?: string | null;
+}
+
+async function resolveSenderProfileFromMeta(
+  conn: ChannelConnRow,
+  event: NormalizedMetaInbound,
+): Promise<ResolvedMetaProfile | null> {
+  if (
+    process.env.VITEST === 'true' ||
+    (event.kind !== 'message' && event.kind !== 'postback') ||
+    !/^\d+$/.test(event.senderId) ||
+    !conn.access_token_encrypted
+  ) {
+    return null;
+  }
+
+  let accessToken = '';
+  try {
+    accessToken = decrypt(conn.access_token_encrypted).trim();
+  } catch {
+    return null;
+  }
+  if (!accessToken || accessToken.startsWith('dummy')) return null;
+
+  const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
+  const host =
+    event.channel === 'instagram' && isInstagramLoginAccessToken(accessToken)
+      ? 'https://graph.instagram.com'
+      : 'https://graph.facebook.com';
+  const fields =
+    event.channel === 'instagram' ? 'name,username,profile_pic' : 'name,profile_pic';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(
+      `${host}/${version}/${encodeURIComponent(event.senderId)}?fields=${fields}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: controller.signal,
+      },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => ({}))) as {
+      name?: unknown;
+      username?: unknown;
+      profile_pic?: unknown;
+    };
+    const username =
+      typeof json.username === 'string' && json.username.trim()
+        ? json.username.trim().replace(/^@/, '')
+        : null;
+    const name =
+      typeof json.name === 'string' && json.name.trim()
+        ? json.name.trim()
+        : username
+          ? `@${username}`
+          : null;
+    const avatarUrl =
+      typeof json.profile_pic === 'string' && json.profile_pic.trim()
+        ? json.profile_pic.trim()
+        : null;
+    if (!name && !username && !avatarUrl) return null;
+    return { name, username, avatarUrl };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function checkAndRecordReceipt(
@@ -90,17 +167,44 @@ async function ensureContact(
   const contactIdField = event.channel === 'instagram' ? 'ig_user_id' : 'fb_user_id';
   const { data: existingContacts } = await db
     .from('contacts')
-    .select('id, name, phone, email')
+    .select('id, name, phone, email, ig_username, avatar_url')
     .eq('account_id', conn.account_id)
     .eq(contactIdField, event.senderId)
     .limit(1);
   let contact = existingContacts?.[0] as
-    | { id: string; name: string | null; phone: string; email?: string | null }
+    | {
+        id: string;
+        name: string | null;
+        phone: string;
+        email?: string | null;
+        ig_username?: string | null;
+        avatar_url?: string | null;
+      }
     | undefined;
   let wasCreated = false;
+
+  const needsProfileLookup =
+    !event.senderName?.trim() &&
+    (!contact ||
+      !contact.name ||
+      contact.name.startsWith(`${event.channel} user `) ||
+      (event.channel === 'instagram' && !contact.ig_username));
+  const fetchedProfile = needsProfileLookup
+    ? await resolveSenderProfileFromMeta(conn, event)
+    : null;
+
+  const resolvedUsername =
+    fetchedProfile?.username ??
+    (event.channel === 'instagram' && event.senderName?.startsWith('@')
+      ? event.senderName.slice(1).trim()
+      : null);
+
   if (!contact) {
     const cleanName =
-      event.senderName?.trim() || `${event.channel} user ${event.senderId.slice(-6)}`;
+      event.senderName?.trim() ||
+      fetchedProfile?.name ||
+      (resolvedUsername ? `@${resolvedUsername}` : null) ||
+      `${event.channel} user ${event.senderId.slice(-6)}`;
     const insert: Record<string, unknown> = {
       account_id: conn.account_id,
       user_id: conn.user_id,
@@ -108,13 +212,14 @@ async function ensureContact(
       email: event.leadgenMeta?.email ?? null,
       company: event.leadgenMeta?.company ?? null,
       name: cleanName,
+      avatar_url: fetchedProfile?.avatarUrl ?? null,
       primary_channel: event.channel,
       [contactIdField]: event.senderId,
-      ...(event.channel === 'instagram' && event.senderName?.startsWith('@')
-        ? { ig_username: event.senderName.slice(1) }
+      ...(event.channel === 'instagram' && resolvedUsername
+        ? { ig_username: resolvedUsername }
         : {}),
-      ...(event.channel === 'facebook' && event.senderName
-        ? { fb_profile_name: event.senderName }
+      ...(event.channel === 'facebook' && (event.senderName || fetchedProfile?.name)
+        ? { fb_profile_name: event.senderName || fetchedProfile?.name }
         : {}),
     };
     const { data: created } = await db
@@ -126,6 +231,24 @@ async function ensureContact(
       | { id: string; name: string | null; phone: string; email?: string | null }
       | undefined;
     wasCreated = Boolean(contact);
+  } else if (fetchedProfile) {
+    const contactPatch: Record<string, unknown> = {};
+    if (
+      fetchedProfile.name &&
+      (!contact.name || contact.name.startsWith(`${event.channel} user `))
+    ) {
+      contactPatch.name = fetchedProfile.name;
+      contact.name = fetchedProfile.name;
+    }
+    if (event.channel === 'instagram' && fetchedProfile.username && !contact.ig_username) {
+      contactPatch.ig_username = fetchedProfile.username;
+    }
+    if (fetchedProfile.avatarUrl && !contact.avatar_url) {
+      contactPatch.avatar_url = fetchedProfile.avatarUrl;
+    }
+    if (Object.keys(contactPatch).length > 0) {
+      await db.from('contacts').update(contactPatch).eq('id', contact.id);
+    }
   }
   return { contact, contactIdField, wasCreated };
 }

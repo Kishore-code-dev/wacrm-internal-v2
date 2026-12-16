@@ -4,64 +4,64 @@ export const CHANNEL_CAPABILITY_MATRIX: ChannelCapabilityItem[] = [
   {
     id: 'wa-cloud-messaging',
     channel: 'whatsapp',
-    feature: 'WhatsApp Templates, Media & Interactive Buttons',
+    feature: 'WhatsApp Messaging, Media & Local Templates',
     status: 'supported',
-    details: 'Full Cloud API support for approved templates, reply buttons, lists, and media within 24h windows.',
+    details: 'Full Cloud API support for freeform messages, media, interactive buttons, lists, and instant workspace templates anytime without Meta template review.',
     requiredPermissions: ['whatsapp_business_messaging'],
   },
   {
     id: 'ig-dm-sync',
     channel: 'instagram',
-    feature: 'Instagram Direct Messaging (Text, Image, Video)',
-    status: 'supported',
-    details: 'Inbound & outbound Instagram DMs via Meta Messaging API within active customer interaction windows.',
+    feature: 'Instagram Direct Messaging (Disabled)',
+    status: 'not_supported',
+    details: 'Instagram DM is disabled in this workspace. Only WhatsApp Business messaging is active.',
     requiredPermissions: ['instagram_basic', 'instagram_manage_messages'],
   },
   {
     id: 'ig-comment-mgmt',
     channel: 'instagram',
-    feature: 'Instagram Post Comments Monitoring & Replies',
-    status: 'requires_permissions',
-    details: 'Requires Meta App Review approval for instagram_manage_comments on an Instagram Professional account.',
+    feature: 'Instagram Post Comments Monitoring & Replies (Disabled)',
+    status: 'not_supported',
+    details: 'Instagram comments automation is disabled in this workspace. Only WhatsApp is active.',
     requiredPermissions: ['instagram_manage_comments'],
   },
   {
     id: 'ig-content-publish',
     channel: 'instagram',
-    feature: 'Instagram Feed / Reel Scheduling & Publishing',
-    status: 'requires_eligibility',
-    details: 'Requires Instagram Business (not Creator/Personal) linked to a verified Facebook Page and public media URL.',
+    feature: 'Instagram Feed / Reel Scheduling & Publishing (Disabled)',
+    status: 'not_supported',
+    details: 'Instagram publishing is disabled in this workspace. Only WhatsApp is active.',
     requiredPermissions: ['instagram_content_publish', 'pages_read_engagement'],
   },
   {
     id: 'ig-documents',
     channel: 'instagram',
-    feature: 'Instagram DM PDF / Document Attachments & Templates',
+    feature: 'Instagram DM PDF / Document Attachments & Templates (Disabled)',
     status: 'not_supported',
-    details: 'Meta Instagram Messaging API does not support arbitrary PDF document attachments or WhatsApp templates.',
+    details: 'Instagram DM is disabled in this workspace.',
   },
   {
     id: 'fb-messenger',
     channel: 'facebook',
-    feature: 'Facebook Messenger (Text, Image, Video, Audio, Files)',
-    status: 'supported',
-    details: 'Real-time Page inbox sync, attachments, reactions, and delivery watermarks.',
+    feature: 'Facebook Messenger (Disabled)',
+    status: 'not_supported',
+    details: 'Facebook Messenger is disabled in this workspace. Only WhatsApp Business messaging is active.',
     requiredPermissions: ['pages_messaging', 'pages_manage_metadata'],
   },
   {
     id: 'fb-lead-ads',
     channel: 'facebook',
-    feature: 'Facebook Lead Ads Instant Webhook Capture',
-    status: 'requires_permissions',
-    details: 'Captures leadgen form submissions directly into CRM Leads when leads_retrieval & Page subscription are granted.',
+    feature: 'Facebook Lead Ads Instant Webhook Capture (Disabled)',
+    status: 'not_supported',
+    details: 'Facebook Lead Ads capture is disabled in this workspace.',
     requiredPermissions: ['leads_retrieval', 'pages_manage_ads'],
   },
   {
     id: 'fb-page-posts',
     channel: 'facebook',
-    feature: 'Facebook Page Publishing & Comment Moderation',
-    status: 'requires_permissions',
-    details: 'Schedule posts and reply to Page comments when pages_manage_posts & pages_read_engagement are granted.',
+    feature: 'Facebook Page Publishing & Comment Moderation (Disabled)',
+    status: 'not_supported',
+    details: 'Facebook Page publishing is disabled in this workspace.',
     requiredPermissions: ['pages_manage_posts', 'pages_read_engagement'],
   },
   {
@@ -98,6 +98,23 @@ export function evaluateConnectionHealth(
   conn: ChannelConnection,
   now = new Date(),
 ): ConnectionHealthSummary {
+  if (conn.channel === 'instagram' || conn.channel === 'facebook') {
+    return {
+      connectionId: conn.id,
+      channel: conn.channel,
+      displayName: conn.display_name || conn.external_id || conn.channel,
+      status: 'disconnected',
+      healthLabel: 'Disconnected',
+      daysUntilExpiry: null,
+      webhookSubscribed: false,
+      missingPermissions: [],
+      eligibilityStatus: 'disabled',
+      canPublish: false,
+      canManageComments: false,
+      canCaptureLeadAds: false,
+    };
+  }
+
   const granted = new Set(Array.isArray(conn.permissions) ? conn.permissions : []);
   const expected = EXPECTED_PERMISSIONS[conn.channel] ?? [];
   const missingPermissions = expected.filter((p) => !granted.has(p));
@@ -121,21 +138,15 @@ export function evaluateConnectionHealth(
   }
 
   const isConnected = conn.status === 'connected';
-  const canPublish =
-    isConnected &&
-    ((conn.channel === 'instagram' && granted.has('instagram_content_publish')) ||
-      (conn.channel === 'facebook' && granted.has('pages_manage_posts')));
-  const canManageComments =
-    isConnected &&
-    ((conn.channel === 'instagram' && granted.has('instagram_manage_comments')) ||
-      (conn.channel === 'facebook' && granted.has('pages_read_engagement')));
-  const canCaptureLeadAds = isConnected && conn.channel === 'facebook' && granted.has('leads_retrieval');
+  const canPublish = false;
+  const canManageComments = false;
+  const canCaptureLeadAds = false;
 
   return {
     connectionId: conn.id,
     channel: conn.channel,
     displayName: conn.display_name || conn.external_id || conn.channel,
-    status: conn.status,
+    status: isConnected ? conn.status : 'disconnected',
     healthLabel,
     daysUntilExpiry,
     webhookSubscribed,

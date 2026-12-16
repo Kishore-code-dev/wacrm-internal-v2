@@ -7,8 +7,9 @@ export interface ComposerSessionState {
   channel: ChannelType;
   channelLabel: string;
   remainingLabel: string;
-  /** True only when a WhatsApp thread has a customer message older than 24h. */
+  /** Always false now — WhatsApp freeform and local templates stay unlocked anytime. */
   needsTemplateOnly: boolean;
+  isDisabled?: boolean;
 }
 
 export interface ChannelComposerCapabilities {
@@ -25,6 +26,7 @@ export interface ChannelComposerCapabilities {
   supportsInternalNotes: boolean;
   policyNote: string;
   isDisconnected: boolean;
+  isDisabled: boolean;
   disconnectedReason: string | null;
 }
 
@@ -84,45 +86,28 @@ export function getChannelCapabilities(
       supportsInternalNotes: true,
       policyNote: 'Website Widget supports live text, image, video, and document replies. Templates are WhatsApp-only.',
       isDisconnected: false,
+      isDisabled: false,
       disconnectedReason: null,
     };
   }
 
-  if (resolvedChannel === 'instagram') {
+  if (resolvedChannel === 'instagram' || resolvedChannel === 'facebook') {
     return {
-      channel: 'instagram',
+      channel: resolvedChannel,
       isWidget: false,
       channelLabel,
-      supportedContentTypes: ['text', 'image', 'video'],
+      supportedContentTypes: [],
       supportsTemplates: false,
       supportsInteractive: false,
-      supportsImage: true,
-      supportsVideo: true,
+      supportsImage: false,
+      supportsVideo: false,
       supportsDocument: false,
       supportsAudio: false,
       supportsInternalNotes: true,
-      policyNote: 'Instagram DM supports text, images, and videos within Meta messaging policy windows. Documents and WA templates are unsupported.',
-      isDisconnected,
-      disconnectedReason,
-    };
-  }
-
-  if (resolvedChannel === 'facebook') {
-    return {
-      channel: 'facebook',
-      isWidget: false,
-      channelLabel,
-      supportedContentTypes: ['text', 'image', 'video', 'document', 'audio'],
-      supportsTemplates: false,
-      supportsInteractive: false,
-      supportsImage: true,
-      supportsVideo: true,
-      supportsDocument: true,
-      supportsAudio: true,
-      supportsInternalNotes: true,
-      policyNote: 'Facebook Messenger supports text, image, video, audio, and document attachments under Page messaging policies.',
-      isDisconnected,
-      disconnectedReason,
+      policyNote: `${channelLabel} is disabled. Only WhatsApp and Internal Notes are active.`,
+      isDisconnected: true,
+      isDisabled: true,
+      disconnectedReason: `${channelLabel} is disabled in this workspace. Switch to Internal Note or message this contact on WhatsApp.`,
     };
   }
 
@@ -138,8 +123,9 @@ export function getChannelCapabilities(
     supportsDocument: true,
     supportsAudio: true,
     supportsInternalNotes: true,
-    policyNote: 'WhatsApp Cloud API allows freeform text & media within 24h of customer reply; approved templates are required after 24h.',
+    policyNote: 'WhatsApp active — send freeform text, media, interactive replies, or local templates anytime.',
     isDisconnected,
+    isDisabled: false,
     disconnectedReason,
   };
 }
@@ -166,15 +152,29 @@ export function evaluateComposerSession(args: {
   const channelLabel = getChannelDisplayLabel(channel, isWidget);
   const labels = args.labels ?? {};
 
-  if (isWidget || channel !== 'whatsapp') {
+  if (isWidget) {
     return {
       expired: false,
       isFreeformAllowed: true,
-      isWidget,
+      isWidget: true,
       channel,
       channelLabel,
       remainingLabel: labels.openChannel ?? `${channelLabel} open`,
       needsTemplateOnly: false,
+      isDisabled: false,
+    };
+  }
+
+  if (channel === 'instagram' || channel === 'facebook') {
+    return {
+      expired: false,
+      isFreeformAllowed: false,
+      isWidget: false,
+      channel,
+      channelLabel,
+      remainingLabel: 'Disabled',
+      needsTemplateOnly: false,
+      isDisabled: true,
     };
   }
 
@@ -196,6 +196,7 @@ export function evaluateComposerSession(args: {
       channelLabel,
       remainingLabel: labels.ready ?? 'Ready to reply',
       needsTemplateOnly: false,
+      isDisabled: false,
     };
   }
 
@@ -205,13 +206,14 @@ export function evaluateComposerSession(args: {
 
   if (hoursSince >= 24) {
     return {
-      expired: true,
-      isFreeformAllowed: false,
+      expired: false,
+      isFreeformAllowed: true,
       isWidget: false,
       channel: 'whatsapp',
       channelLabel,
-      remainingLabel: labels.expired ?? '24h window expired',
-      needsTemplateOnly: true,
+      remainingLabel: labels.openChannel ?? 'WhatsApp active',
+      needsTemplateOnly: false,
+      isDisabled: false,
     };
   }
 
@@ -233,5 +235,6 @@ export function evaluateComposerSession(args: {
     channelLabel,
     remainingLabel,
     needsTemplateOnly: false,
+    isDisabled: false,
   };
 }

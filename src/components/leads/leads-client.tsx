@@ -56,16 +56,16 @@ function resolveRowChannel(row: LeadSignalRow): Exclude<ChannelFilter, "all"> {
 
 const CHANNEL_BADGE: Record<Exclude<ChannelFilter, "all">, string> = {
   whatsapp: "WhatsApp",
-  instagram: "Instagram",
-  facebook: "Facebook",
+  instagram: "Instagram (Disabled)",
+  facebook: "Facebook (Disabled)",
   widget: "Website Widget",
 };
 
 const FILTER_TABS: { value: ChannelFilter; label: string }[] = [
   { value: "all", label: "All Channels" },
   { value: "whatsapp", label: "WhatsApp" },
-  { value: "instagram", label: "Instagram" },
-  { value: "facebook", label: "Facebook" },
+  { value: "instagram", label: "Instagram (Disabled)" },
+  { value: "facebook", label: "Facebook (Disabled)" },
   { value: "widget", label: "Website Widget" },
 ];
 
@@ -145,7 +145,7 @@ export function LeadsClient({
             Lead Intelligence &amp; Intent Signals
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            AI-scored buyer intent extracted from full client conversations across WhatsApp, Instagram, Facebook Messenger, and your floating website widget.
+            AI-scored buyer intent extracted from client conversations across WhatsApp and your floating website widget (Instagram &amp; Facebook disabled).
           </p>
         </div>
         <Button
@@ -161,18 +161,21 @@ export function LeadsClient({
 
       {/* Channel Filter Bar */}
       <div className="flex flex-wrap gap-1.5">
-        {FILTER_TABS.map((tab) => (
-          <Button
-            key={tab.value}
-            type="button"
-            variant={channelFilter === tab.value ? "default" : "outline"}
-            size="sm"
-            onClick={() => setChannelFilter(tab.value)}
-            className="h-8 text-xs"
-          >
-            {tab.label}
-          </Button>
-        ))}
+        {FILTER_TABS.map((tab) => {
+          const isMuted = tab.value === "instagram" || tab.value === "facebook";
+          return (
+            <Button
+              key={tab.value}
+              type="button"
+              variant={channelFilter === tab.value ? "default" : "outline"}
+              size="sm"
+              onClick={() => setChannelFilter(tab.value)}
+              className={cn("h-8 text-xs", isMuted && "text-muted-foreground")}
+            >
+              {tab.label}
+            </Button>
+          );
+        })}
       </div>
 
       {error && <AsyncErrorBanner message={error} onRetry={() => void loadSignals()} />}

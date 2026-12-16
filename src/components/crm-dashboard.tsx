@@ -147,8 +147,8 @@ const INTELLIGENCE_NAV: NavLinkItem[] = [
 
 const CHANNEL_ACCENT: Record<WorkspaceChannel, string> = {
   whatsapp: "text-emerald-300 in-data-[mode=light]:text-emerald-700",
-  instagram: "text-pink-300 in-data-[mode=light]:text-pink-700",
-  facebook: "text-sky-300 in-data-[mode=light]:text-sky-700",
+  instagram: "text-white/50 in-data-[mode=light]:text-muted-foreground",
+  facebook: "text-white/50 in-data-[mode=light]:text-muted-foreground",
   widget: "text-violet-300 in-data-[mode=light]:text-violet-700",
 };
 
@@ -643,14 +643,14 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-white in-data-[mode=light]:text-foreground">
               <Plug className="h-3.5 w-3.5 text-emerald-300 shrink-0 in-data-[mode=light]:text-emerald-700" />
-              Channels Live
+              WhatsApp Live
             </span>
             <span className="text-xs font-semibold text-emerald-200 tabular-nums in-data-[mode=light]:text-emerald-800">
               {connectedChannelsCount}/{Math.max(channels.length, 3)}
             </span>
           </div>
           <p className="mt-0.5 text-[10px] text-white/75 in-data-[mode=light]:text-muted-foreground">
-            WhatsApp · Instagram · Facebook
+            WhatsApp Active · IG &amp; FB Disabled
           </p>
           <Link
             href="/channels"
@@ -766,7 +766,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                       {workspaceTitle}
                     </h1>
                     <p className="mt-0.5 text-sm text-white/70 in-data-[mode=light]:text-muted-foreground">
-                      Omnichannel WhatsApp, Instagram &amp; Facebook overview
+                      WhatsApp active · Instagram &amp; Facebook disabled
                     </p>
                   </div>
                 </div>
@@ -1427,21 +1427,27 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/85 in-data-[mode=light]:text-foreground/85">
-                    {channels.slice(0, 3).map((ch) => (
-                      <span
-                        key={ch.id}
-                        className="inline-flex items-center gap-1.5"
-                      >
-                        <CheckCircle2
-                          className={`h-3.5 w-3.5 ${
-                            ch.status === "connected"
-                              ? "text-emerald-400 in-data-[mode=light]:text-emerald-600"
-                              : "text-amber-400 in-data-[mode=light]:text-amber-600"
-                          }`}
-                        />
-                        {CHANNEL_LABELS[ch.channel]}: {ch.displayName}
-                      </span>
-                    ))}
+                    {channels.slice(0, 3).map((ch) => {
+                      const isDisabledCh = ch.channel === "instagram" || ch.channel === "facebook";
+                      return (
+                        <span
+                          key={ch.id}
+                          className={`inline-flex items-center gap-1.5 ${isDisabledCh ? "opacity-60" : ""}`}
+                        >
+                          <CheckCircle2
+                            className={`h-3.5 w-3.5 ${
+                              isDisabledCh
+                                ? "text-zinc-400"
+                                : ch.status === "connected"
+                                  ? "text-emerald-400 in-data-[mode=light]:text-emerald-600"
+                                  : "text-amber-400 in-data-[mode=light]:text-amber-600"
+                            }`}
+                          />
+                          {CHANNEL_LABELS[ch.channel]}:{" "}
+                          {isDisabledCh ? "Disabled" : ch.displayName}
+                        </span>
+                      );
+                    })}
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <Zap className="h-3.5 w-3.5 text-amber-400 in-data-[mode=light]:text-amber-600" />
                       {automations.filter((a) => a.isActive).length} active

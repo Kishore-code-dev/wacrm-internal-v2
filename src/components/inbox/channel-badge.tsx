@@ -30,28 +30,29 @@ export function ChannelBadge({
           ? MessagesSquare
           : MessageCircle;
 
+  const isDisabledChannel = resolved === "instagram" || resolved === "facebook";
+  const displayTitle = isDisabledChannel ? `${fullLabel} (Disabled)` : fullLabel;
+
   const tone =
     resolved === "widget"
       ? "border-violet-500/30 bg-violet-500/10 text-violet-300"
-      : resolved === "instagram"
-        ? "border-pink-500/30 bg-pink-500/10 text-pink-300"
-        : resolved === "facebook"
-          ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
-          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
+      : isDisabledChannel
+        ? "border-zinc-500/30 bg-zinc-500/10 text-zinc-400 in-data-[mode=light]:text-zinc-600"
+        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
 
   const label = compact
     ? resolved === "widget"
       ? "Web"
       : resolved === "instagram"
-        ? "IG"
+        ? "IG · Off"
         : resolved === "facebook"
-          ? "FB"
+          ? "FB · Off"
           : "WA"
-    : fullLabel;
+    : displayTitle;
 
   return (
     <span
-      title={fullLabel}
+      title={displayTitle}
       className={cn(
         "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
         tone,

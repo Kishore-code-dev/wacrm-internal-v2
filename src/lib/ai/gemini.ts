@@ -4,7 +4,7 @@ import { GoogleGenAI, Type } from '@google/genai'
 import { AiError, type AiConfig, type AiUsage, type ChatMessage } from './types'
 
 export const GEMINI_FREE_MODEL = 'gemini-4-hydrogen'
-export const GEMINI_FREE_FALLBACK_MODEL = 'gemini-3.1-flash-lite'
+export const GEMINI_FREE_FALLBACK_MODEL = 'gemini-3.5-flash-lite'
 export const GEMINI_IMAGE_MODEL = 'gemini-3.1-flash-lite-image'
 
 function isTransientHighDemandError(err: unknown): boolean {

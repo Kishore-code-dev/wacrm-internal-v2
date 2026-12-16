@@ -13,7 +13,7 @@ import type { AiProvider } from './types'
 export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   openai: 'gpt-5.4-mini',
   anthropic: 'claude-haiku-4-5-20251001',
-  openai_compatible: 'nvidia/nemotron-3-ultra',
+  openai_compatible: '',
   gemini: 'gemini-4-hydrogen',
 }
 
@@ -60,14 +60,16 @@ export function buildSystemPrompt(args: {
   saasContext?: string | null
   /** Account-specific vulnerable/prohibited terms that must never appear in replies. */
   blockedTerms?: string[]
+  /** Workspace approved templates, quick replies, and catalog reference for query-matched replies. */
+  templatesContext?: string | null
 }): string {
-  const { userPrompt, mode, knowledge, saasContext, blockedTerms } = args
+  const { userPrompt, mode, knowledge, saasContext, blockedTerms, templatesContext } = args
   const parts: string[] = [
     'You are a customer-messaging assistant for a multi-tenant SaaS CRM. ' +
       'You are shown the recent conversation between THIS business (assistant) and THIS specific customer (user). ' +
       'Write the next reply the business should send to the customer.',
     'Guidelines: reply in the same language the customer is writing in; keep it warm, polite, natural, and concise; ' +
-      'write freshly tailored non-templated messages (never output placeholders like {{name}} or [Company]); ' +
+      'directly answer the client\'s specific question, and never output raw placeholders like {{name}}, {{1}}, or [Company]; ' +
       'never invent facts, prices, order numbers, availability, or promises not supported by this company context; ' +
       'never use profanity, abusive phrasing, or ask for sensitive credentials/OTPs/card PINs; ' +
       'output only the message text — no quotes, no "Reply:" label, no preamble.',
@@ -86,6 +88,10 @@ export function buildSystemPrompt(args: {
 
   if (userPrompt && userPrompt.trim()) {
     parts.push(`Business context and instructions:\n${userPrompt.trim()}`)
+  }
+
+  if (templatesContext && templatesContext.trim()) {
+    parts.push(templatesContext.trim())
   }
 
   if (blockedTerms && blockedTerms.length > 0) {

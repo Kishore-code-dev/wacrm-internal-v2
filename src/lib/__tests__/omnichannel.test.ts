@@ -17,34 +17,38 @@ import {
 import { computePlatformReports } from '../workforce/analytics';
 import type { Contact, Conversation, Message } from '@/types';
 
-test('getChannelCapabilities enforces per-channel media & template capabilities', () => {
+test('getChannelCapabilities keeps WhatsApp/widget active and marks IG/FB disabled', () => {
   const wa = getChannelCapabilities('whatsapp', false, 'connected');
   assert.equal(wa.supportsTemplates, true);
   assert.equal(wa.supportsInteractive, true);
   assert.equal(wa.supportsDocument, true);
   assert.equal(wa.isDisconnected, false);
+  assert.equal(wa.isDisabled, false);
 
   const ig = getChannelCapabilities('instagram', false, 'connected');
+  assert.equal(ig.isDisabled, true);
+  assert.equal(ig.isDisconnected, true);
   assert.equal(ig.supportsTemplates, false);
   assert.equal(ig.supportsInteractive, false);
   assert.equal(ig.supportsDocument, false);
-  assert.equal(ig.supportsAudio, false);
-  assert.equal(ig.supportsImage, true);
-  assert.equal(ig.supportsVideo, true);
+  assert.equal(ig.supportsImage, false);
+  assert.equal(ig.supportsInternalNotes, true);
 
   const fb = getChannelCapabilities('facebook', false, 'disconnected');
-  assert.equal(fb.supportsTemplates, false);
-  assert.equal(fb.supportsDocument, true);
-  assert.equal(fb.supportsAudio, true);
+  assert.equal(fb.isDisabled, true);
   assert.equal(fb.isDisconnected, true);
+  assert.equal(fb.supportsTemplates, false);
+  assert.equal(fb.supportsDocument, false);
+  assert.equal(fb.supportsInternalNotes, true);
 
   const widget = getChannelCapabilities('whatsapp', true);
   assert.equal(widget.isWidget, true);
+  assert.equal(widget.isDisabled, false);
   assert.equal(widget.supportsTemplates, false);
   assert.equal(widget.supportsInteractive, false);
 });
 
-test('evaluateComposerSession ignores internal notes and enforces 24h window only on WhatsApp', () => {
+test('evaluateComposerSession keeps WhatsApp unlocked 24/7 and locks external IG/FB replies', () => {
   const now = Date.parse('2026-12-01T12:00:00Z');
   const oldInbound: Message = {
     id: 'm1',
@@ -74,16 +78,20 @@ test('evaluateComposerSession ignores internal notes and enforces 24h window onl
     messages: [oldInbound, recentInternalNote],
     now: new Date(now),
   });
-  assert.equal(waState.expired, true);
-  assert.equal(waState.needsTemplateOnly, true);
+  assert.equal(waState.expired, false);
+  assert.equal(waState.isFreeformAllowed, true);
+  assert.equal(waState.needsTemplateOnly, false);
+  assert.equal(waState.isDisabled, false);
 
   const igState = evaluateComposerSession({
     channel: 'instagram',
     messages: [oldInbound],
     now: new Date(now),
   });
-  assert.equal(igState.isFreeformAllowed, true);
+  assert.equal(igState.isFreeformAllowed, false);
   assert.equal(igState.needsTemplateOnly, false);
+  assert.equal(igState.isDisabled, true);
+  assert.equal(igState.remainingLabel, 'Disabled');
 });
 
 test('applyInboxFilter supports assigned filter and excludes archived conversations', () => {
@@ -432,6 +440,32 @@ test('extractVerifyTokenCandidate decrypts stored WhatsApp verify_token for IG/F
   assert.equal(extractVerifyTokenCandidate('plain-verify-token'), 'plain-verify-token');
   assert.equal(extractVerifyTokenCandidate('bad:cipher:format'), '');
   assert.equal(extractVerifyTokenCandidate(null), '');
+});
+
+test('normalizeMetaWebhookPayload parses Instagram standby Handover Protocol DMs', () => {
+  const events = normalizeMetaWebhookPayload('instagram', {
+    entry: [
+      {
+        id: '17841400999888',
+        standby: [
+          {
+            sender: { id: '26390011223344' },
+            recipient: { id: '17841400999888' },
+            timestamp: 1700000500000,
+            message: {
+              mid: 'mid_standby_1',
+              text: 'Hello from personal IG',
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.kind, 'message');
+  assert.equal(events[0]?.senderId, '26390011223344');
+  assert.equal(events[0]?.text, 'Hello from personal IG');
 });
 
 

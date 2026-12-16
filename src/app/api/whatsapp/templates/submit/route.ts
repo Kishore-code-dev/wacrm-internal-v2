@@ -6,7 +6,9 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode'
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api'
 import {
   validateTemplatePayload,
@@ -16,7 +18,6 @@ import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -131,12 +132,15 @@ export async function POST(request: Request) {
     const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
     if (!limit.success) return rateLimitResponse(limit)
 
-    let payload: TemplatePayload
+    let rawBody: TemplatePayload & { local_only?: boolean }
     try {
-      payload = (await request.json()) as TemplatePayload
+      rawBody = (await request.json()) as TemplatePayload & { local_only?: boolean }
     } catch {
       return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
     }
+    const localOnlyRequested = rawBody.local_only === true
+    const payload: TemplatePayload = { ...rawBody }
+    delete (payload as Record<string, unknown>).local_only
 
     if (payload.category === 'Authentication') {
       return NextResponse.json(
@@ -179,42 +183,56 @@ export async function POST(request: Request) {
     const existingDraftId = existing?.id ?? null
 
     const dryRun =
-      isDummySupabaseEnv() ||
       process.env.WHATSAPP_TEMPLATES_DRY_RUN === 'true' ||
       process.env.WHATSAPP_TEMPLATES_DRY_RUN === '1'
 
     let metaTemplateId: string
     let metaStatus: string
 
-    if (dryRun) {
+    if (localOnlyRequested) {
+      metaTemplateId = `local-${crypto.randomUUID()}`
+      metaStatus = 'APPROVED'
+    } else if (dryRun) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
-      metaStatus = isDummySupabaseEnv() ? 'APPROVED' : 'PENDING'
+      metaStatus = 'PENDING'
     } else {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)
         .single()
-      if (configError || !config) {
-        return NextResponse.json(
-          {
-            error:
-              t('common.whatsappNotConfiguredConnect'),
-          },
-          { status: 400 },
-        )
-      }
-      if (!config.waba_id) {
-        return NextResponse.json(
-          {
-            error:
-              t('common.wabaIdMissing'),
-          },
-          { status: 400 },
-        )
-      }
+      const creds = resolveWhatsAppCredentials(config)
 
-      const accessToken = decrypt(config.access_token)
+      if (!configError && config && creds.simulated) {
+        metaTemplateId = `local-${crypto.randomUUID()}`
+        metaStatus = 'APPROVED'
+      } else {
+        if (configError || !config) {
+          return NextResponse.json(
+            {
+              error:
+                t('common.whatsappNotConfiguredConnect'),
+            },
+            { status: 400 },
+          )
+        }
+        if (!config.waba_id) {
+          return NextResponse.json(
+            {
+              error:
+                t('common.wabaIdMissing'),
+            },
+            { status: 400 },
+          )
+        }
+        if (creds.corrupted) {
+          return NextResponse.json(
+            { error: t('whatsappConfig.tokenUndecryptable') },
+            { status: 400 },
+          )
+        }
+
+        const accessToken = creds.accessToken
 
       // Media headers (image/video/document) need a Resumable-Upload
       // handle (Meta rejects a plain URL at creation). Derive it from
@@ -263,6 +281,7 @@ export async function POST(request: Request) {
           { status: isRateLimit ? 429 : 502 },
         )
       }
+      }
     }
 
     const { data: row, error: saveErr } = await saveTemplateRow(
@@ -293,6 +312,7 @@ export async function POST(request: Request) {
       success: true,
       template: row,
       dry_run: dryRun,
+      local_only: localOnlyRequested,
     })
   } catch (error) {
     // Auth failures map to 401/403. Handled before the generic branch

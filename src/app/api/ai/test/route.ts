@@ -7,7 +7,6 @@ import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { getServerGeminiApiKey } from '@/lib/ai/gemini'
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -97,9 +96,6 @@ export async function POST(request: Request) {
     if (provider === 'gemini') {
       const effectiveGeminiKey = apiKeyPlain || getServerGeminiApiKey()
       if (!effectiveGeminiKey) {
-        if (isDummySupabaseEnv()) {
-          return NextResponse.json({ ok: true, simulated: true })
-        }
         return NextResponse.json(
           {
             error:
@@ -112,9 +108,6 @@ export async function POST(request: Request) {
     }
 
     if (!apiKeyPlain) {
-      if (isDummySupabaseEnv()) {
-        return NextResponse.json({ ok: true, simulated: true })
-      }
       const storedCipher = isBackupTarget ? storedRowSnapshot?.fallback_api_key : storedRowSnapshot?.api_key
       const storedRowForReuse = isBackupTarget
         ? {
@@ -136,10 +129,6 @@ export async function POST(request: Request) {
           { status: 400 },
         )
       }
-    }
-
-    if (isDummySupabaseEnv() && (apiKeyPlain.startsWith('dummy') || apiKeyPlain === 'test-key')) {
-      return NextResponse.json({ ok: true, simulated: true })
     }
 
     try {

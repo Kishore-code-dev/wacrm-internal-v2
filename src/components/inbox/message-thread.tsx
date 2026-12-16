@@ -377,6 +377,7 @@ export function MessageThread({
     return {
       expired: res.expired,
       remaining: res.remainingLabel,
+      isDisabled: Boolean(res.isDisabled),
     };
   }, [conversation, messages, tTimer]);
 
@@ -714,6 +715,14 @@ export function MessageThread({
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
         if (isInternal) {
           toast.success("Internal team note saved");
+        } else if (
+          payload?.delivery_mode === "simulated" &&
+          (conversation.channel === "instagram" || conversation.channel === "facebook") &&
+          !isWidget
+        ) {
+          toast.info(
+            `Saved in local sandbox only — not delivered to real ${channelLabel}.`,
+          );
         }
       } catch (err) {
         console.error("Failed to send message:", err);
@@ -722,7 +731,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, t, channelLabel, isWidget]
   );
 
   const handleSendInternalNote = useCallback(
@@ -753,12 +762,17 @@ export function MessageThread({
       if (data.message) {
         onNewMessage(data.message as Message);
       }
+      if (data.autoReply) {
+        onNewMessage(data.autoReply as Message);
+      }
       setSimReplyText("");
       setSimDialogOpen(false);
       toast.success(
-        data.lead
-          ? `Client reply received · Lead scored ${data.lead.score}/100 (${data.lead.intent})`
-          : "Client reply received"
+        data.autoReply
+          ? "Client reply received · Automated reply sent"
+          : data.lead
+            ? `Client reply received · Lead scored ${data.lead.score}/100 (${data.lead.intent})`
+            : "Client reply received"
       );
       onRefresh?.();
     } catch {
@@ -823,6 +837,15 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
+        if (
+          data?.delivery_mode === "simulated" &&
+          (conversation.channel === "instagram" || conversation.channel === "facebook") &&
+          !isWidget
+        ) {
+          toast.info(
+            `Saved in local sandbox only — not delivered to real ${channelLabel}.`,
+          );
+        }
       } catch (err) {
         console.error("Failed to send media:", err);
         const reason = err instanceof Error ? err.message : t("networkError");
@@ -831,7 +854,7 @@ export function MessageThread({
         void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, channelLabel, isWidget],
   );
 
   const handleSendInteractive = useCallback(
@@ -967,6 +990,15 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (
+          payload?.delivery_mode === "simulated" &&
+          (conversation.channel === "instagram" || conversation.channel === "facebook") &&
+          !isWidget
+        ) {
+          toast.info(
+            `Saved in local sandbox only — not delivered to real ${channelLabel}.`,
+          );
+        }
       } catch (err) {
         console.error("Failed to send template:", err);
         const reason = err instanceof Error ? err.message : t("networkError");
@@ -974,7 +1006,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, channelLabel, isWidget],
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1190,26 +1222,34 @@ export function MessageThread({
   const isSimulatedThread =
     conversation.channel_metadata?.simulated === true ||
     (typeof conversation.channel_external_id === "string" &&
-      /^(whatsapp|instagram|facebook)-sim-/.test(
-        conversation.channel_external_id.trim()
+      /^(whatsapp|instagram|facebook)-sim-|^ig_sender_|^ig_elena_|^fb_psid_/i.test(
+        conversation.channel_external_id.trim(),
       ));
 
+  const isInstagram = conversation.channel === "instagram" && !isWidget;
+  const isDisabledChannel =
+    (conversation.channel === "instagram" || conversation.channel === "facebook") && !isWidget;
+  const isWhatsAppActiveThread =
+    !isWidget && (conversation.channel ?? "whatsapp") === "whatsapp";
+  const igHandleLabel = contact.ig_username
+    ? `@${contact.ig_username.replace(/^@/, "")}`
+    : contactHandle(contact);
+
+  const lastOutboundId = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (!m.is_internal && (m.sender_type === "agent" || m.sender_type === "bot")) {
+        return m.id;
+      }
+    }
+    return null;
+  })();
+
   return (
-    // `min-w-0` is load-bearing: the page already puts min-w-0 on the
-    // thread's flex *wrapper* (issue #165), but this root keeps the
-    // default `min-width: auto`, so a single wide message (long unbroken
-    // URL/word) expands the whole thread past its flex share and the chat
-    // paints on top of the contact sidebar at lg+ — outgoing bubbles get
-    // clipped and the hover toolbar overlaps the Tags panel. Letting the
-    // root shrink lets the bubbles' break-words / max-w caps apply.
-    // Issue #257.
     <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
-      {/* Header — translucent glass bar sits on top of the doodle so the
-          name/avatar/dropdowns stay legible. */}
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-card/80 backdrop-blur-md px-3 py-3 sm:px-4">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-card/80 px-3 py-3 backdrop-blur-md sm:px-4">
         <div className="flex min-w-[140px] flex-1 items-center gap-2 overflow-hidden sm:gap-2.5">
-          {/* Back-to-list button — mobile only. Hidden on lg+ where the
-              conversation list is always visible next to the thread. */}
           {onBack && (
             <button
               type="button"
@@ -1226,30 +1266,36 @@ export function MessageThread({
           <div className="min-w-0 flex-1" title={`${displayName} · ${sessionInfo.remaining}`}>
             <div className="flex min-w-0 items-center gap-1.5">
               <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
-              {isSimulatedThread && (
-                <Badge
-                  variant="outline"
-                  title="Simulated thread from Sandbox Inbound Event Simulator — replies save locally without calling Meta API"
-                  className="shrink-0 whitespace-nowrap border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-300 in-data-[mode=light]:text-amber-700"
+              {isDisabledChannel ? (
+                <span className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground">
+                  · Read-only (Disabled)
+                </span>
+              ) : isSimulatedThread ? (
+                <span
+                  title="Local simulated WhatsApp thread — connect live Meta credentials in Settings to deliver to real WhatsApp numbers."
+                  className="shrink-0 whitespace-nowrap text-[10px] font-medium text-amber-400 in-data-[mode=light]:text-amber-700"
                 >
-                  Sandbox
-                </Badge>
-              )}
+                  · Sandbox
+                </span>
+              ) : null}
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
               <ChannelBadge channel={conversation.channel} isWidget={isWidget} />
-              <span className="truncate">{contactHandle(contact)}</span>
+              <span className="truncate">{isInstagram ? igHandleLabel : contactHandle(contact)}</span>
             </div>
           </div>
-          {/* Session timer badge — only shown when enough horizontal room exists
-              (2xl or when the contact panel is collapsed) so name and controls never collide. */}
+          {/* Session timer / status badge */}
           <Badge
             variant="outline"
             title={sessionInfo.remaining}
             className={cn(
               "ml-1 hidden shrink-0 whitespace-nowrap gap-1 border-border text-[10px]",
               contactPanelOpen ? "2xl:inline-flex" : "xl:inline-flex",
-              sessionInfo.expired ? "text-red-400" : "text-primary"
+              sessionInfo.isDisabled
+                ? "text-muted-foreground"
+                : sessionInfo.expired
+                  ? "text-red-400"
+                  : "text-primary",
             )}
           >
             <Clock className="h-3 w-3" />
@@ -1258,16 +1304,18 @@ export function MessageThread({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setSimDialogOpen(true)}
-            aria-label="Simulate client reply"
-            title="Simulate incoming client reply"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground whitespace-nowrap transition-colors hover:bg-muted"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
-            <span className={cn("hidden", contactPanelOpen ? "2xl:inline" : "xl:inline")}>Simulate Client</span>
-          </button>
+          {isWhatsAppActiveThread && (
+            <button
+              type="button"
+              onClick={() => setSimDialogOpen(true)}
+              aria-label="Simulate client reply"
+              title="Simulate incoming WhatsApp client reply"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground whitespace-nowrap transition-colors hover:bg-muted"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5 text-emerald-400 in-data-[mode=light]:text-emerald-600" />
+              <span className={cn("hidden", contactPanelOpen ? "2xl:inline" : "xl:inline")}>Simulate Client</span>
+            </button>
+          )}
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just
@@ -1516,6 +1564,17 @@ export function MessageThread({
                 {/* Messages */}
                 <div className="space-y-2">
                   {group.messages.map((msg) => {
+                    const prevIdx = group.messages.indexOf(msg);
+                    const prevMsg = group.messages[prevIdx - 1];
+                    const nextMsg = group.messages[prevIdx + 1];
+                    const isGroupStart =
+                      !prevMsg ||
+                      prevMsg.sender_type !== msg.sender_type ||
+                      Boolean(prevMsg.is_internal) !== Boolean(msg.is_internal);
+                    const isGroupEnd =
+                      !nextMsg ||
+                      nextMsg.sender_type !== msg.sender_type ||
+                      Boolean(nextMsg.is_internal) !== Boolean(msg.is_internal);
                     const parent = msg.reply_to_message_id
                       ? messagesById.get(msg.reply_to_message_id)
                       : null;
@@ -1523,40 +1582,44 @@ export function MessageThread({
                       ? {
                           authorLabel:
                             parent.sender_type === "agent" || parent.sender_type === "bot"
-                              ? t("me") 
+                              ? t("me")
                               : contact?.name || contact?.phone || t("unknown"),
                           preview: buildReplyPreview(parent, tQuote),
                         }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
-                    // Toggle is computed at the call site — no extra hook.
                     const handlePillToggle = (emoji: string) => {
                       const current = businessReactionOn(msgReactions, msg.id);
                       const next = current?.emoji === emoji ? "" : emoji;
                       void postReaction(msg.id, next);
                     };
                     return (
-                      <MessageActions
-                        key={msg.id}
-                        message={msg}
-                        onReply={() => handleStartReply(msg)}
-                        onReact={(emoji) => {
-                          if (emoji) void postReaction(msg.id, emoji);
-                        }}
-                      >
-                        <MessageBubble
+                      <div key={msg.id}>
+                        <MessageActions
                           message={msg}
-                          template={
-                            msg.content_type === "template"
-                              ? matchMessageTemplate(msg, sentTemplates)
-                              : null
-                          }
-                          reply={reply}
-                          reactions={msgReactions}
-                          onToggleReaction={handlePillToggle}
-                          onOpenMedia={handleMediaChange}
-                        />
-                      </MessageActions>
+                          onReply={() => handleStartReply(msg)}
+                          onReact={(emoji) => {
+                            if (emoji) void postReaction(msg.id, emoji);
+                          }}
+                        >
+                          <MessageBubble
+                            message={msg}
+                            channel={conversation.channel}
+                            isGroupStart={isGroupStart}
+                            isGroupEnd={isGroupEnd}
+                            isLastOutbound={msg.id === lastOutboundId}
+                            template={
+                              msg.content_type === "template"
+                                ? matchMessageTemplate(msg, sentTemplates)
+                                : null
+                            }
+                            reply={reply}
+                            reactions={msgReactions}
+                            onToggleReaction={handlePillToggle}
+                            onOpenMedia={handleMediaChange}
+                          />
+                        </MessageActions>
+                      </div>
                     );
                   })}
                 </div>
@@ -1589,6 +1652,7 @@ export function MessageThread({
       <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
+        channel={conversation.channel}
         channelLabel={channelLabel}
         capabilities={channelCapabilities}
         suggestedDraft={suggestedDraft}
@@ -1624,6 +1688,7 @@ export function MessageThread({
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
+        contactName={contactDisplayName}
       />
 
       <Dialog open={simDialogOpen} onOpenChange={setSimDialogOpen}>

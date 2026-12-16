@@ -1,17 +1,19 @@
-import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { sendTextMessage } from '@/lib/whatsapp/meta-api'
+import {
+  deliverWhatsAppTemplateOrFallback,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
 } from '@/lib/flows/meta-send'
-import { decrypt } from '@/lib/whatsapp/encryption'
 import {
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils'
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
-import { sendMetaChannelMessage } from '@/lib/channels/meta-send'
 import {
   resolveTemplateRow,
   templateContentText,
@@ -139,59 +141,19 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   // conversation-scope.ts (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, input.conversationId, input.accountId)
 
-  if (input.kind === 'text') {
-    const { data: convMeta } = await db
-      .from('conversations')
-      .select('channel, channel_external_id')
-      .eq('id', input.conversationId)
-      .eq('account_id', input.accountId)
-      .maybeSingle()
-    const channel = convMeta?.channel === 'instagram' || convMeta?.channel === 'facebook'
-      ? convMeta.channel
-      : 'whatsapp'
-    if (channel !== 'whatsapp') {
-      const recipientId =
-        convMeta?.channel_external_id ||
-        (channel === 'instagram' ? contact.ig_user_id : contact.fb_user_id)
-      if (!recipientId) {
-        throw new Error(`Missing ${channel} recipient ID on contact or conversation`)
-      }
-      const metaRes = await sendMetaChannelMessage({
-        accountId: input.accountId,
-        channel,
-        recipientId,
-        type: 'text',
-        text: input.text,
-      })
-      const externalId = metaRes.externalMessageId || `${channel}.auto.${Date.now()}`
-      const { error: msgErr } = await db.from('messages').insert({
-        account_id: input.accountId,
-        conversation_id: input.conversationId,
-        contact_id: contact.id,
-        channel,
-        channel_external_id: externalId,
-        sender_type: 'bot',
-        content_type: 'text',
-        content_text: input.text,
-        message_id: externalId,
-        status: 'sent',
-      })
-      if (msgErr) {
-        throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
-      }
-      const nowIso = new Date().toISOString()
-      await db
-        .from('conversations')
-        .update({
-          last_message_text: input.text,
-          last_message_at: nowIso,
-          last_reply_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq('id', input.conversationId)
-        .eq('account_id', input.accountId)
-      return { whatsapp_message_id: externalId }
-    }
+  const { data: convMeta } = await db
+    .from('conversations')
+    .select('channel, channel_external_id, channel_metadata')
+    .eq('id', input.conversationId)
+    .eq('account_id', input.accountId)
+    .maybeSingle()
+  const channel = convMeta?.channel === 'instagram' || convMeta?.channel === 'facebook'
+    ? convMeta.channel
+    : 'whatsapp'
+  if (channel !== 'whatsapp') {
+    throw new Error(
+      `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} is disabled. Use WhatsApp.`,
+    )
   }
 
   // Phone number, or the business-scoped user ID when Meta has never
@@ -213,7 +175,11 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     throw new Error(t('send.notConfigured'))
   }
 
-  const accessToken = decrypt(config.access_token)
+  const creds = resolveWhatsAppCredentials(config)
+  if (creds.corrupted) {
+    throw new Error(t('send.notConfigured'))
+  }
+  const accessToken = creds.accessToken
 
   // Local template row. A missing row is fine: the send still goes
   // out, we just can't reconstruct the text the customer saw.
@@ -231,13 +197,13 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
 
   const attempt = async (phone: string): Promise<string> => {
     if (input.kind === 'template') {
-      const r = await sendTemplateMessage({
+      const r = await deliverWhatsAppTemplateOrFallback({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         templateName: input.templateName,
         language: input.language,
-        template: templateRow ?? undefined,
+        template: templateRow,
         params: input.params,
       })
       return r.messageId
@@ -251,26 +217,30 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     return r.messageId
   }
 
-  // Same phone-variant retry as /api/whatsapp/send — Meta sandbox and
-  // numbers registered with/without a trunk 0 both require this to
-  // reliably land a message.
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
   let workingPhone = sanitized
   let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+  if (creds.simulated) {
+    waMessageId = `wamid.local.auto.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`
+  } else {
+    // Same phone-variant retry as /api/whatsapp/send — Meta sandbox and
+    // numbers registered with/without a trunk 0 both require this to
+    // reliably land a message.
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
     }
+    if (lastError) throw lastError
   }
-  if (lastError) throw lastError
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)

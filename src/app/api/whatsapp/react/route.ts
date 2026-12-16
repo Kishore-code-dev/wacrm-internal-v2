@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
-import { decrypt } from '@/lib/whatsapp/encryption';
+import { resolveWhatsAppCredentials } from '@/lib/whatsapp/config-mode';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import { getT } from '@/lib/i18n/translate';
 import {
   removeBusinessReaction,
@@ -113,8 +112,15 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!isDummySupabaseEnv() && config.access_token !== 'dummy-encrypted-token') {
-      const accessToken = decrypt(config.access_token);
+    const creds = resolveWhatsAppCredentials(config);
+    if (!creds.simulated) {
+      if (creds.corrupted) {
+        return NextResponse.json(
+          { error: t('whatsappConfig.tokenUndecryptable') },
+          { status: 400 },
+        );
+      }
+      const accessToken = creds.accessToken;
 
       try {
         await sendReactionMessage({

@@ -8,33 +8,20 @@ import {
   type MediaKind,
 } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  isDummyTokenValue,
+  resolveWhatsAppCredentials,
+} from '@/lib/whatsapp/config-mode'
 import {
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils'
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity'
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
-import { sendMetaChannelMessage } from '@/lib/channels/meta-send'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
-
-// ------------------------------------------------------------
-// Flows-side Meta sender (interactive variants).
-//
-// Mirrors src/lib/automations/meta-send.ts (engineSendText /
-// engineSendTemplate) but emits interactive button + list messages.
-// Kept separate from the automations file so the two engines don't
-// fight over each other's shape — once both stabilize, the
-// phone-variant retry + DB persistence are obvious extraction
-// candidates into a shared base.
-//
-// PR #1 ships this in isolation: callers don't exist yet. PR #2
-// brings the flow runner online and wires it up. Shipping it now
-// keeps the foundation PR self-contained and unit-testable.
-// ------------------------------------------------------------
 
 /**
  * Resolve the account's Meta sending credentials: the phone number id
@@ -54,9 +41,13 @@ export async function loadAccountMetaCredentials(
   if (configErr || !config) {
     throw new Error(t('send.notConfigured'))
   }
+  const creds = resolveWhatsAppCredentials(config)
+  if (creds.corrupted) {
+    throw new Error(t('send.notConfigured'))
+  }
   return {
     phoneNumberId: config.phone_number_id,
-    accessToken: decrypt(config.access_token),
+    accessToken: creds.simulated ? 'dummy-token' : creds.accessToken,
   }
 }
 
@@ -121,52 +112,9 @@ export async function engineSendText(
     : 'whatsapp'
 
   if (channel !== 'whatsapp') {
-    const recipientId =
-      convMeta?.channel_external_id ||
-      (channel === 'instagram' ? contact.ig_user_id : contact.fb_user_id)
-    if (!recipientId) {
-      throw new Error(`Missing ${channel} recipient ID on contact or conversation`)
-    }
-
-    const metaRes = await sendMetaChannelMessage({
-      accountId: args.accountId,
-      channel,
-      recipientId,
-      type: 'text',
-      text: args.text,
-    })
-
-    const externalId = metaRes.externalMessageId || `${channel}.bot.${Date.now()}`
-    const { error: msgErr } = await db.from('messages').insert({
-      account_id: args.accountId,
-      conversation_id: args.conversationId,
-      contact_id: contact.id,
-      channel,
-      channel_external_id: externalId,
-      sender_type: 'bot',
-      content_type: 'text',
-      content_text: args.text,
-      message_id: externalId,
-      status: 'sent',
-      ai_generated: args.aiGenerated ?? false,
-    })
-    if (msgErr) {
-      throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
-    }
-
-    const nowIso = new Date().toISOString()
-    await db
-      .from('conversations')
-      .update({
-        last_message_text: args.text,
-        last_message_at: nowIso,
-        last_reply_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq('id', args.conversationId)
-      .eq('account_id', args.accountId)
-
-    return { whatsapp_message_id: externalId }
+    throw new Error(
+      `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} is disabled. Use WhatsApp.`,
+    )
   }
 
   // Phone number, or the business-scoped user ID when Meta has never
@@ -194,23 +142,27 @@ export async function engineSendText(
     return r.messageId
   }
 
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
   let workingPhone = sanitized
   let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+  if (isDummyTokenValue(accessToken)) {
+    waMessageId = `wamid.local.flow.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`
+  } else {
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
     }
+    if (lastError) throw lastError
   }
-  if (lastError) throw lastError
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -242,6 +194,69 @@ export async function engineSendText(
     .eq('account_id', args.accountId)
 
   return { whatsapp_message_id: waMessageId }
+}
+
+interface SendTemplateEngineArgs {
+  accountId: string
+  userId: string
+  conversationId: string
+  contactId: string
+  templateName: string
+  templateLanguage?: string | null
+  renderedText: string
+  headerMediaUrl?: string | null
+  aiGenerated?: boolean
+}
+
+/**
+ * Send a template reply from the automation / auto-reply engine across
+ * WhatsApp, Instagram Direct, or Facebook Messenger. On IG/FB, dispatches
+ * the rendered template copy (plus optional header image) and records
+ * `content_type: 'template'` and `template_name` on the stored message.
+ */
+export async function engineSendTemplate(
+  args: SendTemplateEngineArgs,
+): Promise<{ whatsapp_message_id: string }> {
+  const db = supabaseAdmin()
+
+  const { data: contact, error: contactErr } = await db
+    .from('contacts')
+    .select('id, phone, wa_user_id, ig_user_id, fb_user_id')
+    .eq('id', args.contactId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+  if (contactErr || !contact) {
+    throw new Error(t('send.contactNotFound'))
+  }
+
+  await assertConversationInAccount(db, args.conversationId, args.accountId)
+
+  const { data: convMeta } = await db
+    .from('conversations')
+    .select('channel, channel_external_id')
+    .eq('id', args.conversationId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+
+  const channel =
+    convMeta?.channel === 'instagram' || convMeta?.channel === 'facebook'
+      ? convMeta.channel
+      : 'whatsapp'
+
+  if (channel !== 'whatsapp') {
+    throw new Error(
+      `${channel === 'instagram' ? 'Instagram DM' : 'Facebook Messenger'} is disabled. Use WhatsApp.`,
+    )
+  }
+
+  return engineSendText({
+    accountId: args.accountId,
+    userId: args.userId,
+    conversationId: args.conversationId,
+    contactId: args.contactId,
+    text: args.renderedText,
+    aiGenerated: args.aiGenerated,
+  })
 }
 
 interface SendMediaEngineArgs {
@@ -313,23 +328,27 @@ export async function engineSendMedia(
     return r.messageId
   }
 
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
   let workingPhone = sanitized
   let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+  if (isDummyTokenValue(accessToken)) {
+    waMessageId = `wamid.local.media.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`
+  } else {
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
     }
+    if (lastError) throw lastError
   }
-  if (lastError) throw lastError
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
@@ -484,26 +503,30 @@ async function sendInteractiveViaMeta(
     return r.messageId
   }
 
-  // Same phone-variant retry as automations/meta-send.ts. Numbers
-  // registered with/without a trunk 0 + Meta's sandbox quirks all
-  // need this to reliably land a message.
-  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
   let workingPhone = sanitized
   let waMessageId = ''
-  let lastError: unknown = null
-  for (const v of variants) {
-    try {
-      waMessageId = await attempt(v)
-      workingPhone = v
-      lastError = null
-      break
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (!isRecipientNotAllowedError(msg)) throw err
-      lastError = err
+  if (isDummyTokenValue(accessToken)) {
+    waMessageId = `wamid.local.int.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`
+  } else {
+    // Same phone-variant retry as automations/meta-send.ts. Numbers
+    // registered with/without a trunk 0 + Meta's sandbox quirks all
+    // need this to reliably land a message.
+    const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+    let lastError: unknown = null
+    for (const v of variants) {
+      try {
+        waMessageId = await attempt(v)
+        workingPhone = v
+        lastError = null
+        break
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!isRecipientNotAllowedError(msg)) throw err
+        lastError = err
+      }
     }
+    if (lastError) throw lastError
   }
-  if (lastError) throw lastError
 
   if (sendTarget.isPhone && workingPhone !== sanitized) {
     await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)

@@ -94,6 +94,7 @@ interface RawMetaPayload {
   entry?: Array<{
     id?: unknown;
     messaging?: RawMetaEvent[];
+    standby?: RawMetaEvent[];
     changes?: RawMetaChange[];
   }>;
 }
@@ -229,7 +230,10 @@ export function normalizeMetaWebhookPayload(
   const entries = Array.isArray(typedPayload.entry) ? typedPayload.entry : [];
   for (const entry of entries) {
     const externalId = entry?.id ? String(entry.id) : undefined;
-    const messaging = Array.isArray(entry?.messaging) ? entry.messaging : [];
+    const messaging = [
+      ...(Array.isArray(entry?.messaging) ? entry.messaging : []),
+      ...(Array.isArray(entry?.standby) ? entry.standby : []),
+    ];
     for (const ev of messaging) {
       const normalized = normalizeMessagingEvent(channel, externalId, ev);
       if (normalized) out.push(normalized);

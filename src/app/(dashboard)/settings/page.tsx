@@ -1,6 +1,5 @@
 import { getCurrentAccount } from '@/lib/auth/account';
 import { canManageMembers, isAccountRole } from '@/lib/auth/roles';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
 import { SettingsClient } from '@/components/settings/settings-client';
 import type {
   OverviewCounts,
@@ -85,9 +84,7 @@ export default async function SettingsPage() {
 
     if (waRow.status === 'fulfilled' && waRow.value.data) {
       const configured = Boolean(waRow.value.data.phone_number_id);
-      const connected =
-        configured &&
-        (waRow.value.data.status === 'connected' || isDummySupabaseEnv());
+      const connected = configured && waRow.value.data.status === 'connected';
       initialWhatsapp = { configured, connected };
     } else {
       initialWhatsapp = { configured: false, connected: false };

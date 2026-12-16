@@ -493,7 +493,7 @@ export function WidgetClient({
               </pre>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground">
-                  Powered by <span className="font-mono">gemini-4-hydrogen</span> (server env) + WhatsApp handoff
+                  AI-powered instant replies + WhatsApp handoff
                 </span>
                 <Button variant="outline" size="sm" onClick={() => void handleCopyEmbed()}>
                   {copiedEmbed ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}

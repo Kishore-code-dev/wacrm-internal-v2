@@ -51,9 +51,9 @@ test('buildFailoverCandidates routes cheap first on classify tasks', () => {
   const candidates = buildFailoverCandidates(
     makeConfig({
       cheapProvider: 'openai_compatible',
-      cheapModel: 'nvidia/nemotron-3-ultra',
-      cheapBaseUrl: 'https://integrate.api.nvidia.com/v1',
-      cheapApiKey: 'nvapi-cheap',
+      cheapModel: 'meta/llama-3.3-70b-instruct',
+      cheapBaseUrl: 'https://openrouter.ai/api/v1',
+      cheapApiKey: 'test-cheap-key',
     }),
     'classify',
   );

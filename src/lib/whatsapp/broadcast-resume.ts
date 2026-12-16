@@ -21,8 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
 import { DELIVERY_LOCK_STALE_MS } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { chunk } from '@/lib/supabase/paged-query';
-import { decrypt } from '@/lib/whatsapp/encryption';
-import { isDummySupabaseEnv } from '@/lib/supabase/dummy-fetch';
+import { resolveWhatsAppCredentials } from '@/lib/whatsapp/config-mode';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 
@@ -253,15 +252,13 @@ export async function planBroadcastResume(
     );
   }
 
+  const creds = resolveWhatsAppCredentials(config);
   const plan: BroadcastPlan = {
     broadcastId,
     templateName: broadcast.template_name,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
-    accessToken:
-      isDummySupabaseEnv() || config.access_token === 'dummy-encrypted-token'
-        ? 'dummy-token'
-        : decrypt(config.access_token),
+    accessToken: creds.simulated || creds.corrupted ? 'dummy-token' : creds.accessToken,
     templateRow: resolvedTemplate.row,
     planned: slice.map((row) => ({
       recipientRowId: row.id,

@@ -321,10 +321,10 @@ export function AiConfig({
     }
     const p = next as AiProvider;
     setFallbackModel(
-      p === 'openai_compatible' ? 'nvidia/nemotron-3-ultra' : AI_PROVIDER_DEFAULT_MODEL[p],
+      p === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[p],
     );
-    if (p === 'openai_compatible' && !fallbackBaseUrl.trim()) {
-      setFallbackBaseUrl('https://integrate.api.nvidia.com/v1');
+    if (p !== 'openai_compatible') {
+      setFallbackBaseUrl('');
     }
   };
 
@@ -628,25 +628,12 @@ export function AiConfig({
 
               {provider === 'openai_compatible' && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => {
-                        setBaseUrl('https://integrate.api.nvidia.com/v1');
-                        setModel('nvidia/nemotron-3-ultra');
-                      }}
-                      className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                    >
-                      Use NVIDIA Nemotron-3-Ultra preset
-                    </button>
-                  </div>
+                  <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
                   <Input
                     id="ai-base-url"
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://integrate.api.nvidia.com/v1"
+                    placeholder="https://api.example.com/v1"
                     disabled={disabled}
                     autoComplete="off"
                   />
@@ -794,7 +781,7 @@ export function AiConfig({
                     id="ai-backup-base-url"
                     value={fallbackBaseUrl}
                     onChange={(e) => setFallbackBaseUrl(e.target.value)}
-                    placeholder="https://integrate.api.nvidia.com/v1"
+                    placeholder="https://api.example.com/v1"
                     disabled={disabled}
                     autoComplete="off"
                   />
