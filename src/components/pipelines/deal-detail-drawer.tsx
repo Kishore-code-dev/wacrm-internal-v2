@@ -16,6 +16,14 @@ import {
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import {
   Calendar,
@@ -235,19 +243,27 @@ export function DealDetailDrawer({
             {/* Stage & Outcome */}
             <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-3">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground">Pipeline Stage</p>
-                <select
+                <Label className="text-xs font-medium text-muted-foreground">Pipeline Stage</Label>
+                <Select
                   value={deal.stage_id}
                   disabled={!canSendMessages || updatingStage}
-                  onChange={(e) => void handleStageChange(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                  onValueChange={(val) => {
+                    if (val) void handleStageChange(val);
+                  }}
                 >
-                  {stages.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full border-border bg-muted text-sm text-foreground">
+                    <SelectValue>
+                      {stages.find((s) => s.id === deal.stage_id)?.name || 'Stage'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {stages.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               {deal.expected_close_date && (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

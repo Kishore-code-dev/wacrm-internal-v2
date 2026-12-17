@@ -18,8 +18,16 @@ import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -648,15 +656,23 @@ function MarketingClientInner() {
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Platform</Label>
-                      <select
+                      <Select
                         disabled
                         value={postChannel}
-                        onChange={(e) => setPostChannel(e.target.value as 'instagram' | 'facebook')}
-                        className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-muted-foreground"
+                        onValueChange={(val) => {
+                          if (val === 'instagram' || val === 'facebook') setPostChannel(val);
+                        }}
                       >
-                        <option value="instagram">Instagram (Disabled)</option>
-                        <option value="facebook">Facebook Page (Disabled)</option>
-                      </select>
+                        <SelectTrigger className="h-9 w-full bg-muted border-border text-sm text-muted-foreground">
+                          <SelectValue>
+                            {postChannel === 'instagram' ? 'Instagram (Disabled)' : 'Facebook Page (Disabled)'}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="instagram">Instagram (Disabled)</SelectItem>
+                          <SelectItem value="facebook">Facebook Page (Disabled)</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs text-muted-foreground">Schedule (optional)</Label>
@@ -706,26 +722,22 @@ function MarketingClientInner() {
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex flex-wrap items-center gap-3">
-                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-                        <input
-                          type="checkbox"
+                      <Label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer">
+                        <Checkbox
                           checked={postPendingApproval}
                           disabled
-                          onChange={(e) => setPostPendingApproval(e.target.checked)}
-                          className="rounded border-border"
+                          onCheckedChange={(checked) => setPostPendingApproval(Boolean(checked))}
                         />
                         Require approval
-                      </label>
-                      <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
-                        <input
-                          type="checkbox"
+                      </Label>
+                      <Label className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground cursor-pointer">
+                        <Checkbox
                           checked={postAsDraft}
                           disabled
-                          onChange={(e) => setPostAsDraft(e.target.checked)}
-                          className="rounded border-border"
+                          onCheckedChange={(checked) => setPostAsDraft(Boolean(checked))}
                         />
                         Save as draft
-                      </label>
+                      </Label>
                     </div>
                     <Button type="submit" size="sm" disabled>
                       {savingPost && <Loader2 className="size-3.5 animate-spin mr-1" />}
@@ -1336,30 +1348,57 @@ function MarketingClientInner() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Channel</Label>
-                <select
+                <Select
                   value={newChannel}
-                  onChange={(e) => setNewChannel(e.target.value as ChannelType)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                  onValueChange={(val) => {
+                    if (val === 'whatsapp') setNewChannel(val);
+                  }}
                 >
-                  <option value="whatsapp">WhatsApp</option>
-                  <option value="instagram" disabled>Instagram (Disabled)</option>
-                  <option value="facebook" disabled>Facebook (Disabled)</option>
-                </select>
+                  <SelectTrigger className="h-9 w-full bg-muted border-border text-sm text-foreground">
+                    <SelectValue>
+                      {newChannel === 'whatsapp'
+                        ? 'WhatsApp'
+                        : newChannel === 'instagram'
+                          ? 'Instagram (Disabled)'
+                          : 'Facebook (Disabled)'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                    <SelectItem value="instagram" disabled>
+                      Instagram (Disabled)
+                    </SelectItem>
+                    <SelectItem value="facebook" disabled>
+                      Facebook (Disabled)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Target Segment</Label>
-                <select
-                  value={newSegmentId}
-                  onChange={(e) => setNewSegmentId(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                <Select
+                  value={newSegmentId || '__none__'}
+                  onValueChange={(val) => setNewSegmentId(val && val !== '__none__' ? val : '')}
                 >
-                  <option value="">Select segment...</option>
-                  {segments.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.contact_count ?? 0})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full bg-muted border-border text-sm text-foreground">
+                    <SelectValue>
+                      {newSegmentId
+                        ? (() => {
+                            const seg = segments.find((s) => s.id === newSegmentId);
+                            return seg ? `${seg.name} (${seg.contact_count ?? 0})` : 'Select segment...';
+                          })()
+                        : 'Select segment...'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Select segment...</SelectItem>
+                    {segments.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name} ({s.contact_count ?? 0})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="space-y-1">

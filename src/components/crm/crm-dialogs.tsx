@@ -20,6 +20,16 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   CHANNEL_LABELS,
   buildWorkspaceAiFallbackReply,
@@ -141,18 +151,15 @@ function AddContactForm({
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         {error && (
-          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
-            {error}
-          </p>
+          <Alert variant="destructive" className="rounded-xl border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
+            <AlertDescription className="text-xs text-inherit">{error}</AlertDescription>
+          </Alert>
         )}
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="wacrm-contact-name"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="wacrm-contact-name" className="text-xs font-medium text-foreground/85">
             Full Name
-          </label>
+          </Label>
           <Input
             id="wacrm-contact-name"
             value={name}
@@ -164,12 +171,9 @@ function AddContactForm({
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label
-              htmlFor="wacrm-contact-phone"
-              className="text-xs font-medium text-foreground/85"
-            >
+            <Label htmlFor="wacrm-contact-phone" className="text-xs font-medium text-foreground/85">
               WhatsApp / Phone
-            </label>
+            </Label>
             <Input
               id="wacrm-contact-phone"
               value={phone}
@@ -179,12 +183,9 @@ function AddContactForm({
             />
           </div>
           <div className="space-y-1.5">
-            <label
-              htmlFor="wacrm-contact-company"
-              className="text-xs font-medium text-foreground/85"
-            >
+            <Label htmlFor="wacrm-contact-company" className="text-xs font-medium text-foreground/85">
               Company
-            </label>
+            </Label>
             <Input
               id="wacrm-contact-company"
               value={company}
@@ -196,12 +197,9 @@ function AddContactForm({
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="wacrm-contact-email"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="wacrm-contact-email" className="text-xs font-medium text-foreground/85">
             Email (optional)
-          </label>
+          </Label>
           <Input
             id="wacrm-contact-email"
             type="email"
@@ -213,28 +211,29 @@ function AddContactForm({
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-foreground/85">
+          <Label className="text-xs font-medium text-foreground/85">
             Primary Channel
-          </span>
+          </Label>
           <div className="grid grid-cols-3 gap-2">
             {(["whatsapp", "instagram", "facebook"] as const).map((ch) => {
               const isMuted = ch === "instagram" || ch === "facebook";
               return (
-                <button
+                <Button
                   key={ch}
                   type="button"
+                  variant="outline"
                   disabled={isMuted}
                   onClick={() => !isMuted && setChannel(ch)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                  className={`h-9 rounded-xl px-3 text-xs font-medium ${
                     isMuted
-                      ? "cursor-not-allowed border-border bg-muted/20 text-muted-foreground opacity-55"
+                      ? "border-border bg-muted/20 text-muted-foreground opacity-55"
                       : channel === ch
-                        ? "border-primary bg-primary/15 text-foreground"
+                        ? "border-primary bg-primary/15 text-foreground hover:bg-primary/20"
                         : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
                   {isMuted ? `${CHANNEL_LABELS[ch]} (Off)` : CHANNEL_LABELS[ch]}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -352,23 +351,19 @@ function SendMessageForm({
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         {error && (
-          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
-            {error}
-          </p>
+          <Alert variant="destructive" className="rounded-xl border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
+            <AlertDescription className="text-xs text-inherit">{error}</AlertDescription>
+          </Alert>
         )}
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="send-msg-contact"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="send-msg-contact" className="text-xs font-medium text-foreground/85">
             Contact
-          </label>
-          <select
-            id="send-msg-contact"
+          </Label>
+          <Select
             value={contactId}
-            onChange={(e) => {
-              const id = e.target.value;
+            onValueChange={(id) => {
+              if (!id) return;
               setContactId(id);
               const found = contacts.find((c) => c.id === id);
               if (found) {
@@ -379,50 +374,57 @@ function SendMessageForm({
                 );
               }
             }}
-            className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
           >
-            {contacts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {CHANNEL_LABELS[c.channel]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="send-msg-contact" className="h-10 w-full rounded-xl border-border bg-card px-3 text-sm text-foreground">
+              <SelectValue>
+                {(() => {
+                  const sel = contacts.find((c) => c.id === contactId);
+                  return sel ? `${sel.name} · ${CHANNEL_LABELS[sel.channel]}` : "Select contact";
+                })()}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {contacts.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name} · {CHANNEL_LABELS[c.channel]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-1.5">
-          <span className="text-xs font-medium text-foreground/85">Channel</span>
+          <Label className="text-xs font-medium text-foreground/85">Channel</Label>
           <div className="grid grid-cols-3 gap-2">
             {(["whatsapp", "instagram", "facebook"] as const).map((ch) => {
               const isMuted = ch === "instagram" || ch === "facebook";
               return (
-                <button
+                <Button
                   key={ch}
                   type="button"
+                  variant="outline"
                   disabled={isMuted}
                   onClick={() => !isMuted && setChannel(ch)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+                  className={`h-9 rounded-xl px-3 text-xs font-medium ${
                     isMuted
-                      ? "cursor-not-allowed border-border bg-muted/20 text-muted-foreground opacity-55"
+                      ? "border-border bg-muted/20 text-muted-foreground opacity-55"
                       : channel === ch
-                        ? "border-primary bg-primary/15 text-foreground"
+                        ? "border-primary bg-primary/15 text-foreground hover:bg-primary/20"
                         : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
                   {isMuted ? `${CHANNEL_LABELS[ch]} (Off)` : CHANNEL_LABELS[ch]}
-                </button>
+                </Button>
               );
             })}
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="send-msg-body"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="send-msg-body" className="text-xs font-medium text-foreground/85">
             Message
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id="send-msg-body"
             rows={3}
             value={text}
@@ -434,7 +436,7 @@ function SendMessageForm({
               }
             }}
             placeholder="Hi! Here is our pricing & live demo link..."
-            className="w-full resize-none rounded-xl border border-border bg-muted/50 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="min-h-20 resize-none rounded-xl border-border bg-muted/50 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
           />
         </div>
 
@@ -569,18 +571,15 @@ function CreateDealForm({
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         {error && (
-          <p className="rounded-xl border border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
-            {error}
-          </p>
+          <Alert variant="destructive" className="rounded-xl border-red-400/30 bg-red-500/20 px-3 py-2 text-xs text-red-200 in-data-[mode=light]:text-red-700">
+            <AlertDescription className="text-xs text-inherit">{error}</AlertDescription>
+          </Alert>
         )}
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="deal-title"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="deal-title" className="text-xs font-medium text-foreground/85">
             Deal Title
-          </label>
+          </Label>
           <Input
             id="deal-title"
             value={title}
@@ -591,54 +590,62 @@ function CreateDealForm({
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="deal-contact"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="deal-contact" className="text-xs font-medium text-foreground/85">
             Contact
-          </label>
-          <select
-            id="deal-contact"
+          </Label>
+          <Select
             value={contactId}
-            onChange={(e) => setContactId(e.target.value)}
-            className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
+            onValueChange={(val) => {
+              if (val) setContactId(val);
+            }}
           >
-            {contacts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} {c.company ? `(${c.company})` : ""}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="deal-contact" className="h-10 w-full rounded-xl border-border bg-card px-3 text-sm text-foreground">
+              <SelectValue>
+                {(() => {
+                  const sel = contacts.find((c) => c.id === contactId);
+                  return sel ? `${sel.name}${sel.company ? ` (${sel.company})` : ""}` : "Select contact";
+                })()}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {contacts.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name} {c.company ? `(${c.company})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label
-              htmlFor="deal-stage"
-              className="text-xs font-medium text-foreground/85"
-            >
+            <Label htmlFor="deal-stage" className="text-xs font-medium text-foreground/85">
               Stage
-            </label>
-            <select
-              id="deal-stage"
+            </Label>
+            <Select
               value={stageId}
-              onChange={(e) => setStageId(e.target.value)}
-              className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
+              onValueChange={(val) => {
+                if (val) setStageId(val);
+              }}
             >
-              {stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="deal-stage" className="h-10 w-full rounded-xl border-border bg-card px-3 text-sm text-foreground">
+                <SelectValue>
+                  {stages.find((s) => s.id === stageId)?.name ?? "Select stage"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {stages.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1.5">
-            <label
-              htmlFor="deal-value"
-              className="text-xs font-medium text-foreground/85"
-            >
+            <Label htmlFor="deal-value" className="text-xs font-medium text-foreground/85">
               Value ({currency})
-            </label>
+            </Label>
             <Input
               id="deal-value"
               type="number"
@@ -900,12 +907,9 @@ function WorkspaceTargetsForm({
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-4">
         <div className="space-y-1.5">
-          <label
-            htmlFor="sla-reply-minutes"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="sla-reply-minutes" className="text-xs font-medium text-foreground/85">
             Reply SLA Target (minutes)
-          </label>
+          </Label>
           <Input
             id="sla-reply-minutes"
             type="number"
@@ -917,12 +921,9 @@ function WorkspaceTargetsForm({
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="pipeline-revenue-goal"
-            className="text-xs font-medium text-foreground/85"
-          >
+          <Label htmlFor="pipeline-revenue-goal" className="text-xs font-medium text-foreground/85">
             Monthly Pipeline Goal ({currency})
-          </label>
+          </Label>
           <Input
             id="pipeline-revenue-goal"
             type="number"

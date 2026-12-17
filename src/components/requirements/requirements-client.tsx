@@ -24,6 +24,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   AsyncEmptyState,
   AsyncErrorBanner,
   AsyncLoadingSkeleton,
@@ -140,7 +147,12 @@ export function RequirementsClient() {
 
   async function handleCreateRequirement(e: React.FormEvent) {
     e.preventDefault();
-    if (!newContactId || !newTitle.trim() || !canEdit) return;
+    if (!canEdit) return;
+    if (!newContactId) {
+      toast.error("Please select a customer");
+      return;
+    }
+    if (!newTitle.trim()) return;
     setCreating(true);
     try {
       const res = await apiClient.post<{ data: CustomerRequirement }>("/api/requirements", {
@@ -192,31 +204,49 @@ export function RequirementsClient() {
                 className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
-            <select
-              aria-label="Filter requirement status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
-            >
-              <option value="all">All 16 Statuses</option>
-              {REQUIREMENT_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter memory provenance"
-              value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
-            >
-              <option value="all">All Memory Sources</option>
-              <option value="customer_stated">Customer Stated</option>
-              <option value="employee_verified">Employee Verified</option>
-              <option value="ai_extracted">AI Extracted</option>
-              <option value="uncertain">Uncertain</option>
-            </select>
+            <Select value={statusFilter} onValueChange={(v) => v && setStatusFilter(v)}>
+              <SelectTrigger
+                aria-label="Filter requirement status"
+                className="h-9 w-44 rounded-xl border-border bg-card text-xs text-foreground"
+              >
+                <SelectValue>
+                  {statusFilter === "all" ? "All 16 Statuses" : statusFilter.replace(/_/g, " ")}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All 16 Statuses</SelectItem>
+                {REQUIREMENT_STATUSES.map((st) => (
+                  <SelectItem key={st} value={st}>
+                    {st.replace(/_/g, " ")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={sourceFilter} onValueChange={(v) => v && setSourceFilter(v)}>
+              <SelectTrigger
+                aria-label="Filter memory provenance"
+                className="h-9 w-44 rounded-xl border-border bg-card text-xs text-foreground"
+              >
+                <SelectValue>
+                  {sourceFilter === "all"
+                    ? "All Memory Sources"
+                    : sourceFilter === "customer_stated"
+                      ? "Customer Stated"
+                      : sourceFilter === "employee_verified"
+                        ? "Employee Verified"
+                        : sourceFilter === "ai_extracted"
+                          ? "AI Extracted"
+                          : "Uncertain"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Memory Sources</SelectItem>
+                <SelectItem value="customer_stated">Customer Stated</SelectItem>
+                <SelectItem value="employee_verified">Employee Verified</SelectItem>
+                <SelectItem value="ai_extracted">AI Extracted</SelectItem>
+                <SelectItem value="uncertain">Uncertain</SelectItem>
+              </SelectContent>
+            </Select>
             {canEdit && (
               <Button
                 type="button"
@@ -235,19 +265,29 @@ export function RequirementsClient() {
             onSubmit={handleCreateRequirement}
             className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 border-t border-border pt-4"
           >
-            <select
-              required
-              value={newContactId}
-              onChange={(e) => setNewContactId(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
+            <Select
+              value={newContactId || "__none__"}
+              onValueChange={(v) => setNewContactId(!v || v === "__none__" ? "" : v)}
             >
-              <option value="">Select customer *</option>
-              {contacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name || c.phone}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-9 w-full rounded-xl border-border bg-card text-xs text-foreground">
+                <SelectValue>
+                  {newContactId
+                    ? (() => {
+                        const c = contacts.find((x) => x.id === newContactId);
+                        return c ? c.name || c.phone : "Select customer *";
+                      })()
+                    : "Select customer *"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Select customer *</SelectItem>
+                {contacts.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name || c.phone}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Input
               required
               value={newTitle}
@@ -255,18 +295,29 @@ export function RequirementsClient() {
               placeholder="Requirement title *"
               className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground lg:col-span-2"
             />
-            <select
-              value={newProductId}
-              onChange={(e) => setNewProductId(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
+            <Select
+              value={newProductId || "__none__"}
+              onValueChange={(v) => setNewProductId(!v || v === "__none__" ? "" : v)}
             >
-              <option value="">Optional catalog SKU...</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.available_qty} avail)
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-9 w-full rounded-xl border-border bg-card text-xs text-foreground">
+                <SelectValue>
+                  {newProductId
+                    ? (() => {
+                        const p = products.find((x) => x.id === newProductId);
+                        return p ? `${p.name} (${p.available_qty} avail)` : "Optional catalog SKU...";
+                      })()
+                    : "Optional catalog SKU..."}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Optional catalog SKU...</SelectItem>
+                {products.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name} ({p.available_qty} avail)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Input
               type="number"
               value={newBudget}
@@ -429,22 +480,29 @@ export function RequirementsClient() {
                               Reopen
                             </Button>
                           )}
-                          <select
-                            aria-label={`Change status for ${req.title}`}
+                          <Select
                             value={req.status}
-                            onChange={(e) =>
+                            onValueChange={(v) =>
+                              v &&
                               void handleAction(req, "status", {
-                                status: e.target.value as RequirementStatus,
+                                status: v as RequirementStatus,
                               })
                             }
-                            className="h-8 rounded-xl border border-border bg-card px-2 text-xs text-foreground"
                           >
-                            {REQUIREMENT_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {st.replace(/_/g, " ")}
-                              </option>
-                            ))}
-                          </select>
+                            <SelectTrigger
+                              aria-label={`Change status for ${req.title}`}
+                              className="h-8 w-44 rounded-xl border-border bg-card text-xs text-foreground capitalize"
+                            >
+                              <SelectValue>{req.status.replace(/_/g, " ")}</SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {REQUIREMENT_STATUSES.map((st) => (
+                                <SelectItem key={st} value={st} className="capitalize">
+                                  {st.replace(/_/g, " ")}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </>
                       )}
 

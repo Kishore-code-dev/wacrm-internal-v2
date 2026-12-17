@@ -8,6 +8,7 @@ import type { AccountMember, Lead } from '@/types';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +22,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Table,
@@ -437,10 +445,10 @@ function LeadsCommandCenter() {
       </div>
 
       {loadError && (
-        <div className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{loadError}</span>
-        </div>
+        <Alert variant="destructive" className="rounded-xl border-destructive/40 bg-destructive/10">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
       )}
 
       {/* KPI Cards */}
@@ -578,48 +586,78 @@ function LeadsCommandCenter() {
                 className="pl-9 h-9 bg-card border-border text-sm"
               />
             </div>
-            <select
-              aria-label="Filter by stage"
+            <Select
               value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
+              onValueChange={(val) => {
+                if (val) setStageFilter(val);
+              }}
             >
-              <option value="all">All Stages</option>
-              <option value="new">New</option>
-              <option value="qualified">Qualified</option>
-              <option value="contacted">Contacted</option>
-              <option value="interested">Interested</option>
-              <option value="negotiation">Negotiation</option>
-              <option value="won">Won</option>
-              <option value="lost">Lost</option>
-            </select>
-            <select
-              aria-label="Filter by source"
+              <SelectTrigger aria-label="Filter by stage" className="h-9 rounded-lg border-border bg-card text-sm text-foreground">
+                <SelectValue>
+                  {stageFilter === 'all'
+                    ? 'All Stages'
+                    : stageFilter.charAt(0).toUpperCase() + stageFilter.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Stages</SelectItem>
+                <SelectItem value="new">New</SelectItem>
+                <SelectItem value="qualified">Qualified</SelectItem>
+                <SelectItem value="contacted">Contacted</SelectItem>
+                <SelectItem value="interested">Interested</SelectItem>
+                <SelectItem value="negotiation">Negotiation</SelectItem>
+                <SelectItem value="won">Won</SelectItem>
+                <SelectItem value="lost">Lost</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
               value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
+              onValueChange={(val) => {
+                if (val) setSourceFilter(val);
+              }}
             >
-              <option value="all">All Sources</option>
-              {uniqueSources.map((src) => (
-                <option key={src} value={src}>
-                  {src.replace(/_/g, ' ')}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter by owner"
+              <SelectTrigger aria-label="Filter by source" className="h-9 rounded-lg border-border bg-card text-sm text-foreground">
+                <SelectValue>
+                  {sourceFilter === 'all' ? 'All Sources' : sourceFilter.replace(/_/g, ' ')}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Sources</SelectItem>
+                {uniqueSources.map((src) => (
+                  <SelectItem key={src} value={src}>
+                    {src.replace(/_/g, ' ')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
               value={assigneeFilter}
-              onChange={(e) => setAssigneeFilter(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
+              onValueChange={(val) => {
+                if (val) setAssigneeFilter(val);
+              }}
             >
-              <option value="all">All Owners</option>
-              <option value="unassigned">Unassigned</option>
-              {members.map((m) => (
-                <option key={m.user_id} value={m.user_id}>
-                  {m.full_name || m.role}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label="Filter by owner" className="h-9 rounded-lg border-border bg-card text-sm text-foreground">
+                <SelectValue>
+                  {assigneeFilter === 'all'
+                    ? 'All Owners'
+                    : assigneeFilter === 'unassigned'
+                      ? 'Unassigned'
+                      : (() => {
+                          const member = members.find((m) => m.user_id === assigneeFilter);
+                          return member?.full_name || member?.role || 'Owner';
+                        })()}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Owners</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                {members.map((m) => (
+                  <SelectItem key={m.user_id} value={m.user_id}>
+                    {m.full_name || m.role}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="rounded-2xl border border-border bg-card backdrop-blur-sm overflow-x-auto">
@@ -904,17 +942,29 @@ function LeadsCommandCenter() {
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Source</Label>
-                <select
+                <Select
                   value={newSource}
-                  onChange={(e) => setNewSource(e.target.value)}
-                  className="w-full h-9 rounded-md border border-border bg-muted px-3 text-sm text-foreground"
+                  onValueChange={(val) => {
+                    if (val) setNewSource(val);
+                  }}
                 >
-                  <option value="manual">Manual Entry</option>
-                  <option value="whatsapp">WhatsApp</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="facebook">Facebook</option>
-                  <option value="website">Website</option>
-                </select>
+                  <SelectTrigger className="w-full h-9 border-border bg-muted text-sm text-foreground">
+                    <SelectValue>
+                      {newSource === 'manual'
+                        ? 'Manual Entry'
+                        : newSource === 'whatsapp'
+                          ? 'WhatsApp'
+                          : newSource.charAt(0).toUpperCase() + newSource.slice(1)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="manual">Manual Entry</SelectItem>
+                    <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                    <SelectItem value="instagram">Instagram</SelectItem>
+                    <SelectItem value="facebook">Facebook</SelectItem>
+                    <SelectItem value="website">Website</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <DialogFooter>
@@ -982,17 +1032,29 @@ function LeadsCommandCenter() {
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Platform</Label>
-                <select
+                <Select
                   value={enqPlatform}
-                  onChange={(e) => setEnqPlatform(e.target.value)}
-                  className="w-full h-9 rounded-md border border-border bg-muted px-3 text-sm text-foreground"
+                  onValueChange={(val) => {
+                    if (val) setEnqPlatform(val);
+                  }}
                 >
-                  <option value="website">Website</option>
-                  <option value="landing_page">Landing Page</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="facebook">Facebook</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
+                  <SelectTrigger className="w-full h-9 border-border bg-muted text-sm text-foreground">
+                    <SelectValue>
+                      {enqPlatform === 'landing_page'
+                        ? 'Landing Page'
+                        : enqPlatform === 'whatsapp'
+                          ? 'WhatsApp'
+                          : enqPlatform.charAt(0).toUpperCase() + enqPlatform.slice(1)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="website">Website</SelectItem>
+                    <SelectItem value="landing_page">Landing Page</SelectItem>
+                    <SelectItem value="instagram">Instagram</SelectItem>
+                    <SelectItem value="facebook">Facebook</SelectItem>
+                    <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="space-y-1">

@@ -4,6 +4,13 @@ import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { useLocale, useTranslations } from "next-intl";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface DealCardProps {
   deal: Deal;
@@ -95,20 +102,33 @@ export function DealCard({ deal, stage, allStages, onEdit, onMoveStage, isOverla
       </div>
 
       {!isOverlay && onMoveStage && allStages && allStages.length > 1 && (
-        <select
-          aria-label="Move deal to stage"
-          value={stage?.id ?? ""}
+        <div
+          className="mt-2 lg:hidden"
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          onChange={(e) => onMoveStage(deal.id, e.target.value)}
-          className="mt-2 w-full rounded-md border border-border/50 bg-background/60 px-2 py-1 text-[11px] text-foreground lg:hidden"
         >
-          {allStages.map((st) => (
-            <option key={st.id} value={st.id}>
-              {st.name}
-            </option>
-          ))}
-        </select>
+          <Select
+            value={stage?.id ?? ""}
+            onValueChange={(val) => {
+              if (val) onMoveStage(deal.id, val);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Move deal to stage"
+              size="sm"
+              className="h-7 w-full border-border/50 bg-background/60 text-[11px] text-foreground"
+            >
+              <SelectValue>{stage?.name || "Move stage"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {allStages.map((st) => (
+                <SelectItem key={st.id} value={st.id}>
+                  {st.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
 
       {assigneeLabel && (

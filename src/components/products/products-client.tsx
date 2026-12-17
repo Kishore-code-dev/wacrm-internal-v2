@@ -19,6 +19,14 @@ import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AsyncEmptyState,
   AsyncErrorBanner,
@@ -197,17 +205,28 @@ export function ProductsClient() {
                 className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
-            <select
-              aria-label="Filter by availability"
-              value={stockFilter}
-              onChange={(e) => setStockFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground"
-            >
-              <option value="all">All Stock States</option>
-              <option value="in_stock">In Stock</option>
-              <option value="low_stock">Low Stock</option>
-              <option value="out_of_stock">Out of Stock</option>
-            </select>
+            <Select value={stockFilter} onValueChange={(v) => v && setStockFilter(v)}>
+              <SelectTrigger
+                aria-label="Filter by availability"
+                className="h-9 w-40 rounded-xl border-border bg-card text-xs font-medium text-foreground"
+              >
+                <SelectValue>
+                  {stockFilter === "all"
+                    ? "All Stock States"
+                    : stockFilter === "in_stock"
+                      ? "In Stock"
+                      : stockFilter === "low_stock"
+                        ? "Low Stock"
+                        : "Out of Stock"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Stock States</SelectItem>
+                <SelectItem value="in_stock">In Stock</SelectItem>
+                <SelectItem value="low_stock">Low Stock</SelectItem>
+                <SelectItem value="out_of_stock">Out of Stock</SelectItem>
+              </SelectContent>
+            </Select>
             {canEdit && (
               <Button
                 type="button"
@@ -371,7 +390,7 @@ export function ProductsClient() {
                   {isEditing ? (
                     <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
                       <div className="space-y-1">
-                        <label className="text-[10px] text-muted-foreground uppercase">New Stock Qty</label>
+                        <Label className="text-[10px] text-muted-foreground uppercase">New Stock Qty</Label>
                         <Input
                           type="number"
                           min="0"
@@ -382,9 +401,9 @@ export function ProductsClient() {
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] text-muted-foreground uppercase">
+                        <Label className="text-[10px] text-muted-foreground uppercase">
                           Price ({prod.currency || defaultCurrency})
-                        </label>
+                        </Label>
                         <Input
                           type="number"
                           min="0"

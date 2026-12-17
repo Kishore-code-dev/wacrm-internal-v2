@@ -18,6 +18,13 @@ import {
 } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -822,19 +829,31 @@ function ContactsClientInner({ initialData }: ContactsClientProps) {
             </PopoverContent>
           </Popover>
 
-          <select
-            aria-label="Filter by segment"
-            value={activeSegmentId}
-            onChange={(e) => applySegment(e.target.value)}
-            className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
+          <Select
+            value={activeSegmentId || '__all__'}
+            onValueChange={(val) =>
+              applySegment(val && val !== '__all__' ? val : '')
+            }
           >
-            <option value="">All Segments ({segments.length})</option>
-            {segments.map((seg) => (
-              <option key={seg.id} value={seg.id}>
-                {seg.name} ({seg.contact_count ?? 0})
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="Filter by segment" className="h-9 rounded-lg border-border bg-card text-sm text-foreground">
+              <SelectValue>
+                {activeSegmentId
+                  ? (() => {
+                      const seg = segments.find((s) => s.id === activeSegmentId);
+                      return seg ? `${seg.name} (${seg.contact_count ?? 0})` : `All Segments (${segments.length})`;
+                    })()
+                  : `All Segments (${segments.length})`}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All Segments ({segments.length})</SelectItem>
+              {segments.map((seg) => (
+                <SelectItem key={seg.id} value={seg.id}>
+                  {seg.name} ({seg.contact_count ?? 0})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           {canEdit && (
             <Button

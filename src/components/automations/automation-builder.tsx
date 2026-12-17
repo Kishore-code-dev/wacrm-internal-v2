@@ -36,7 +36,9 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -77,7 +79,9 @@ import { cn } from "@/lib/utils"
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -336,9 +340,6 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
   )
 }
 
-const SELECT_CLASS =
-  "w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
-
 /** Tag dropdown by name + color, storing the tag's id. Falls back to a
  *  raw id input when no tags exist yet. */
 function TagSelect({
@@ -369,23 +370,33 @@ function TagSelect({
         style={{ backgroundColor: selected?.color ?? "transparent" }}
         aria-hidden
       />
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={SELECT_CLASS}
+      <Select
+        value={value || "__none__"}
+        onValueChange={(v) => onChange(!v || v === "__none__" ? "" : v)}
       >
-        <option value="">{t("tags.select")}</option>
-        {tags.map((tg) => (
-          <option key={tg.id} value={tg.id}>
-            {tg.name}
-          </option>
-        ))}
-        {/* Preserve a saved tag that's since been deleted so editing an
-            existing automation doesn't silently drop it. */}
-        {value && !selected && (
-          <option value={value}>{t("tags.unknown", { id: value })}</option>
-        )}
-      </select>
+        <SelectTrigger className="w-full bg-muted text-foreground">
+          <SelectValue>
+            {value
+              ? selected
+                ? selected.name
+                : t("tags.unknown", { id: value })
+              : t("tags.select")}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">{t("tags.select")}</SelectItem>
+          {tags.map((tg) => (
+            <SelectItem key={tg.id} value={tg.id}>
+              {tg.name}
+            </SelectItem>
+          ))}
+          {/* Preserve a saved tag that's since been deleted so editing an
+              existing automation doesn't silently drop it. */}
+          {value && !selected && (
+            <SelectItem value={value}>{t("tags.unknown", { id: value })}</SelectItem>
+          )}
+        </SelectContent>
+      </Select>
     </div>
   )
 }
@@ -407,28 +418,43 @@ function ContactFieldSelect({
   const customValue = value.startsWith("custom:") ? value : ""
   const knownCustom =
     customValue && customFields.some((f) => `custom:${f.id}` === customValue)
+  const currentField = value || "name"
+  const customMatch = customFields.find((f) => `custom:${f.id}` === currentField)
+  const fieldDisplayLabel =
+    currentField === "name"
+      ? t("fields.name")
+      : currentField === "email"
+        ? t("fields.email")
+        : currentField === "company"
+          ? t("fields.company")
+          : customMatch
+            ? customMatch.field_name
+            : t("fields.unknown", { id: currentField })
+
   return (
-    <select
-      value={value || "name"}
-      onChange={(e) => onChange(e.target.value)}
-      className={SELECT_CLASS}
-    >
-      <option value="name">{t("fields.name")}</option>
-      <option value="email">{t("fields.email")}</option>
-      <option value="company">{t("fields.company")}</option>
-      {customFields.length > 0 && (
-        <optgroup label={t("fields.customFields")}>
-          {customFields.map((f) => (
-            <option key={f.id} value={`custom:${f.id}`}>
-              {f.field_name}
-            </option>
-          ))}
-        </optgroup>
-      )}
-      {customValue && !knownCustom && (
-        <option value={customValue}>{t("fields.unknown", { id: customValue })}</option>
-      )}
-    </select>
+    <Select value={currentField} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger className="w-full bg-muted text-foreground">
+        <SelectValue>{fieldDisplayLabel}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="name">{t("fields.name")}</SelectItem>
+        <SelectItem value="email">{t("fields.email")}</SelectItem>
+        <SelectItem value="company">{t("fields.company")}</SelectItem>
+        {customFields.length > 0 && (
+          <SelectGroup>
+            <SelectLabel>{t("fields.customFields")}</SelectLabel>
+            {customFields.map((f) => (
+              <SelectItem key={f.id} value={`custom:${f.id}`}>
+                {f.field_name}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        )}
+        {customValue && !knownCustom && (
+          <SelectItem value={customValue}>{t("fields.unknown", { id: customValue })}</SelectItem>
+        )}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -456,21 +482,31 @@ function AgentSelect({
   }
   const selected = members.find((m) => m.user_id === value)
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={SELECT_CLASS}
+    <Select
+      value={value || "__none__"}
+      onValueChange={(v) => onChange(!v || v === "__none__" ? "" : v)}
     >
-      <option value="">{t("agents.select")}</option>
-      {members.map((m) => (
-        <option key={m.user_id} value={m.user_id}>
-          {m.full_name || m.email || m.user_id}
-        </option>
-      ))}
-      {value && !selected && (
-        <option value={value}>{t("agents.unknown", { id: value })}</option>
-      )}
-    </select>
+      <SelectTrigger className="w-full bg-muted text-foreground">
+        <SelectValue>
+          {value
+            ? selected
+              ? selected.full_name || selected.email || selected.user_id
+              : t("agents.unknown", { id: value })
+            : t("agents.select")}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="__none__">{t("agents.select")}</SelectItem>
+        {members.map((m) => (
+          <SelectItem key={m.user_id} value={m.user_id}>
+            {m.full_name || m.email || m.user_id}
+          </SelectItem>
+        ))}
+        {value && !selected && (
+          <SelectItem value={value}>{t("agents.unknown", { id: value })}</SelectItem>
+        )}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -521,10 +557,10 @@ function DealPipelineFields({
   return (
     <>
       <FieldBlock label={t("pipelines.pipelineLabel")}>
-        <select
-          value={pipelineId}
-          onChange={(e) => {
-            const nextPipelineId = e.target.value
+        <Select
+          value={pipelineId || "__none__"}
+          onValueChange={(v) => {
+            const nextPipelineId = !v || v === "__none__" ? "" : v
             const firstStage = stages.find(
               (s) => s.pipeline_id === nextPipelineId
             )
@@ -533,40 +569,62 @@ function DealPipelineFields({
               stage_id: firstStage?.id ?? "",
             })
           }}
-          className={SELECT_CLASS}
         >
-          <option value="">{t("pipelines.selectPipeline")}</option>
-          {pipelines.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          {pipelineId && !selectedPipeline && (
-            <option value={pipelineId}>{t("pipelines.unknownPipeline", { id: pipelineId })}</option>
-          )}
-        </select>
+          <SelectTrigger className="w-full bg-muted text-foreground">
+            <SelectValue>
+              {pipelineId
+                ? selectedPipeline
+                  ? selectedPipeline.name
+                  : t("pipelines.unknownPipeline", { id: pipelineId })
+                : t("pipelines.selectPipeline")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">{t("pipelines.selectPipeline")}</SelectItem>
+            {pipelines.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+              </SelectItem>
+            ))}
+            {pipelineId && !selectedPipeline && (
+              <SelectItem value={pipelineId}>{t("pipelines.unknownPipeline", { id: pipelineId })}</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
       </FieldBlock>
       <FieldBlock label={t("pipelines.stageLabel")}>
-        <select
-          value={stageId}
-          onChange={(e) =>
-            onChange({ pipeline_id: pipelineId, stage_id: e.target.value })
+        <Select
+          value={stageId || "__none__"}
+          onValueChange={(v) =>
+            onChange({ pipeline_id: pipelineId, stage_id: !v || v === "__none__" ? "" : v })
           }
-          className={SELECT_CLASS}
           disabled={!pipelineId || stageOptions.length === 0}
         >
-          <option value="">
-            {pipelineId ? t("pipelines.selectStage") : t("pipelines.selectPipelineFirst")}
-          </option>
-          {stageOptions.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-          {stageId && pipelineId && !selectedStage && (
-            <option value={stageId}>{t("pipelines.unknownStage", { id: stageId })}</option>
-          )}
-        </select>
+          <SelectTrigger className="w-full bg-muted text-foreground">
+            <SelectValue>
+              {stageId && pipelineId
+                ? selectedStage
+                  ? selectedStage.name
+                  : t("pipelines.unknownStage", { id: stageId })
+                : pipelineId
+                  ? t("pipelines.selectStage")
+                  : t("pipelines.selectPipelineFirst")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">
+              {pipelineId ? t("pipelines.selectStage") : t("pipelines.selectPipelineFirst")}
+            </SelectItem>
+            {stageOptions.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.name}
+              </SelectItem>
+            ))}
+            {stageId && pipelineId && !selectedStage && (
+              <SelectItem value={stageId}>{t("pipelines.unknownStage", { id: stageId })}</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
       </FieldBlock>
     </>
   )
@@ -623,29 +681,43 @@ function SendTemplateFields({
 
   return (
     <FieldBlock label={t("templates.templateLabel")}>
-      <select
-        value={current}
-        onChange={(e) => {
-          const [name, lang] = e.target.value.split("::")
+      <Select
+        value={current || "__none__"}
+        onValueChange={(v) => {
+          if (!v || v === "__none__") {
+            onChange({ template_name: "", language: "" })
+            return
+          }
+          const [name, lang] = v.split("::")
           onChange({ template_name: name ?? "", language: lang ?? "" })
         }}
-        className={SELECT_CLASS}
       >
-        <option value="">{t("templates.select")}</option>
-        {templates.map((tmpl) => {
-          const lang = tmpl.language ?? "en_US"
-          return (
-            <option key={tmpl.id} value={toValue(tmpl.name, lang)}>
-              {tmpl.name} ({lang})
-            </option>
-          )
-        })}
-        {current && !hasMatch && (
-          <option value={current}>
-            {t("templates.unknown", { name: templateName, lang: language || t("templates.unknownLang") })}
-          </option>
-        )}
-      </select>
+        <SelectTrigger className="w-full bg-muted text-foreground">
+          <SelectValue>
+            {current
+              ? hasMatch
+                ? `${templateName} (${language || "en_US"})`
+                : t("templates.unknown", { name: templateName, lang: language || t("templates.unknownLang") })
+              : t("templates.select")}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">{t("templates.select")}</SelectItem>
+          {templates.map((tmpl) => {
+            const lang = tmpl.language ?? "en_US"
+            return (
+              <SelectItem key={tmpl.id} value={toValue(tmpl.name, lang)}>
+                {tmpl.name} ({lang})
+              </SelectItem>
+            )
+          })}
+          {current && !hasMatch && (
+            <SelectItem value={current}>
+              {t("templates.unknown", { name: templateName, lang: language || t("templates.unknownLang") })}
+            </SelectItem>
+          )}
+        </SelectContent>
+      </Select>
     </FieldBlock>
   )
 }
@@ -787,19 +859,21 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           switch moves to the right of the save button, so the name input
           gets maximum width. */}
       <header className="flex flex-shrink-0 items-center gap-2 border-b border-border bg-card/80 px-3 py-3 sm:gap-3 sm:px-4">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           onClick={() => router.push("/automations")}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="h-9 w-9 flex-shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t("backToAutomations")}
         >
           <ArrowLeft className="h-4 w-4" />
-        </button>
-        <input
+        </Button>
+        <Input
           value={state.name}
           onChange={(e) => patchTop("name", e.target.value)}
           placeholder={t("untitled")}
-          className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 text-sm font-semibold text-foreground placeholder:text-muted-foreground focus:bg-muted focus:outline-none sm:text-base"
+          className="min-w-0 flex-1 border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-foreground placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:border-border sm:text-base shadow-none"
         />
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="hidden sm:inline">{t("active")}</span>
@@ -893,20 +967,24 @@ function TriggerCard({
         {open && (
           <div className="space-y-3 border-t border-border px-4 py-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <Label className="mb-1 block text-xs font-medium text-muted-foreground">
                 {t("triggerType")}
-              </label>
-              <select
+              </Label>
+              <Select
                 value={type}
-                onChange={(e) => onTypeChange(e.target.value as AutomationTriggerType)}
-                className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                onValueChange={(v) => v && onTypeChange(v as AutomationTriggerType)}
               >
-                {TRIGGER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {t(`triggers.${o.value}.label`)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full bg-muted text-foreground">
+                  <SelectValue>{t(`triggers.${type}.label`)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {TRIGGER_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {t(`triggers.${o.value}.label`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {t(`triggers.${type}.hint`)}
               </p>
@@ -923,9 +1001,9 @@ function TriggerCard({
             )}
             {type === "tag_added" && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                <Label className="mb-1 block text-xs font-medium text-muted-foreground">
                   {t("config.tagLabel")}
-                </label>
+                </Label>
                 <TagSelect
                   value={(config.tag_id as string) ?? ""}
                   onChange={(v) => onConfigChange({ ...config, tag_id: v })}
@@ -935,9 +1013,9 @@ function TriggerCard({
             )}
             {type === "time_based" && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                <Label className="mb-1 block text-xs font-medium text-muted-foreground">
                   {t("schedule")}
-                </label>
+                </Label>
                 <Input
                   placeholder={t("schedulePlaceholder")}
                   value={(config.schedule as string) ?? ""}
@@ -1000,9 +1078,9 @@ function KeywordMatchConfig({
   return (
     <div className="space-y-2">
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
+        <Label className="mb-1 block text-xs font-medium text-muted-foreground">
           {t("keywords")}
-        </label>
+        </Label>
         <Input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -1018,23 +1096,34 @@ function KeywordMatchConfig({
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
+        <Label className="mb-1 block text-xs font-medium text-muted-foreground">
           {t("config.matchType")}
-        </label>
-        <select
+        </Label>
+        <Select
           value={config?.match_type ?? "contains"}
-          onChange={(e) =>
+          onValueChange={(v) =>
+            v &&
             onChange({
               ...config,
-              match_type: e.target.value as "exact" | "contains" | "word",
+              match_type: v as "exact" | "contains" | "word",
             })
           }
-          className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground focus:outline-none"
         >
-          <option value="contains">{t("config.matchContains")}</option>
-          <option value="word">{t("config.matchWord")}</option>
-          <option value="exact">{t("config.matchExact")}</option>
-        </select>
+          <SelectTrigger className="w-full bg-muted text-foreground">
+            <SelectValue>
+              {(config?.match_type ?? "contains") === "word"
+                ? t("config.matchWord")
+                : (config?.match_type ?? "contains") === "exact"
+                  ? t("config.matchExact")
+                  : t("config.matchContains")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="contains">{t("config.matchContains")}</SelectItem>
+            <SelectItem value="word">{t("config.matchWord")}</SelectItem>
+            <SelectItem value="exact">{t("config.matchExact")}</SelectItem>
+          </SelectContent>
+        </Select>
         {/* Only worth explaining for `word` — "contains" and "exact" read
             for themselves, and this is the one that changes which messages
             fire an automation in a way that isn't obvious. */}
@@ -1073,9 +1162,9 @@ function InteractiveReplyConfig({
 
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+      <Label className="mb-1 block text-xs font-medium text-muted-foreground">
         {t("replyIds")}
-      </label>
+      </Label>
       <Input
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -1370,16 +1459,21 @@ function ConditionEditor({
   return (
     <>
       <FieldBlock label={t("config.subjectLabel")}>
-        <select
-          value={subject}
-          onChange={(e) => set({ subject: e.target.value })}
-          className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
-        >
-          <option value="tag_presence">{t("config.subjects.tag_presence")}</option>
-          <option value="contact_field">{t("config.subjects.contact_field")}</option>
-          <option value="message_content">{t("config.subjects.message_content")}</option>
-          <option value="time_of_day">{t("config.subjects.time_of_day")}</option>
-        </select>
+        <Select value={subject} onValueChange={(v) => v && set({ subject: v })}>
+          <SelectTrigger className="w-full bg-muted text-foreground">
+            <SelectValue>
+              {["tag_presence", "contact_field", "message_content", "time_of_day"].includes(subject)
+                ? t(`config.subjects.${subject}`)
+                : subject}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="tag_presence">{t("config.subjects.tag_presence")}</SelectItem>
+            <SelectItem value="contact_field">{t("config.subjects.contact_field")}</SelectItem>
+            <SelectItem value="message_content">{t("config.subjects.message_content")}</SelectItem>
+            <SelectItem value="time_of_day">{t("config.subjects.time_of_day")}</SelectItem>
+          </SelectContent>
+        </Select>
       </FieldBlock>
       {subject !== "message_content" && (
         <FieldBlock label={t("config.operandLabel")}>
@@ -1474,12 +1568,11 @@ function StepEditor({
               })
             }
           />
-          <label className="flex items-start gap-2 text-xs text-foreground">
-            <input
-              type="checkbox"
+          <Label className="flex items-start gap-2 text-xs font-normal text-foreground cursor-pointer">
+            <Checkbox
               checked={cfg.wait_for_reply === true}
-              onChange={(e) => set({ wait_for_reply: e.target.checked })}
-              className="mt-0.5 h-3.5 w-3.5 accent-primary"
+              onCheckedChange={(c) => set({ wait_for_reply: c === true })}
+              className="mt-0.5"
             />
             <span>
               {t("config.waitForReply")}
@@ -1487,7 +1580,7 @@ function StepEditor({
                 {t("config.waitForReplyHint")}
               </span>
             </span>
-          </label>
+          </Label>
         </>
       )
     case "send_template":
@@ -1514,14 +1607,22 @@ function StepEditor({
       return (
         <>
           <FieldBlock label={t("config.modeLabel")}>
-            <select
+            <Select
               value={(cfg.mode as string) ?? "round_robin"}
-              onChange={(e) => set({ mode: e.target.value })}
-              className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
+              onValueChange={(v) => v && set({ mode: v })}
             >
-              <option value="round_robin">{t("config.modes.round_robin")}</option>
-              <option value="specific">{t("config.modes.specific")}</option>
-            </select>
+              <SelectTrigger className="w-full bg-muted text-foreground">
+                <SelectValue>
+                  {((cfg.mode as string) ?? "round_robin") === "specific"
+                    ? t("config.modes.specific")
+                    : t("config.modes.round_robin")}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="round_robin">{t("config.modes.round_robin")}</SelectItem>
+                <SelectItem value="specific">{t("config.modes.specific")}</SelectItem>
+              </SelectContent>
+            </Select>
           </FieldBlock>
           {cfg.mode === "specific" && (
             <FieldBlock label={t("config.agentLabel")}>
@@ -1593,15 +1694,25 @@ function StepEditor({
             />
           </FieldBlock>
           <FieldBlock label={t("config.unitLabel")}>
-            <select
+            <Select
               value={(cfg.unit as string) ?? "hours"}
-              onChange={(e) => set({ unit: e.target.value })}
-              className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
+              onValueChange={(v) => v && set({ unit: v })}
             >
-              <option value="minutes">{t("config.units.minutes")}</option>
-              <option value="hours">{t("config.units.hours")}</option>
-              <option value="days">{t("config.units.days")}</option>
-            </select>
+              <SelectTrigger className="w-full bg-muted text-foreground">
+                <SelectValue>
+                  {((cfg.unit as string) ?? "hours") === "minutes"
+                    ? t("config.units.minutes")
+                    : ((cfg.unit as string) ?? "hours") === "days"
+                      ? t("config.units.days")
+                      : t("config.units.hours")}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="minutes">{t("config.units.minutes")}</SelectItem>
+                <SelectItem value="hours">{t("config.units.hours")}</SelectItem>
+                <SelectItem value="days">{t("config.units.days")}</SelectItem>
+              </SelectContent>
+            </Select>
           </FieldBlock>
         </div>
       )
@@ -1646,7 +1757,7 @@ function FieldBlock({
 }) {
   return (
     <div className="mb-2 last:mb-0">
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">{label}</label>
+      <Label className="mb-1 block text-xs font-medium text-muted-foreground">{label}</Label>
       {children}
     </div>
   )

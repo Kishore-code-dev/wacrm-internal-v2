@@ -8,6 +8,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -377,38 +385,52 @@ export function PlatformClient() {
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="space-y-1 w-40">
                     <Label className="text-xs text-muted-foreground">Plan Tier</Label>
-                    <select
+                    <Select
                       value={newPlan}
-                      onChange={(e) =>
-                        setNewPlan(e.target.value as 'starter' | 'growth' | 'enterprise')
+                      onValueChange={(v) =>
+                        v && setNewPlan(v as 'starter' | 'growth' | 'enterprise')
                       }
-                      className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
                     >
-                      <option value="starter">Starter (3 seats)</option>
-                      <option value="growth">Growth (15 seats)</option>
-                      <option value="enterprise">Enterprise (50 seats)</option>
-                    </select>
+                      <SelectTrigger className="h-9 w-full bg-muted border-border text-sm">
+                        <SelectValue>
+                          {newPlan === 'starter'
+                            ? 'Starter (3 seats)'
+                            : newPlan === 'growth'
+                              ? 'Growth (15 seats)'
+                              : 'Enterprise (50 seats)'}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="starter">Starter (3 seats)</SelectItem>
+                        <SelectItem value="growth">Growth (15 seats)</SelectItem>
+                        <SelectItem value="enterprise">Enterprise (50 seats)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1 w-36">
                     <Label className="text-xs text-muted-foreground">Initial Status</Label>
-                    <select
+                    <Select
                       value={newStatus}
-                      onChange={(e) => setNewStatus(e.target.value as 'active' | 'trial')}
-                      className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                      onValueChange={(v) => v && setNewStatus(v as 'active' | 'trial')}
                     >
-                      <option value="active">active</option>
-                      <option value="trial">trial (14d)</option>
-                    </select>
+                      <SelectTrigger className="h-9 w-full bg-muted border-border text-sm">
+                        <SelectValue>
+                          {newStatus === 'trial' ? 'trial (14d)' : 'active'}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="active">active</SelectItem>
+                        <SelectItem value="trial">trial (14d)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground pb-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
+                  <Label className="flex items-center gap-2 text-xs font-normal text-muted-foreground pb-2 cursor-pointer select-none">
+                    <Checkbox
                       checked={includeSampleData}
-                      onChange={(e) => setIncludeSampleData(e.target.checked)}
-                      className="rounded border-border"
+                      onCheckedChange={(c) => setIncludeSampleData(c === true)}
                     />
                     Seed starter CRM demo records
-                  </label>
+                  </Label>
                 </div>
                 <Button type="submit" size="sm" disabled={provisioning}>
                   {provisioning ? (
@@ -599,30 +621,37 @@ export function PlatformClient() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Plan Tier</Label>
-                    <select
-                      value={plan}
-                      onChange={(e) => setPlan(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
-                    >
-                      <option value="starter">starter</option>
-                      <option value="growth">growth</option>
-                      <option value="enterprise">enterprise</option>
-                      {plan !== 'starter' && plan !== 'growth' && plan !== 'enterprise' && (
-                        <option value={plan}>{plan}</option>
-                      )}
-                    </select>
+                    <Select value={plan} onValueChange={(v) => v && setPlan(v)}>
+                      <SelectTrigger className="h-9 w-full bg-muted border-border text-sm">
+                        <SelectValue>{plan}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="starter">starter</SelectItem>
+                        <SelectItem value="growth">growth</SelectItem>
+                        <SelectItem value="enterprise">enterprise</SelectItem>
+                        {plan !== 'starter' && plan !== 'growth' && plan !== 'enterprise' && (
+                          <SelectItem value={plan}>{plan}</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">Status</Label>
-                    <select
+                    <Select
                       value={status}
-                      onChange={(e) => setStatus(e.target.value as 'active' | 'suspended' | 'trial')}
-                      className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                      onValueChange={(v) =>
+                        v && setStatus(v as 'active' | 'suspended' | 'trial')
+                      }
                     >
-                      <option value="active">active</option>
-                      <option value="trial">trial</option>
-                      <option value="suspended">suspended</option>
-                    </select>
+                      <SelectTrigger className="h-9 w-full bg-muted border-border text-sm">
+                        <SelectValue>{status}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="active">active</SelectItem>
+                        <SelectItem value="trial">trial</SelectItem>
+                        <SelectItem value="suspended">suspended</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2">

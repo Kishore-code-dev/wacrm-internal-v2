@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/client";
 import { isCloudSqlBrowserMode, isSqlBrowserMode } from "@/lib/supabase/dummy-fetch";
 import type { AuthUiMode } from "@/lib/auth/bootstrap-status";
 import { GoogleMark, WacrmAuthShowcase } from "@/components/auth/wacrm-auth-showcase";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   AlertTriangle,
   ArrowRight,
@@ -484,15 +486,14 @@ function LoginClientInner({
                   </div>
                 </div>
 
-                <label className="m-0 flex cursor-pointer items-center gap-[9px] pt-1 text-[13px] font-medium text-[#42524a]">
-                  <input
-                    type="checkbox"
+                <Label className="m-0 flex cursor-pointer items-center gap-[9px] pt-1 text-[13px] font-medium text-[#42524a]">
+                  <Checkbox
                     checked={claimSampleData}
-                    onChange={(e) => setClaimSampleData(e.target.checked)}
-                    className="relative m-0 grid h-[17px] w-[17px] cursor-pointer appearance-none place-items-center rounded-[5px] border-[1.5px] border-[#bccbc3] bg-white transition-all checked:border-[#1fa463] checked:bg-[#1fa463] after:mt-[-2px] after:h-1 after:w-2 after:scale-0 after:-rotate-45 after:border-b-2 after:border-l-2 after:border-white after:transition-transform after:content-[''] checked:after:scale-100"
+                    onCheckedChange={(c) => setClaimSampleData(c === true)}
+                    className="h-[17px] w-[17px] rounded-[5px] border-[1.5px] border-[#bccbc3] bg-white data-[checked]:border-[#1fa463] data-[checked]:bg-[#1fa463] data-[checked]:text-white shadow-none"
                   />
                   <span>Load sample CRM contacts, chats &amp; deals</span>
-                </label>
+                </Label>
 
                 <button
                   type="submit"
@@ -651,15 +652,14 @@ function LoginClientInner({
                 </div>
 
                 <div className="mb-[18px] mt-0.5 flex items-center justify-between text-[13.5px]">
-                  <label className="m-0 flex cursor-pointer items-center gap-[9px] font-medium text-[#42524a]">
-                    <input
-                      type="checkbox"
+                  <Label className="m-0 flex cursor-pointer items-center gap-[9px] text-[13.5px] font-medium text-[#42524a]">
+                    <Checkbox
                       checked={remember}
-                      onChange={(e) => setRemember(e.target.checked)}
-                      className="relative m-0 grid h-[18px] w-[18px] cursor-pointer appearance-none place-items-center rounded-[6px] border-[1.5px] border-[#bccbc3] bg-white transition-all checked:border-[#1fa463] checked:bg-[#1fa463] after:mt-[-2px] after:h-1 after:w-2 after:scale-0 after:-rotate-45 after:border-b-2 after:border-l-2 after:border-white after:transition-transform after:content-[''] checked:after:scale-100"
+                      onCheckedChange={(c) => setRemember(c === true)}
+                      className="h-[18px] w-[18px] rounded-[6px] border-[1.5px] border-[#bccbc3] bg-white data-[checked]:border-[#1fa463] data-[checked]:bg-[#1fa463] data-[checked]:text-white shadow-none"
                     />
                     <span>Keep me signed in</span>
-                  </label>
+                  </Label>
                   <Link
                     href="/forgot-password"
                     className="font-semibold text-[#0e6b42] no-underline hover:underline hover:underline-offset-[3px]"

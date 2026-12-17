@@ -23,6 +23,15 @@ import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AsyncEmptyState,
   AsyncErrorBanner,
@@ -235,32 +244,56 @@ export function RecoveryClient() {
                 className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
-            <select
-              aria-label="Filter match type"
+            <Select
               value={matchFilter}
-              onChange={(e) => setMatchFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
+              onValueChange={(val) => {
+                if (val) setMatchFilter(val);
+              }}
             >
-              <option value="all">All Match Types</option>
-              <option value="exact_match">Exact Match</option>
-              <option value="partial_match">Partial Match</option>
-              <option value="alternative_match">Alternative Match</option>
-            </select>
-            <select
-              aria-label="Filter recovery status"
+              <SelectTrigger aria-label="Filter match type" className="h-9 rounded-xl border-border bg-card text-xs text-foreground">
+                <SelectValue>
+                  {matchFilter === "all"
+                    ? "All Match Types"
+                    : matchFilter === "exact_match"
+                      ? "Exact Match"
+                      : matchFilter === "partial_match"
+                        ? "Partial Match"
+                        : "Alternative Match"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Match Types</SelectItem>
+                <SelectItem value="exact_match">Exact Match</SelectItem>
+                <SelectItem value="partial_match">Partial Match</SelectItem>
+                <SelectItem value="alternative_match">Alternative Match</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
+              onValueChange={(val) => {
+                if (val) setStatusFilter(val);
+              }}
             >
-              <option value="all">All Statuses</option>
-              <option value="ready_to_contact">Ready to Contact</option>
-              <option value="pending_verification">Pending Verification</option>
-              <option value="approved">Approved</option>
-              <option value="contacted">Contacted</option>
-              <option value="converted">Converted</option>
-              <option value="lost">Lost</option>
-              <option value="rejected">Rejected</option>
-            </select>
+              <SelectTrigger aria-label="Filter recovery status" className="h-9 rounded-xl border-border bg-card text-xs text-foreground">
+                <SelectValue>
+                  {statusFilter === "all"
+                    ? "All Statuses"
+                    : statusFilter
+                        .replace(/_/g, " ")
+                        .replace(/\b\w/g, (ch) => ch.toUpperCase())}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="ready_to_contact">Ready to Contact</SelectItem>
+                <SelectItem value="pending_verification">Pending Verification</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="contacted">Contacted</SelectItem>
+                <SelectItem value="converted">Converted</SelectItem>
+                <SelectItem value="lost">Lost</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+              </SelectContent>
+            </Select>
             {canEdit && (
               <Button
                 type="button"
@@ -371,10 +404,10 @@ export function RecoveryClient() {
 
                   {!isTerminal && (
                     <div className="space-y-2 rounded-2xl border border-border bg-muted/40 p-3.5">
-                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                         Prepared {opp.channel} Recovery Reply (Editable before approval/send)
-                      </label>
-                      <textarea
+                      </Label>
+                      <Textarea
                         rows={2}
                         aria-label={`Prepared recovery message for ${opp.contact?.name || opp.id}`}
                         value={drafts[opp.id] ?? opp.prepared_message ?? ""}
@@ -382,7 +415,7 @@ export function RecoveryClient() {
                           setDrafts((prev) => ({ ...prev, [opp.id]: e.target.value }))
                         }
                         disabled={!canEdit || isBusy}
-                        className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-emerald-400/50 focus:outline-none"
+                        className="min-h-14 w-full rounded-xl border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
                       />
 
                       {canEdit && (

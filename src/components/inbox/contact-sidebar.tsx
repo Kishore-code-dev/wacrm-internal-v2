@@ -6,7 +6,6 @@ import { apiClient, createRequestTracker } from "@/lib/api/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import { formatCurrency } from "@/lib/currency";
-import { cn } from "@/lib/utils";
 import type {
   Contact,
   Deal,
@@ -41,6 +40,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -420,8 +420,7 @@ export function ContactSidebar({
           <div className="mt-4 space-y-2">
             <button
               onClick={handleCopyPhone}
-              style={{ cursor: "pointer" }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted"
             >
               <Phone className="h-4 w-4 text-muted-foreground" />
               <span className="flex-1 text-left">
@@ -519,8 +518,7 @@ export function ContactSidebar({
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     disabled={savingTags}
-                    style={{ cursor: savingTags ? "not-allowed" : "pointer" }}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Plus className="h-3 w-3" />
                     {tSidebar("addTags")}
@@ -541,8 +539,7 @@ export function ContactSidebar({
                             checked={tags.some((assigned) => assigned.id === tag.id)}
                             onCheckedChange={() => void handleToggleTag(tag.id)}
                             disabled={savingTags}
-                            style={{ cursor: savingTags ? "default" : "pointer" }}
-                            className="text-sm text-popover-foreground"
+                            className="cursor-pointer text-sm text-popover-foreground data-[disabled]:cursor-default"
                           >
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
@@ -578,8 +575,7 @@ export function ContactSidebar({
                         title={tSidebar("removeTag", { tag: tag.name })}
                         onClick={() => void handleToggleTag(tag.id)}
                         disabled={savingTags}
-                        style={{ cursor: savingTags ? "default" : "pointer" }}
-                        className="rounded-full opacity-70 transition-opacity hover:opacity-100 disabled:opacity-40"
+                        className="cursor-pointer rounded-full opacity-70 transition-opacity hover:opacity-100 disabled:cursor-default disabled:opacity-40"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -826,12 +822,12 @@ export function ContactSidebar({
             </div>
             <div className="mt-2">
               <div className="flex gap-2">
-                <textarea
+                <Textarea
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   placeholder={tSidebar("addNotePlaceholder")}
                   rows={2}
-                  className="flex-1 resize-none rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
+                  className="min-h-14 flex-1 resize-none rounded-lg border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-primary/50"
                 />
                 <Button
                   size="sm"

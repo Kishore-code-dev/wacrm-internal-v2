@@ -14,6 +14,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -393,36 +400,53 @@ export function LeadDetailDrawer({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Lifecycle Stage</Label>
-                <select
-                  aria-label="Lead lifecycle stage"
+                <Select
                   value={stage}
                   disabled={!canSendMessages}
-                  onChange={(e) => setStage(e.target.value as LeadStage)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground capitalize outline-none"
+                  onValueChange={(val) => {
+                    if (val) setStage(val as LeadStage);
+                  }}
                 >
-                  {LEAD_STAGES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger aria-label="Lead lifecycle stage" className="h-9 w-full border-border bg-muted text-sm text-foreground capitalize">
+                    <SelectValue>{stage}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LEAD_STAGES.map((st) => (
+                      <SelectItem key={st} value={st} className="capitalize">
+                        {st}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Assigned Owner</Label>
-                <select
-                  aria-label="Assigned owner"
-                  value={assignedTo}
+                <Select
+                  value={assignedTo || '__unassigned__'}
                   disabled={!canSendMessages}
-                  onChange={(e) => setAssignedTo(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground outline-none"
+                  onValueChange={(val) =>
+                    setAssignedTo(val && val !== '__unassigned__' ? val : '')
+                  }
                 >
-                  <option value="">Unassigned</option>
-                  {members.map((m) => (
-                    <option key={m.user_id} value={m.user_id}>
-                      {m.full_name || m.email || m.role}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger aria-label="Assigned owner" className="h-9 w-full border-border bg-muted text-sm text-foreground">
+                    <SelectValue>
+                      {assignedTo
+                        ? (() => {
+                            const member = members.find((m) => m.user_id === assignedTo);
+                            return member?.full_name || member?.email || member?.role || 'Assigned';
+                          })()
+                        : 'Unassigned'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__unassigned__">Unassigned</SelectItem>
+                    {members.map((m) => (
+                      <SelectItem key={m.user_id} value={m.user_id}>
+                        {m.full_name || m.email || m.role}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

@@ -22,6 +22,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   AsyncEmptyState,
   AsyncErrorBanner,
   AsyncLoadingSkeleton,
@@ -117,7 +124,12 @@ export function AfterSalesClient() {
 
   async function handleCreateRecord(e: React.FormEvent) {
     e.preventDefault();
-    if (!newTitle.trim() || !newContactId || !canEdit) return;
+    if (!canEdit) return;
+    if (!newContactId) {
+      toast.error("Please select a customer");
+      return;
+    }
+    if (!newTitle.trim()) return;
     setCreating(true);
     try {
       await apiClient.post("/api/after-sales", {
@@ -206,34 +218,54 @@ export function AfterSalesClient() {
                 className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
-            <select
-              aria-label="Filter record type"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
-            >
-              <option value="all">All Case Types</option>
-              <option value="complaint">Complaint</option>
-              <option value="warranty">Warranty</option>
-              <option value="installation">Installation</option>
-              <option value="maintenance">Maintenance</option>
-              <option value="service_request">Service Request</option>
-              <option value="renewal">Renewal</option>
-              <option value="replacement">Replacement</option>
-            </select>
-            <select
-              aria-label="Filter status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
-            >
-              <option value="all">All Statuses</option>
-              <option value="open">Open</option>
-              <option value="in_progress">In Progress</option>
-              <option value="active">Active</option>
-              <option value="churn_risk">Churn Risk</option>
-              <option value="resolved">Resolved</option>
-            </select>
+            <Select value={typeFilter} onValueChange={(v) => v && setTypeFilter(v)}>
+              <SelectTrigger
+                aria-label="Filter record type"
+                className="h-9 w-40 rounded-xl border-border bg-card text-xs text-foreground"
+              >
+                <SelectValue>
+                  {typeFilter === "all"
+                    ? "All Case Types"
+                    : typeFilter === "service_request"
+                      ? "Service Request"
+                      : typeFilter.charAt(0).toUpperCase() + typeFilter.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Case Types</SelectItem>
+                <SelectItem value="complaint">Complaint</SelectItem>
+                <SelectItem value="warranty">Warranty</SelectItem>
+                <SelectItem value="installation">Installation</SelectItem>
+                <SelectItem value="maintenance">Maintenance</SelectItem>
+                <SelectItem value="service_request">Service Request</SelectItem>
+                <SelectItem value="renewal">Renewal</SelectItem>
+                <SelectItem value="replacement">Replacement</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={(v) => v && setStatusFilter(v)}>
+              <SelectTrigger
+                aria-label="Filter status"
+                className="h-9 w-36 rounded-xl border-border bg-card text-xs text-foreground"
+              >
+                <SelectValue>
+                  {statusFilter === "all"
+                    ? "All Statuses"
+                    : statusFilter === "in_progress"
+                      ? "In Progress"
+                      : statusFilter === "churn_risk"
+                        ? "Churn Risk"
+                        : statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="open">Open</SelectItem>
+                <SelectItem value="in_progress">In Progress</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="churn_risk">Churn Risk</SelectItem>
+                <SelectItem value="resolved">Resolved</SelectItem>
+              </SelectContent>
+            </Select>
             {canEdit && (
               <Button
                 type="button"
@@ -252,19 +284,29 @@ export function AfterSalesClient() {
             onSubmit={handleCreateRecord}
             className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-t border-border pt-4"
           >
-            <select
-              required
-              value={newContactId}
-              onChange={(e) => setNewContactId(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
+            <Select
+              value={newContactId || "__none__"}
+              onValueChange={(v) => setNewContactId(!v || v === "__none__" ? "" : v)}
             >
-              <option value="">Select customer *</option>
-              {contacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name || c.phone}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-9 w-full rounded-xl border-border bg-card text-xs text-foreground">
+                <SelectValue>
+                  {newContactId
+                    ? (() => {
+                        const c = contacts.find((x) => x.id === newContactId);
+                        return c ? c.name || c.phone : "Select customer *";
+                      })()
+                    : "Select customer *"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Select customer *</SelectItem>
+                {contacts.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name || c.phone}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Input
               required
               value={newTitle}
@@ -272,30 +314,38 @@ export function AfterSalesClient() {
               placeholder="Case title *"
               className="h-9 rounded-xl border-border bg-muted/50 text-sm text-foreground lg:col-span-2"
             />
-            <select
-              value={newType}
-              onChange={(e) => setNewType(e.target.value as AfterSalesType)}
-              className="h-9 rounded-xl border border-border bg-card px-2.5 text-xs text-foreground"
-            >
-              <option value="service_request">Service Request</option>
-              <option value="complaint">Complaint</option>
-              <option value="warranty">Warranty</option>
-              <option value="maintenance">Maintenance</option>
-              <option value="installation">Installation</option>
-              <option value="renewal">Renewal</option>
-              <option value="replacement">Replacement</option>
-            </select>
+            <Select value={newType} onValueChange={(v) => v && setNewType(v as AfterSalesType)}>
+              <SelectTrigger className="h-9 w-full rounded-xl border-border bg-card text-xs text-foreground">
+                <SelectValue>
+                  {newType === "service_request"
+                    ? "Service Request"
+                    : newType.charAt(0).toUpperCase() + newType.slice(1)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="service_request">Service Request</SelectItem>
+                <SelectItem value="complaint">Complaint</SelectItem>
+                <SelectItem value="warranty">Warranty</SelectItem>
+                <SelectItem value="maintenance">Maintenance</SelectItem>
+                <SelectItem value="installation">Installation</SelectItem>
+                <SelectItem value="renewal">Renewal</SelectItem>
+                <SelectItem value="replacement">Replacement</SelectItem>
+              </SelectContent>
+            </Select>
             <div className="flex gap-2">
-              <select
-                value={newPriority}
-                onChange={(e) => setNewPriority(e.target.value)}
-                className="h-9 rounded-xl border border-border bg-card px-2 text-xs text-foreground"
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
-              </select>
+              <Select value={newPriority} onValueChange={(v) => v && setNewPriority(v)}>
+                <SelectTrigger className="h-9 w-28 rounded-xl border-border bg-card text-xs text-foreground capitalize">
+                  <SelectValue>
+                    {newPriority.charAt(0).toUpperCase() + newPriority.slice(1)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">Low</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                  <SelectItem value="urgent">Urgent</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 type="submit"
                 disabled={creating}

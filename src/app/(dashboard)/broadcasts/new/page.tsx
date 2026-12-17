@@ -184,11 +184,9 @@ export default function NewBroadcastPage() {
       {/* Step Content */}
       <div className="relative min-h-[400px]">
         <div
-          className="transition-all duration-300 ease-in-out"
-          style={{
-            opacity: isProcessing ? 0.6 : 1,
-            pointerEvents: isProcessing ? 'none' : 'auto',
-          }}
+          className={`transition-all duration-300 ease-in-out ${
+            isProcessing ? 'pointer-events-none opacity-60' : 'pointer-events-auto opacity-100'
+          }`}
         >
           {currentStep === 0 && (
             <Step1ChooseTemplate

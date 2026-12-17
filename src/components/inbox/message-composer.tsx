@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
   DropdownMenu,
@@ -666,17 +668,20 @@ export function MessageComposer({
       )}
 
       {!noteMode && (isChannelDisabled || isChannelDisconnected) && capabilities?.disconnectedReason && (
-        <div
+        <Alert
+          variant={isChannelDisabled ? "default" : "destructive"}
           className={cn(
-            "mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs",
+            "mb-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xs",
             isChannelDisabled
               ? "border-border bg-muted/50 text-muted-foreground"
-              : "border-red-500/25 bg-red-500/10 text-red-300",
+              : "border-red-500/25 bg-red-500/10 text-red-300 in-data-[mode=light]:text-red-700",
           )}
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span>{capabilities.disconnectedReason}</span>
-        </div>
+          <AlertDescription className="text-xs text-inherit">
+            {capabilities.disconnectedReason}
+          </AlertDescription>
+        </Alert>
       )}
 
       {!noteMode && sessionExpired && (
@@ -772,7 +777,7 @@ export function MessageComposer({
                 "rounded-[24px] border border-zinc-800 bg-zinc-950 px-3 py-1.5 in-data-[mode=light]:border-zinc-300 in-data-[mode=light]:bg-zinc-50",
             )}
           >
-            <textarea
+            <Textarea
               ref={textareaRef}
               value={text}
               onChange={handleChange}
@@ -799,16 +804,15 @@ export function MessageComposer({
               rows={1}
               title={readOnly ? t("readOnlyTitle") : undefined}
               className={cn(
-                "min-w-0 flex-1 resize-none text-sm leading-snug text-foreground placeholder-muted-foreground outline-none transition-colors",
+                "min-w-0 flex-1 resize-none text-sm leading-snug text-foreground placeholder:text-muted-foreground",
                 igActive
-                  ? "min-h-[34px] bg-transparent px-1 py-1.5"
+                  ? "min-h-[34px] border-0 bg-transparent px-1 py-1.5 shadow-none focus-visible:ring-0"
                   : cn(
                       "min-h-[42px] rounded-xl border px-3.5 py-2.5",
                       noteMode
-                        ? "border-amber-500/40 bg-amber-500/10 focus:border-amber-400"
-                        : "border-border bg-card focus:border-primary/50",
+                        ? "border-amber-500/40 bg-amber-500/10 focus-visible:border-amber-400 focus-visible:ring-amber-400/20"
+                        : "border-border bg-card focus-visible:border-primary/50 focus-visible:ring-primary/20",
                     ),
-                textBlocked && "cursor-not-allowed opacity-50"
               )}
             />
 

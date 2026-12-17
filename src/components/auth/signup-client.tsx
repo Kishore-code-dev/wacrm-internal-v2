@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/client";
 import { isCloudSqlBrowserMode, isSqlBrowserMode } from "@/lib/supabase/dummy-fetch";
 import type { AuthUiMode } from "@/lib/auth/bootstrap-status";
 import { GoogleMark, WacrmAuthShowcase } from "@/components/auth/wacrm-auth-showcase";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   AlertTriangle,
   ArrowRight,
@@ -373,15 +375,14 @@ function SignupClientInner({ initialAuthMode = "standard" }: SignupClientProps) 
               </div>
 
               {!inviteToken && sqlMode && (
-                <label className="m-0 flex cursor-pointer items-center gap-2 pt-0.5 text-[12.5px] font-medium text-[#42524a]">
-                  <input
-                    type="checkbox"
+                <Label className="m-0 flex cursor-pointer items-center gap-2 pt-0.5 text-[12.5px] font-medium text-[#42524a]">
+                  <Checkbox
                     checked={includeSampleData}
-                    onChange={(e) => setIncludeSampleData(e.target.checked)}
-                    className="relative m-0 grid h-4 w-4 cursor-pointer appearance-none place-items-center rounded-[5px] border-[1.5px] border-[#bccbc3] bg-white transition-all checked:border-[#1fa463] checked:bg-[#1fa463] after:mt-[-2px] after:h-1 after:w-2 after:scale-0 after:-rotate-45 after:border-b-2 after:border-l-2 after:border-white after:transition-transform after:content-[''] checked:after:scale-100"
+                    onCheckedChange={(c) => setIncludeSampleData(c === true)}
+                    className="h-4 w-4 rounded-[5px] border-[1.5px] border-[#bccbc3] bg-white data-[checked]:border-[#1fa463] data-[checked]:bg-[#1fa463] data-[checked]:text-white shadow-none"
                   />
                   <span>Load sample CRM contacts, chats &amp; deals</span>
-                </label>
+                </Label>
               )}
 
               <button

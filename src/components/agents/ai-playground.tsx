@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 
 interface Turn {
   role: 'user' | 'assistant';
@@ -209,13 +210,13 @@ export function AiPlayground({
 
       {/* Composer */}
       <div className="flex items-end gap-2 border-t border-border p-3">
-        <textarea
+        <Textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={t('placeholder')}
           rows={1}
-          className="min-h-[42px] flex-1 resize-none rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
+          className="min-h-[42px] flex-1 resize-none rounded-xl border-border bg-muted/40 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-primary/50"
         />
         <Button
           size="sm"

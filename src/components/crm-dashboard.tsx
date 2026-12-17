@@ -690,11 +690,7 @@ export function CRMDashboard({ initialData }: CRMDashboardProps) {
       {/* Fallback deep atmospheric mesh gradient */}
       <div
         aria-hidden="true"
-        className="absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.28), transparent 45%), radial-gradient(circle at 80% 25%, rgba(245, 158, 11, 0.25), transparent 45%), linear-gradient(135deg, #090d16 0%, #0f172a 55%, #111827 100%)",
-        }}
+        className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.28),transparent_45%),radial-gradient(circle_at_80%_25%,rgba(245,158,11,0.25),transparent_45%),linear-gradient(135deg,#090d16_0%,#0f172a_55%,#111827_100%)]"
       />
       {/* Generated fluted refractive glass backdrop */}
       <Image

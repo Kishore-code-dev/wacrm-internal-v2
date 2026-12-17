@@ -25,6 +25,15 @@ import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AsyncEmptyState,
   AsyncErrorBanner,
@@ -276,18 +285,25 @@ export function CompaniesClient() {
                 className="h-9 rounded-xl border-border bg-muted/50 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
-            <select
-              aria-label="Filter by relationship health"
-              value={healthFilter}
-              onChange={(e) => setHealthFilter(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground focus:outline-none"
-            >
-              <option value="all">All Health States</option>
-              <option value="healthy">Healthy</option>
-              <option value="expansion_ready">Expansion Ready</option>
-              <option value="onboarding">Onboarding</option>
-              <option value="at_risk">At Risk</option>
-            </select>
+            <Select value={healthFilter} onValueChange={(v) => v && setHealthFilter(v)}>
+              <SelectTrigger
+                aria-label="Filter by relationship health"
+                className="h-9 w-44 rounded-xl border-border bg-card text-xs font-medium text-foreground"
+              >
+                <SelectValue>
+                  {healthFilter === "all"
+                    ? "All Health States"
+                    : HEALTH_STYLE[healthFilter as RelationshipHealth]?.label ?? healthFilter}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Health States</SelectItem>
+                <SelectItem value="healthy">Healthy</SelectItem>
+                <SelectItem value="expansion_ready">Expansion Ready</SelectItem>
+                <SelectItem value="onboarding">Onboarding</SelectItem>
+                <SelectItem value="at_risk">At Risk</SelectItem>
+              </SelectContent>
+            </Select>
             {canEdit && (
               <Button
                 type="button"
@@ -453,19 +469,26 @@ export function CompaniesClient() {
                     </div>
 
                     {canEdit && (
-                      <select
-                        aria-label="Update company relationship health"
+                      <Select
                         value={detailData.company.relationship_health}
-                        onChange={(e) =>
-                          void handleUpdateHealth(e.target.value as RelationshipHealth)
-                        }
-                        className="h-8 rounded-xl border border-border bg-card px-2.5 text-xs font-medium text-foreground"
+                        onValueChange={(v) => v && void handleUpdateHealth(v as RelationshipHealth)}
                       >
-                        <option value="healthy">Healthy</option>
-                        <option value="expansion_ready">Expansion Ready</option>
-                        <option value="onboarding">Onboarding</option>
-                        <option value="at_risk">At Risk</option>
-                      </select>
+                        <SelectTrigger
+                          aria-label="Update company relationship health"
+                          className="h-8 w-40 rounded-xl border-border bg-card text-xs font-medium text-foreground"
+                        >
+                          <SelectValue>
+                            {HEALTH_STYLE[detailData.company.relationship_health]?.label ??
+                              detailData.company.relationship_health}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="healthy">Healthy</SelectItem>
+                          <SelectItem value="expansion_ready">Expansion Ready</SelectItem>
+                          <SelectItem value="onboarding">Onboarding</SelectItem>
+                          <SelectItem value="at_risk">At Risk</SelectItem>
+                        </SelectContent>
+                      </Select>
                     )}
                   </div>
 
@@ -520,33 +543,48 @@ export function CompaniesClient() {
                         onSubmit={handleLinkContact}
                         className="grid grid-cols-1 sm:grid-cols-5 gap-2 rounded-2xl border border-border bg-muted/30 p-3"
                       >
-                        <select
-                          value={linkContactId}
-                          onChange={(e) => setLinkContactId(e.target.value)}
-                          className="h-8 rounded-lg border border-border bg-card px-2 text-xs text-foreground sm:col-span-2"
-                        >
-                          <option value="">Link existing contact...</option>
-                          {contacts.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name || c.phone} ({c.email || c.phone})
-                            </option>
-                          ))}
-                        </select>
+                        <div className="sm:col-span-2">
+                          <Select
+                            value={linkContactId || "__none__"}
+                            onValueChange={(v) =>
+                              setLinkContactId(!v || v === "__none__" ? "" : v)
+                            }
+                          >
+                            <SelectTrigger className="h-8 w-full rounded-lg border-border bg-card text-xs text-foreground">
+                              <SelectValue>
+                                {linkContactId
+                                  ? (() => {
+                                      const c = contacts.find((x) => x.id === linkContactId);
+                                      return c
+                                        ? `${c.name || c.phone} (${c.email || c.phone})`
+                                        : "Link existing contact...";
+                                    })()
+                                  : "Link existing contact..."}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">Link existing contact...</SelectItem>
+                              {contacts.map((c) => (
+                                <SelectItem key={c.id} value={c.id}>
+                                  {c.name || c.phone} ({c.email || c.phone})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
                         <Input
                           value={linkDesignation}
                           onChange={(e) => setLinkDesignation(e.target.value)}
                           placeholder="Designation"
                           className="h-8 rounded-lg border-border bg-card text-xs text-foreground"
                         />
-                        <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
-                          <input
-                            type="checkbox"
+                        <Label className="flex items-center gap-2 text-xs font-normal text-foreground cursor-pointer">
+                          <Checkbox
                             checked={linkDecisionMaker}
-                            onChange={(e) => setLinkDecisionMaker(e.target.checked)}
-                            className="rounded border-border"
+                            onCheckedChange={(c) => setLinkDecisionMaker(c === true)}
                           />
                           Decision Maker
-                        </label>
+                        </Label>
                         <Button
                           type="submit"
                           disabled={!linkContactId || savingLink}

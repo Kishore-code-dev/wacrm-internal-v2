@@ -927,24 +927,35 @@ export function ChannelsClient({
                           </div>
                           <div className="space-y-1">
                             <Label className="text-[11px]">Status</Label>
-                            <select
+                            <Select
                               value={editingConn.status}
-                              onChange={(e) =>
+                              onValueChange={(val) => {
+                                if (!val) return;
                                 setEditingConn((p) =>
                                   p
                                     ? {
                                         ...p,
-                                        status: e.target.value as "connected" | "disconnected" | "error",
+                                        status: val as "connected" | "disconnected" | "error",
                                       }
                                     : null,
-                                )
-                              }
-                              className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs"
+                                );
+                              }}
                             >
-                              <option value="connected">Connected</option>
-                              <option value="disconnected">Disconnected</option>
-                              <option value="error">Error</option>
-                            </select>
+                              <SelectTrigger className="h-8 w-full bg-background text-xs">
+                                <SelectValue>
+                                  {editingConn.status === "connected"
+                                    ? "Connected"
+                                    : editingConn.status === "disconnected"
+                                      ? "Disconnected"
+                                      : "Error"}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="connected">Connected</SelectItem>
+                                <SelectItem value="disconnected">Disconnected</SelectItem>
+                                <SelectItem value="error">Error</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </div>
                         </div>
 

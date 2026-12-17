@@ -71,7 +71,6 @@ describe('whatsapp config-mode & no-Meta-template fallback', () => {
         status: 'APPROVED',
         meta_template_id: 'local-123',
         created_at: '',
-        updated_at: '',
       }),
     ).toBe(true);
 
@@ -86,7 +85,6 @@ describe('whatsapp config-mode & no-Meta-template fallback', () => {
         status: 'APPROVED',
         meta_template_id: '9988776655',
         created_at: '',
-        updated_at: '',
       }),
     ).toBe(false);
 
@@ -114,7 +112,6 @@ describe('whatsapp config-mode & no-Meta-template fallback', () => {
       status: 'APPROVED',
       meta_template_id: 'local-abc-123',
       created_at: '',
-      updated_at: '',
     };
 
     const res = await deliverWhatsAppTemplateOrFallback({
@@ -153,7 +150,6 @@ describe('whatsapp config-mode & no-Meta-template fallback', () => {
       status: 'PENDING',
       meta_template_id: '1234567890',
       created_at: '',
-      updated_at: '',
     };
 
     const res = await deliverWhatsAppTemplateOrFallback({

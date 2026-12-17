@@ -5,7 +5,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { slugify } from "@/components/flows/shared";
@@ -156,15 +158,13 @@ export function InteractiveBuilder({
             <ListEditor value={value} onChange={onChange} advanced={advanced} />
           )}
 
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
+          <Label className="flex items-center gap-2 text-xs font-normal text-muted-foreground cursor-pointer">
+            <Checkbox
               checked={advanced}
-              onChange={(e) => setAdvanced(e.target.checked)}
-              className="h-3.5 w-3.5 accent-primary"
+              onCheckedChange={(c) => setAdvanced(c === true)}
             />
             {t("showIds")}
-          </label>
+          </Label>
 
           {!validation.ok && (
             <p className="text-xs text-red-400">{validation.error}</p>

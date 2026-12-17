@@ -138,9 +138,8 @@ export async function POST(request: Request) {
     } catch {
       return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
     }
-    const localOnlyRequested = rawBody.local_only === true
-    const payload: TemplatePayload = { ...rawBody }
-    delete (payload as Record<string, unknown>).local_only
+    const { local_only: rawLocalOnly, ...payload } = rawBody
+    const localOnlyRequested = rawLocalOnly === true
 
     if (payload.category === 'Authentication') {
       return NextResponse.json(

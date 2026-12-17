@@ -27,6 +27,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Check,
@@ -308,23 +315,35 @@ export function DealForm({
                 placeholder={t("searchContacts")}
                 className="border-border bg-muted text-foreground"
               />
-              <select
-                value={contactId}
-                onChange={(e) => {
-                  setContactId(e.target.value);
+              <Select
+                value={contactId || "__none__"}
+                onValueChange={(val) => {
+                  const id = val && val !== "__none__" ? val : "";
+                  setContactId(id);
                   setPickedContact(
-                    contactOptions.find((c) => c.id === e.target.value) ?? null,
+                    contactOptions.find((c) => c.id === id) ?? null,
                   );
                 }}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               >
-                <option value="">{t("selectContact")}</option>
-                {contactOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name || c.phone}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9 w-full rounded-lg border-border bg-muted text-sm text-foreground">
+                  <SelectValue>
+                    {contactId
+                      ? (() => {
+                          const c = contactOptions.find((item) => item.id === contactId);
+                          return c ? c.name || c.phone : t("selectContact");
+                        })()
+                      : t("selectContact")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t("selectContact")}</SelectItem>
+                  {contactOptions.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name || c.phone}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
               {contactId && (
                 <Link
@@ -357,17 +376,23 @@ export function DealForm({
               </div>
               <div className="grid gap-2">
                 <Label className="text-muted-foreground">{t("currency")}</Label>
-                <select
+                <Select
                   value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+                  onValueChange={(val) => {
+                    if (val) setCurrency(val);
+                  }}
                 >
-                  {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full rounded-lg border-border bg-muted text-sm text-foreground">
+                    <SelectValue>{currency}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CURRENCIES.map((c) => (
+                      <SelectItem key={c.code} value={c.code}>
+                        {c.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -383,33 +408,54 @@ export function DealForm({
 
             <div className="grid gap-2">
               <Label className="text-muted-foreground">{t("stage")}</Label>
-              <select
+              <Select
                 value={stageId}
-                onChange={(e) => setStageId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+                onValueChange={(val) => {
+                  if (val) setStageId(val);
+                }}
               >
-                {stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9 w-full rounded-lg border-border bg-muted text-sm text-foreground">
+                  <SelectValue>
+                    {stages.find((s) => s.id === stageId)?.name || t("stage")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {stages.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid gap-2">
               <Label className="text-muted-foreground">{t("assignedTo")}</Label>
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+              <Select
+                value={assignedTo || "__unassigned__"}
+                onValueChange={(val) =>
+                  setAssignedTo(val && val !== "__unassigned__" ? val : "")
+                }
               >
-                <option value="">{t("unassigned")}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name || p.email}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9 w-full rounded-lg border-border bg-muted text-sm text-foreground">
+                  <SelectValue>
+                    {assignedTo
+                      ? (() => {
+                          const prof = profiles.find((p) => p.id === assignedTo);
+                          return prof?.full_name || prof?.email || t("assignedTo");
+                        })()
+                      : t("unassigned")}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__unassigned__">{t("unassigned")}</SelectItem>
+                  {profiles.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.full_name || p.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid gap-2">
@@ -497,33 +543,39 @@ export function DealForm({
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
                   <span className="text-red-300">{t("deletePrompt")}</span>
                   <div className="flex gap-1">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setConfirmDelete(false)}
                       disabled={deleting}
-                      className="rounded px-2 py-1 text-muted-foreground hover:bg-muted"
+                      className="h-7 px-2 text-xs text-muted-foreground"
                     >
                       {t("cancel")}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="destructive"
+                      size="sm"
                       onClick={handleDelete}
                       disabled={deleting}
-                      className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                      className="h-7 px-2 text-xs"
                     >
                       {deleting ? t("deleting") : t("confirm")}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setConfirmDelete(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
+                  className="mt-3 w-full text-xs text-red-400 hover:bg-red-500/10 hover:text-red-300"
                 >
                   <Trash2 className="h-3 w-3" />
                   {t("deleteDeal")}
-                </button>
+                </Button>
               ))}
           </div>
         </div>

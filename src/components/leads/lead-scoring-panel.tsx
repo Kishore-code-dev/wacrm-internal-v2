@@ -8,6 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Loader2, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -200,33 +207,45 @@ export function LeadScoringPanel({ onRecalculated }: LeadScoringPanelProps) {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Field</Label>
-                <select
+                <Select
                   value={field}
                   disabled={!canEditSettings}
-                  onChange={(e) => setField(e.target.value)}
-                  className="h-8 w-full rounded-md border border-border bg-muted px-2 text-xs text-foreground"
+                  onValueChange={(val) => {
+                    if (val) setField(val);
+                  }}
                 >
-                  <option value="industry">industry</option>
-                  <option value="role_title">role_title</option>
-                  <option value="company">company</option>
-                  <option value="email">email</option>
-                  <option value="phone">phone</option>
-                  <option value="source">source</option>
-                  <option value="location">location</option>
-                </select>
+                  <SelectTrigger className="h-8 w-full border-border bg-muted text-xs text-foreground">
+                    <SelectValue>{field}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="industry">industry</SelectItem>
+                    <SelectItem value="role_title">role_title</SelectItem>
+                    <SelectItem value="company">company</SelectItem>
+                    <SelectItem value="email">email</SelectItem>
+                    <SelectItem value="phone">phone</SelectItem>
+                    <SelectItem value="source">source</SelectItem>
+                    <SelectItem value="location">location</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Operator</Label>
-                <select
+                <Select
                   value={operator}
                   disabled={!canEditSettings}
-                  onChange={(e) => setOperator(e.target.value as 'contains' | 'equals' | 'gte' | 'exists')}
-                  className="h-8 w-full rounded-md border border-border bg-muted px-2 text-xs text-foreground"
+                  onValueChange={(val) => {
+                    if (val) setOperator(val as 'contains' | 'equals' | 'gte' | 'exists');
+                  }}
                 >
-                  <option value="contains">contains</option>
-                  <option value="equals">equals</option>
-                  <option value="exists">exists</option>
-                </select>
+                  <SelectTrigger className="h-8 w-full border-border bg-muted text-xs text-foreground">
+                    <SelectValue>{operator}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="contains">contains</SelectItem>
+                    <SelectItem value="equals">equals</SelectItem>
+                    <SelectItem value="exists">exists</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="grid grid-cols-[1fr_80px] gap-2">

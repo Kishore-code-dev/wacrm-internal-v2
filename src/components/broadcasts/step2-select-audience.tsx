@@ -6,6 +6,14 @@ import { countAudience } from '@/lib/broadcast-audience';
 import { parseBroadcastCsv } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { toast } from 'sonner';
 import {
   Users,
@@ -347,39 +355,60 @@ export function Step2SelectAudience({
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_minmax(0,1fr)]">
-              <select
-                value={audience.customField?.fieldId ?? ''}
-                onChange={(e) => updateCustomField({ fieldId: e.target.value })}
-                className="h-9 rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-              >
-                <option value="">{t('selectAudience.selectField')}</option>
-                {customFields.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.field_name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={audience.customField?.operator ?? 'is'}
-                onChange={(e) =>
-                  updateCustomField({
-                    operator: e.target.value as CustomFieldOperator,
-                  })
+              <Select
+                value={audience.customField?.fieldId || '__none__'}
+                onValueChange={(val) =>
+                  updateCustomField({ fieldId: val && val !== '__none__' ? val : '' })
                 }
-                className="h-9 rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               >
-                {OPERATOR_OPTIONS.map((op: { value: CustomFieldOperator; label: string }) => (
-                  <option key={op.value} value={op.value}>
-                    {op.label}
-                  </option>
-                ))}
-              </select>
-              <input
+                <SelectTrigger className="h-9 w-full rounded-lg border-border bg-muted text-sm text-foreground">
+                  <SelectValue>
+                    {audience.customField?.fieldId
+                      ? customFields.find((f) => f.id === audience.customField?.fieldId)?.field_name ||
+                        t('selectAudience.selectField')
+                      : t('selectAudience.selectField')}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t('selectAudience.selectField')}</SelectItem>
+                  {customFields.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.field_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={audience.customField?.operator ?? 'is'}
+                onValueChange={(val) => {
+                  if (val) {
+                    updateCustomField({
+                      operator: val as CustomFieldOperator,
+                    });
+                  }
+                }}
+              >
+                <SelectTrigger className="h-9 w-full rounded-lg border-border bg-muted text-sm text-foreground">
+                  <SelectValue>
+                    {OPERATOR_OPTIONS.find(
+                      (op) => op.value === (audience.customField?.operator ?? 'is'),
+                    )?.label || t('selectAudience.operatorIs')}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {OPERATOR_OPTIONS.map((op: { value: CustomFieldOperator; label: string }) => (
+                    <SelectItem key={op.value} value={op.value}>
+                      {op.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
                 type="text"
                 value={audience.customField?.value ?? ''}
                 onChange={(e) => updateCustomField({ value: e.target.value })}
                 placeholder={t('selectAudience.valuePlaceholder')}
-                className="h-9 rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary"
+                className="h-9 rounded-lg border-border bg-muted px-2.5 text-sm text-foreground"
               />
             </div>
           )}

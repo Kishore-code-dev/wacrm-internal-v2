@@ -25,6 +25,13 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -870,19 +877,33 @@ export function ContactDetailView({
                       Only matching identifiers or verified duplicates are permitted; conflicting phone numbers are safely blocked.
                     </p>
                     <div className="flex gap-2">
-                      <select
-                        aria-label="Select contact to merge"
-                        value={mergeTargetId}
-                        onChange={(e) => setMergeTargetId(e.target.value)}
-                        className="h-8 flex-1 rounded-md border border-border bg-muted px-2 text-xs text-foreground outline-none"
+                      <Select
+                        value={mergeTargetId || '__none__'}
+                        onValueChange={(val) =>
+                          setMergeTargetId(val && val !== '__none__' ? val : '')
+                        }
                       >
-                        <option value="">Choose contact...</option>
-                        {allContactsForMerge.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name || c.phone || c.email} ({c.primary_channel || 'whatsapp'})
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger aria-label="Select contact to merge" className="h-8 flex-1 border-border bg-muted text-xs text-foreground">
+                          <SelectValue>
+                            {mergeTargetId
+                              ? (() => {
+                                  const target = allContactsForMerge.find((c) => c.id === mergeTargetId);
+                                  return target
+                                    ? `${target.name || target.phone || target.email} (${target.primary_channel || 'whatsapp'})`
+                                    : 'Choose contact...';
+                                })()
+                              : 'Choose contact...'}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">Choose contact...</SelectItem>
+                          {allContactsForMerge.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name || c.phone || c.email} ({c.primary_channel || 'whatsapp'})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Button
                         type="button"
                         size="sm"
@@ -938,18 +959,31 @@ export function ContactDetailView({
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs">Account Owner</Label>
-                    <select
-                      value={ownerUserId}
-                      onChange={(e) => setOwnerUserId(e.target.value)}
-                      className="h-8 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground outline-none"
+                    <Select
+                      value={ownerUserId || '__unassigned__'}
+                      onValueChange={(val) =>
+                        setOwnerUserId(val && val !== '__unassigned__' ? val : '')
+                      }
                     >
-                      <option value="">Unassigned</option>
-                      {members.map((m) => (
-                        <option key={m.user_id} value={m.user_id}>
-                          {m.full_name || m.email || m.role}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="h-8 w-full border-border bg-muted text-sm text-foreground">
+                        <SelectValue>
+                          {ownerUserId
+                            ? (() => {
+                                const member = members.find((m) => m.user_id === ownerUserId);
+                                return member?.full_name || member?.email || member?.role || 'Unassigned';
+                              })()
+                            : 'Unassigned'}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__unassigned__">Unassigned</SelectItem>
+                        {members.map((m) => (
+                          <SelectItem key={m.user_id} value={m.user_id}>
+                            {m.full_name || m.email || m.role}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="flex gap-2">
                     <Button

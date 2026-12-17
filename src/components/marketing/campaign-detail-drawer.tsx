@@ -13,6 +13,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -166,26 +173,37 @@ export function CampaignDetailDrawer({
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Target Segment</Label>
-                <select
-                  value={segmentId}
+                <Select
+                  value={segmentId || '__none__'}
                   disabled={!canSendMessages}
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  onValueChange={(val) => {
+                    const id = val && val !== '__none__' ? val : '';
                     setSegmentId(id);
                     const seg = segments.find((s) => s.id === id);
                     if (seg && typeof seg.contact_count === 'number') {
                       setAudienceCount(String(seg.contact_count));
                     }
                   }}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
                 >
-                  <option value="">Select segment...</option>
-                  {segments.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.contact_count ?? 0})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full border-border bg-muted text-sm text-foreground">
+                    <SelectValue>
+                      {segmentId
+                        ? (() => {
+                            const seg = segments.find((s) => s.id === segmentId);
+                            return seg ? `${seg.name} (${seg.contact_count ?? 0})` : 'Select segment...';
+                          })()
+                        : 'Select segment...'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Select segment...</SelectItem>
+                    {segments.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name} ({s.contact_count ?? 0})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Audience Size</Label>

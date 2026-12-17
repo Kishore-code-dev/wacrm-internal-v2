@@ -15,6 +15,13 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { AsyncErrorBanner } from '@/components/ui/async-state';
 import {
   Dialog,
@@ -431,18 +438,22 @@ function TasksClientInner() {
               className="pl-8 h-9 bg-muted/50 border-border"
             />
           </div>
-          <select
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground"
-          >
-            <option value="all">All Priorities</option>
-            <option value="urgent">Urgent</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
+          <Select value={priorityFilter} onValueChange={(v) => v && setPriorityFilter(v)}>
+            <SelectTrigger aria-label="Filter by priority" className="h-9 w-36 bg-card border-border text-sm">
+              <SelectValue>
+                {priorityFilter === 'all'
+                  ? 'All Priorities'
+                  : priorityFilter.charAt(0).toUpperCase() + priorityFilter.slice(1)}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Priorities</SelectItem>
+              <SelectItem value="urgent">Urgent</SelectItem>
+              <SelectItem value="high">High</SelectItem>
+              <SelectItem value="medium">Medium</SelectItem>
+              <SelectItem value="low">Low</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -503,16 +514,17 @@ function TasksClientInner() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Priority</Label>
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
-                >
-                  <option value="low">low</option>
-                  <option value="medium">medium</option>
-                  <option value="high">high</option>
-                  <option value="urgent">urgent</option>
-                </select>
+                <Select value={priority} onValueChange={(v) => v && setPriority(v as TaskPriority)}>
+                  <SelectTrigger className="h-9 w-full bg-muted border-border text-sm capitalize">
+                    <SelectValue>{priority}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">low</SelectItem>
+                    <SelectItem value="medium">medium</SelectItem>
+                    <SelectItem value="high">high</SelectItem>
+                    <SelectItem value="urgent">urgent</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Due At</Label>
@@ -527,33 +539,55 @@ function TasksClientInner() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Linked Contact</Label>
-                <select
-                  value={contactId}
-                  onChange={(e) => setContactId(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                <Select
+                  value={contactId || '__none__'}
+                  onValueChange={(v) => setContactId(!v || v === '__none__' ? '' : v)}
                 >
-                  <option value="">None</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name || c.phone}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full bg-muted border-border text-sm">
+                    <SelectValue>
+                      {contactId
+                        ? (() => {
+                            const c = contacts.find((x) => x.id === contactId);
+                            return c ? c.name || c.phone : 'None';
+                          })()
+                        : 'None'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    {contacts.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name || c.phone}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Assignee</Label>
-                <select
-                  value={assignedTo}
-                  onChange={(e) => setAssignedTo(e.target.value)}
-                  className="h-9 w-full rounded-md border border-border bg-muted px-2.5 text-sm text-foreground"
+                <Select
+                  value={assignedTo || '__me__'}
+                  onValueChange={(v) => setAssignedTo(!v || v === '__me__' ? '' : v)}
                 >
-                  <option value="">Me</option>
-                  {members.map((m) => (
-                    <option key={m.user_id} value={m.user_id}>
-                      {m.full_name || m.role}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9 w-full bg-muted border-border text-sm">
+                    <SelectValue>
+                      {assignedTo
+                        ? (() => {
+                            const m = members.find((x) => x.user_id === assignedTo);
+                            return m ? m.full_name || m.role : 'Me';
+                          })()
+                        : 'Me'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__me__">Me</SelectItem>
+                    {members.map((m) => (
+                      <SelectItem key={m.user_id} value={m.user_id}>
+                        {m.full_name || m.role}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <DialogFooter>
