@@ -34,6 +34,8 @@ interface ConversationListProps {
   leadContactIds?: ReadonlySet<string>;
   assigneeNames?: ReadonlyMap<string, string>;
   resyncToken?: number;
+  onSyncMeta?: () => void;
+  syncingMeta?: boolean;
   initialFilter?: InboxFilter;
   initialTags?: Tag[];
   initialLoaded?: boolean;
@@ -53,6 +55,8 @@ export function ConversationList({
   leadContactIds,
   assigneeNames,
   resyncToken = 0,
+  onSyncMeta,
+  syncingMeta = false,
   initialFilter = "all",
   initialTags,
   initialLoaded = false,
@@ -393,6 +397,19 @@ export function ConversationList({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+          )}
+
+          {onSyncMeta && (
+            <button
+              type="button"
+              onClick={onSyncMeta}
+              disabled={syncingMeta}
+              title="Pull recent Instagram & Facebook Messenger DMs directly from Meta Graph API"
+              className="ml-auto inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background/70 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-3 w-3", syncingMeta && "animate-spin")} />
+              <span className="whitespace-nowrap">{syncingMeta ? "Syncing..." : "Sync Meta DMs"}</span>
+            </button>
           )}
         </div>
 

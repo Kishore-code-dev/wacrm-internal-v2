@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { pickContactDisplayName } from '@/lib/notifications/browser-notify';
+import { maybeSyncMetaConversationsForAccount } from '@/lib/channels/meta-sync';
 
 const MAX_LOOKBACK_MS = 5 * 60 * 1000;
 const DEFAULT_LOOKBACK_MS = 30 * 1000;
@@ -8,6 +9,7 @@ const DEFAULT_LOOKBACK_MS = 30 * 1000;
 export async function GET(request: Request) {
   try {
     const { supabase, accountId } = await getCurrentAccount();
+    await maybeSyncMetaConversationsForAccount(accountId, 20_000);
     const url = new URL(request.url);
     const rawSince = url.searchParams.get('since');
 

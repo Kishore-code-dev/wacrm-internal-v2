@@ -24,6 +24,7 @@ import { MessageThread } from "@/components/inbox/message-thread";
 import { ContactSidebar } from "@/components/inbox/contact-sidebar";
 import type { InitialInboxData } from "@/lib/inbox/load-inbox";
 import { WifiOff } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
   applyMessageUpdate,
@@ -105,6 +106,7 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const [leadContactIds, setLeadContactIds] = useState<Set<string>>(() => new Set());
   const [assigneeNames, setAssigneeNames] = useState<Map<string, string>>(() => new Map());
   const [resyncToken, setResyncToken] = useState(0);
+  const [syncingMeta, setSyncingMeta] = useState(false);
   const [externalDraft, setExternalDraft] = useState<{ text: string; key: number } | null>(() =>
     deepLinkDraft ? { text: deepLinkDraft, key: 1 } : null
   );
@@ -407,6 +409,37 @@ function InboxClientInner({ initialData }: InboxClientProps) {
   const handleManualRefresh = useCallback(() => {
     setResyncToken((n) => n + 1);
   }, []);
+
+  const handleSyncMeta = useCallback(async () => {
+    if (syncingMeta) return;
+    setSyncingMeta(true);
+    try {
+      const res = await fetch("/api/channels/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channels: ["instagram", "facebook"] }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json?.error || "Failed to sync Meta DMs");
+        return;
+      }
+      const msgCount = Number(json.syncedMessages ?? 0);
+      const errList: string[] = Array.isArray(json.errors) ? json.errors : [];
+      if (msgCount > 0) {
+        toast.success(`Synced ${msgCount} live Meta message(s) into Inbox`);
+      } else if (errList.length > 0) {
+        toast.warning(errList[0]);
+      } else {
+        toast.info("Meta Inbox is up to date (no new live DMs found)");
+      }
+      setResyncToken((n) => n + 1);
+    } catch {
+      toast.error("Network error syncing Meta DMs");
+    } finally {
+      setSyncingMeta(false);
+    }
+  }, [syncingMeta]);
 
   const activateConversation = useCallback(
     (conv: Conversation, options?: { syncUrl?: boolean; mobileOpen?: boolean }) => {
@@ -804,6 +837,8 @@ function InboxClientInner({ initialData }: InboxClientProps) {
             leadContactIds={leadContactIds}
             assigneeNames={assigneeNames}
             resyncToken={resyncToken}
+            onSyncMeta={() => void handleSyncMeta()}
+            syncingMeta={syncingMeta}
             initialFilter={parseInboxFilter(searchParams.get("filter"))}
             initialTags={initialData?.tags}
             initialLoaded={Boolean(initialData)}
